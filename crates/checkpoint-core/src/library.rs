@@ -1,0 +1,363 @@
+//! App state on disk (settings, manually added games, activity log) and the
+//! library: scanning everything and turning it into what the UI shows.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+pub use crate::detect::Store;
+use crate::detect::{detect_installed, detect_saves_only, find_saves, InstalledGame, SaveSet};
+use crate::manifest::{Manifest, ManifestIndex};
+use crate::paths::templatize;
+use crate::platform::Platform;
+use crate::vault::{fingerprint, BackupEntry};
+use crate::Result;
+
+pub const ACTIVITY_CAP: usize = 500;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// `None` = `<Documents>\Checkpoint\Vault`.
+    pub vault_dir: Option<PathBuf>,
+    /// Extra folders to scan for games installed outside launchers.
+    pub scan_roots: Vec<PathBuf>,
+    /// Scheduled backup interval; `None` = off.
+    pub schedule_hours: Option<u32>,
+    /// Unpinned versions kept per game.
+    pub retention: usize,
+    /// Download missing cover art from Steam's CDN.
+    pub download_art: bool,
+    /// Keep running in the system tray when the window closes.
+    pub tray: bool,
+    pub manifest_checked: Option<DateTime<Utc>>,
+    pub manifest_etag: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            vault_dir: None,
+            scan_roots: vec![],
+            schedule_hours: Some(6),
+            retention: 10,
+            download_art: true,
+            tray: false,
+            manifest_checked: None,
+            manifest_etag: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomGame {
+    /// `custom:<slug>`, or the key of a detected game to add extra save folders to it.
+    pub key: String,
+    pub title: String,
+    pub save_dirs: Vec<PathBuf>,
+    pub install_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActivityKind {
+    Scan,
+    Backup,
+    Restore,
+    Import,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityEntry {
+    pub id: String,
+    pub at: DateTime<Utc>,
+    pub kind: ActivityKind,
+    pub title: String,
+    pub detail: String,
+    pub ok: bool,
+}
+
+/// JSON files in the app's data folder.
+pub struct AppStore {
+    pub dir: PathBuf,
+}
+
+impl AppStore {
+    pub fn new(dir: PathBuf) -> AppStore {
+        let _ = std::fs::create_dir_all(&dir);
+        AppStore { dir }
+    }
+
+    fn read<T: for<'de> Deserialize<'de> + Default>(&self, name: &str) -> T {
+        std::fs::read_to_string(self.dir.join(name)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    fn write<T: Serialize + ?Sized>(&self, name: &str, value: &T) -> Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        let tmp = self.dir.join(format!("{name}.partial"));
+        std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
+        std::fs::rename(tmp, self.dir.join(name))?;
+        Ok(())
+    }
+
+    pub fn load_settings(&self) -> Settings {
+        self.read("settings.json")
+    }
+    pub fn save_settings(&self, s: &Settings) -> Result<()> {
+        self.write("settings.json", s)
+    }
+    pub fn load_custom(&self) -> Vec<CustomGame> {
+        self.read("custom-games.json")
+    }
+    pub fn save_custom(&self, games: &[CustomGame]) -> Result<()> {
+        self.write("custom-games.json", games)
+    }
+    pub fn activity(&self) -> Vec<ActivityEntry> {
+        self.read("activity.json")
+    }
+    pub fn push_activity(&self, kind: ActivityKind, title: &str, detail: &str, ok: bool) -> Result<ActivityEntry> {
+        let entry = ActivityEntry {
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            at: Utc::now(),
+            kind,
+            title: title.to_string(),
+            detail: detail.to_string(),
+            ok,
+        };
+        let mut all = self.activity();
+        all.insert(0, entry.clone());
+        all.truncate(ACTIVITY_CAP);
+        self.write("activity.json", &all)?;
+        Ok(entry)
+    }
+    pub fn load_scan_cache(&self) -> Vec<ScannedGame> {
+        self.read("scan-cache.json")
+    }
+    pub fn save_scan_cache(&self, games: &[ScannedGame]) -> Result<()> {
+        self.write("scan-cache.json", games)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScannedGame {
+    pub info: InstalledGame,
+    pub saves: SaveSet,
+    pub steam_id: Option<u32>,
+    pub custom: bool,
+}
+
+/// Run detection end to end. `progress` receives short stage descriptions.
+pub fn scan(
+    platform: &dyn Platform,
+    manifest: &Manifest,
+    idx: &ManifestIndex,
+    settings: &Settings,
+    custom: &[CustomGame],
+    progress: &mut dyn FnMut(&str),
+) -> Vec<ScannedGame> {
+    let ctx = platform.base_context();
+    progress("Looking for installed games");
+    let installed = detect_installed(platform, idx, &settings.scan_roots);
+    progress("Finding save files");
+    let mut out: Vec<ScannedGame> = installed
+        .into_iter()
+        .map(|g| {
+            let mut saves = match manifest.games.get(&g.key) {
+                Some(entry) => find_saves(entry, &ctx.for_game(Some(g.root.clone()), Some(g.install_dir.clone()))),
+                None => SaveSet::default(),
+            };
+            saves.registry_keys.retain(|k| platform.reg_export(k).is_some());
+            let steam_id = manifest.games.get(&g.key).and_then(|e| e.steam.first().copied()).or_else(|| {
+                (g.store == Store::Steam).then(|| g.store_id.as_deref().and_then(|s| s.parse().ok())).flatten()
+            });
+            ScannedGame { info: g, saves, steam_id, custom: false }
+        })
+        .collect();
+
+    progress("Checking for saves of uninstalled games");
+    let known: HashSet<String> = out.iter().map(|g| g.info.key.clone()).collect();
+    for (key, saves) in detect_saves_only(manifest, &ctx, &known) {
+        out.push(ScannedGame {
+            steam_id: manifest.games.get(&key).and_then(|e| e.steam.first().copied()),
+            info: InstalledGame {
+                title: key.clone(),
+                key,
+                store: Store::SavesOnly,
+                store_id: None,
+                install_dir: PathBuf::new(),
+                root: PathBuf::new(),
+                art: None,
+            },
+            saves,
+            custom: false,
+        });
+    }
+
+    for c in custom {
+        let pos = match out.iter().position(|g| g.info.key == c.key) {
+            Some(p) => p,
+            None => {
+                out.push(ScannedGame {
+                    info: InstalledGame {
+                        key: c.key.clone(),
+                        title: c.title.clone(),
+                        store: Store::Manual,
+                        store_id: None,
+                        install_dir: c.install_dir.clone().unwrap_or_default(),
+                        root: c.install_dir.as_ref().and_then(|d| d.parent().map(PathBuf::from)).unwrap_or_default(),
+                        art: None,
+                    },
+                    saves: SaveSet::default(),
+                    steam_id: None,
+                    custom: true,
+                });
+                out.len() - 1
+            }
+        };
+        let g = &mut out[pos];
+        g.custom = true;
+        let gctx = ctx.for_game(None, c.install_dir.clone());
+        for d in &c.save_dirs {
+            if d.is_dir() {
+                g.saves.add_dir(&templatize(d, &gctx), d);
+            }
+        }
+    }
+    out.sort_by_key(|g| g.info.title.to_lowercase());
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameStatus {
+    /// Latest backup matches the saves on disk.
+    Protected,
+    /// Saves changed since the latest backup.
+    Changed,
+    /// Saves exist but were never backed up.
+    NeverBackedUp,
+    /// No saves on disk, but backups exist (e.g. a new PC).
+    Restorable,
+    /// No saves found and no backups.
+    NoSaves,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootView {
+    pub template: String,
+    pub path: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameView {
+    pub key: String,
+    pub title: String,
+    pub store: Store,
+    pub store_id: Option<String>,
+    pub steam_id: Option<u32>,
+    pub installed: bool,
+    pub install_dir: Option<PathBuf>,
+    pub has_art: bool,
+    pub roots: Vec<RootView>,
+    pub registry_keys: Vec<String>,
+    pub size: u64,
+    pub file_count: usize,
+    pub last_modified: Option<DateTime<Utc>>,
+    pub last_backup: Option<DateTime<Utc>>,
+    pub backup_count: usize,
+    pub status: GameStatus,
+    pub custom: bool,
+}
+
+/// Combine scan results with the vault's backups into one entry per game,
+/// including games known only from their backups.
+pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<GameView> {
+    let mut by_game: HashMap<&str, Vec<&BackupEntry>> = HashMap::new();
+    for b in backups {
+        by_game.entry(b.game_key.as_str()).or_default().push(b);
+    }
+    for v in by_game.values_mut() {
+        v.sort_by(|a, b| b.created.cmp(&a.created));
+    }
+    let mut views: Vec<GameView> = scanned
+        .iter()
+        .map(|g| {
+            let list = by_game.get(g.info.key.as_str()).cloned().unwrap_or_default();
+            // Safety copies only hold the files a restore replaced: don't compare against them.
+            let latest = list.iter().find(|b| b.kind != crate::vault::BackupKind::Safety).or(list.first());
+            let has_saves = !g.saves.is_empty();
+            let status = if !has_saves {
+                if list.is_empty() {
+                    GameStatus::NoSaves
+                } else {
+                    GameStatus::Restorable
+                }
+            } else {
+                match latest {
+                    None => GameStatus::NeverBackedUp,
+                    Some(b) if b.fingerprint == fingerprint(&g.saves) => GameStatus::Protected,
+                    Some(_) => GameStatus::Changed,
+                }
+            };
+            let installed = !matches!(g.info.store, Store::SavesOnly) && !g.info.install_dir.as_os_str().is_empty();
+            GameView {
+                key: g.info.key.clone(),
+                title: g.info.title.clone(),
+                store: g.info.store,
+                store_id: g.info.store_id.clone(),
+                steam_id: g.steam_id,
+                installed,
+                install_dir: installed.then(|| g.info.install_dir.clone()),
+                has_art: g.info.art.is_some(),
+                roots: g.saves.roots.iter().map(|r| RootView { template: r.template.clone(), path: r.path.clone() }).collect(),
+                registry_keys: g.saves.registry_keys.clone(),
+                size: g.saves.total_size(),
+                file_count: g.saves.files.len(),
+                last_modified: g.saves.last_modified(),
+                last_backup: list.first().map(|b| b.created),
+                backup_count: list.len(),
+                status,
+                custom: g.custom,
+            }
+        })
+        .collect();
+
+    let seen: HashSet<String> = views.iter().map(|v| v.key.clone()).collect();
+    let mut vault_only: Vec<(&str, &Vec<&BackupEntry>)> =
+        by_game.iter().filter(|(k, _)| !seen.contains(**k)).map(|(k, v)| (*k, v)).collect();
+    vault_only.sort_by_key(|(k, _)| k.to_lowercase());
+    for (key, list) in vault_only {
+        views.push(GameView {
+            key: key.to_string(),
+            title: list[0].title.clone(),
+            store: Store::SavesOnly,
+            store_id: None,
+            steam_id: None,
+            installed: false,
+            install_dir: None,
+            has_art: false,
+            roots: vec![],
+            registry_keys: vec![],
+            size: 0,
+            file_count: 0,
+            last_modified: None,
+            last_backup: Some(list[0].created),
+            backup_count: list.len(),
+            status: GameStatus::Restorable,
+            custom: false,
+        });
+    }
+    views.sort_by_key(|v| v.title.to_lowercase());
+    views
+}
+
+#[cfg(test)]
+#[path = "library_tests.rs"]
+mod tests;

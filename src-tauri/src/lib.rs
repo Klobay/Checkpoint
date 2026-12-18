@@ -1,0 +1,109 @@
+//! Checkpoint desktop shell.
+
+mod art;
+mod commands;
+mod manifest_update;
+mod scheduler;
+mod state;
+
+use std::sync::Arc;
+
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WindowEvent};
+
+use state::AppState;
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let state = Arc::new(AppState::new(data_dir));
+            app.manage(state.clone());
+
+            // Tray icon: always present, so scheduled backups stay visible.
+            let open = MenuItem::with_id(app, "open", "Open Checkpoint", true, None::<&str>)?;
+            let backup = MenuItem::with_id(app, "backup", "Back up changed games", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &backup, &quit])?;
+            let tray_state = state.clone();
+            TrayIconBuilder::with_id("tray")
+                .icon(app.default_window_icon().cloned().expect("window icon"))
+                .tooltip("Checkpoint")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "open" => show_main(app),
+                    "backup" => {
+                        let (a, st) = (app.clone(), tray_state.clone());
+                        tauri::async_runtime::spawn_blocking(move || {
+                            st.backup_changed(&a, checkpoint_core::vault::BackupKind::Manual);
+                            let _ = tauri::Emitter::emit(&a, "library-updated", ());
+                        });
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            scheduler::start(app.handle().clone(), state);
+            Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol("art", |ctx, request, responder| {
+            let state = ctx.app_handle().state::<Arc<AppState>>().inner().clone();
+            art::handle(state, request, responder);
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<Arc<AppState>>();
+                if state.settings().tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_library,
+            commands::scan,
+            commands::backup_game,
+            commands::backup_all_changed,
+            commands::list_backups,
+            commands::set_backup_label,
+            commands::set_backup_pinned,
+            commands::delete_backup,
+            commands::export_backup,
+            commands::inspect_archive,
+            commands::import_archive,
+            commands::plan_restore,
+            commands::apply_restore,
+            commands::undo_restore,
+            commands::add_custom_game,
+            commands::remove_custom_game,
+            commands::search_manifest,
+            commands::get_settings,
+            commands::save_settings,
+            commands::get_activity,
+            commands::open_path,
+            commands::app_info,
+            commands::update_manifest,
+            commands::startup_archive,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Checkpoint");
+}

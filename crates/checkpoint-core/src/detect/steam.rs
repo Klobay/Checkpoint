@@ -1,0 +1,102 @@
+//! Steam: registry → libraryfolders.vdf → appmanifest_*.acf.
+
+use std::path::{Path, PathBuf};
+
+use super::{vdf, InstalledGame, Store};
+use crate::manifest::ManifestIndex;
+use crate::platform::{Hive, Platform};
+
+const NOT_GAMES: [&str; 5] = ["redistributable", "steamworks", "proton", "steam linux runtime", "steamvr"];
+
+pub fn steam_root(p: &dyn Platform) -> Option<PathBuf> {
+    p.reg_str(Hive::CurrentUser, r"Software\Valve\Steam", "SteamPath")
+        .or_else(|| p.reg_str(Hive::LocalMachine, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"))
+        .or_else(|| p.reg_str(Hive::LocalMachine, r"SOFTWARE\Valve\Steam", "InstallPath"))
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+}
+
+pub fn libraries(steam: &Path) -> Vec<PathBuf> {
+    let mut libs = vec![steam.to_path_buf()];
+    if let Some(doc) = std::fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")).ok().and_then(|s| vdf::parse(&s)) {
+        let root = doc.get("libraryfolders").or_else(|| doc.get("LibraryFolders"));
+        for (key, entry) in root.map(|r| r.entries()).unwrap_or(&[]) {
+            if !key.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let path = entry.get("path").and_then(vdf::Vdf::as_str).or_else(|| entry.as_str());
+            if let Some(p) = path {
+                let pb = PathBuf::from(p);
+                if pb.is_dir() && !libs.iter().any(|l| same_path(l, &pb)) {
+                    libs.push(pb);
+                }
+            }
+        }
+    }
+    libs
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    let n = |p: &Path| p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase();
+    n(a) == n(b)
+}
+
+/// Cover art from Steam's local library cache (flat or per-app folder layout).
+pub fn find_art(steam: &Path, appid: &str) -> Option<PathBuf> {
+    let cache = steam.join("appcache/librarycache");
+    let flat = cache.join(format!("{appid}_library_600x900.jpg"));
+    if flat.is_file() {
+        return Some(flat);
+    }
+    let dir = cache.join(appid);
+    if dir.is_dir() {
+        for entry in walkdir::WalkDir::new(&dir).max_depth(2).into_iter().filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy();
+            if name.starts_with("library_600x900") && entry.file_type().is_file() {
+                return Some(entry.into_path());
+            }
+        }
+    }
+    None
+}
+
+pub fn detect(p: &dyn Platform, idx: &ManifestIndex) -> Vec<InstalledGame> {
+    let Some(steam) = steam_root(p) else { return vec![] };
+    let mut out = Vec::new();
+    for lib in libraries(&steam) {
+        let Ok(rd) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+        for entry in rd.filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) {
+                continue;
+            }
+            let Some(doc) = std::fs::read_to_string(entry.path()).ok().and_then(|s| vdf::parse(&s)) else { continue };
+            let Some(state) = doc.get("AppState") else { continue };
+            let field = |k: &str| state.get(k).and_then(vdf::Vdf::as_str).map(str::to_string);
+            let (Some(appid), Some(title), Some(dir)) = (field("appid"), field("name"), field("installdir")) else { continue };
+            let lower = title.to_lowercase();
+            if NOT_GAMES.iter().any(|n| lower.contains(n)) {
+                continue;
+            }
+            let install_dir = lib.join("steamapps").join("common").join(&dir);
+            let key = appid
+                .parse::<u32>()
+                .ok()
+                .and_then(|id| idx.by_steam(id))
+                .map(str::to_string)
+                .or_else(|| idx.by_install_dir(&dir).first().cloned())
+                .or_else(|| idx.by_title(&title).map(str::to_string))
+                .unwrap_or_else(|| format!("steam:{appid}"));
+            out.push(InstalledGame {
+                key,
+                title,
+                store: Store::Steam,
+                art: find_art(&steam, &appid),
+                store_id: Some(appid),
+                install_dir,
+                root: steam.clone(),
+            });
+        }
+    }
+    out
+}

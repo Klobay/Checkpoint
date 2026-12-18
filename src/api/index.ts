@@ -1,0 +1,104 @@
+import type { Api } from './types';
+
+export * from './types';
+
+/** True inside the Tauri shell; false in a plain browser (dev preview, tests). */
+export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+async function createTauriApi(): Promise<Api> {
+  const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
+  const { listen } = await import('@tauri-apps/api/event');
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  const dialog = await import('@tauri-apps/plugin-dialog');
+  const win = getCurrentWindow();
+
+  const sub = <T,>(event: string, cb: (payload: T) => void) => {
+    let off: (() => void) | null = null;
+    let cancelled = false;
+    listen<T>(event, (e) => cb(e.payload)).then((u) => (cancelled ? u() : (off = u)));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  };
+
+  return {
+    getLibrary: () => invoke('get_library'),
+    scan: () => invoke('scan'),
+    backupGame: (key, label = null) => invoke('backup_game', { key, label }),
+    backupAllChanged: () => invoke('backup_all_changed'),
+    listBackups: (gameKey = null) => invoke('list_backups', { gameKey }),
+    setBackupLabel: (id, label) => invoke('set_backup_label', { id, label }),
+    setBackupPinned: (id, pinned) => invoke('set_backup_pinned', { id, pinned }),
+    deleteBackup: (id) => invoke('delete_backup', { id }),
+    exportBackup: (id, dest) => invoke('export_backup', { id, dest }),
+    inspectArchive: (path) => invoke('inspect_archive', { path }),
+    importArchive: (path) => invoke('import_archive', { path }),
+    planRestore: (archive, gameKey, overrides) => invoke('plan_restore', { archive, gameKey, overrides }),
+    applyRestore: (plan, safety) => invoke('apply_restore', { plan, safety }),
+    undoRestore: (outcome) => invoke('undo_restore', { outcome }),
+    addCustomGame: (title, saveDirs, installDir, key) => invoke('add_custom_game', { title, saveDirs, installDir, key }),
+    removeCustomGame: (key) => invoke('remove_custom_game', { key }),
+    searchManifest: (query) => invoke('search_manifest', { query }),
+    getSettings: () => invoke('get_settings'),
+    saveSettings: (settings) => invoke('save_settings', { settings }),
+    getActivity: () => invoke('get_activity'),
+    openPath: (path) => invoke('open_path', { path }),
+    appInfo: () => invoke('app_info'),
+    updateManifest: () => invoke('update_manifest'),
+    startupArchive: () => invoke('startup_archive'),
+    artUrl: (key) => convertFileSrc(key, 'art'),
+    pickFolder: async (title) => {
+      const r = await dialog.open({ directory: true, multiple: false, title });
+      return typeof r === 'string' ? r : null;
+    },
+    pickArchive: async () => {
+      const r = await dialog.open({
+        multiple: false,
+        title: 'Choose a Checkpoint archive',
+        filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
+      });
+      return typeof r === 'string' ? r : null;
+    },
+    pickSaveLocation: async (defaultName) =>
+      (await dialog.save({
+        title: 'Export backup',
+        defaultPath: defaultName,
+        filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
+      })) ?? null,
+    onProgress: (cb) => sub('progress', cb),
+    onLibraryUpdated: (cb) => sub('library-updated', () => cb()),
+    onFileDrop: (cb) => {
+      let off: (() => void) | null = null;
+      let cancelled = false;
+      getCurrentWebview()
+        .onDragDropEvent((e) => {
+          const p = e.payload;
+          if (p.type === 'over' || p.type === 'enter') cb('paths' in p ? p.paths : [], 'over');
+          else if (p.type === 'drop') cb(p.paths, 'drop');
+          else cb([], 'leave');
+        })
+        .then((u) => (cancelled ? u() : (off = u)));
+      return () => {
+        cancelled = true;
+        off?.();
+      };
+    },
+    window: {
+      minimize: () => void win.minimize(),
+      toggleMaximize: () => void win.toggleMaximize(),
+      close: () => void win.close(),
+    },
+  };
+}
+
+let apiPromise: Promise<Api> | null = null;
+
+/** The backend: Tauri commands in the app, an in-memory mock in a browser. */
+export function getApi(): Promise<Api> {
+  if (!apiPromise) {
+    apiPromise = inTauri ? createTauriApi() : import('./mock').then((m) => m.createMockApi());
+  }
+  return apiPromise;
+}
