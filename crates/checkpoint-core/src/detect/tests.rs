@@ -254,3 +254,20 @@ fn detect_installed_dedupes_and_prefers_launchers() {
     assert!(keys.contains(&"Hades"));
     assert!(!keys.iter().any(|k| k.contains("228980")));
 }
+
+#[test]
+fn steam_last_played_takes_newest_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let steam = dir.path();
+    let conf = |ts: &str| {
+        format!(
+            "\"UserLocalConfigStore\"\n{{\n\t\"Software\"\n\t{{\n\t\t\"valve\"\n\t\t{{\n\t\t\t\"Steam\"\n\t\t\t{{\n\t\t\t\t\"apps\"\n\t\t\t\t{{\n\t\t\t\t\t\"1245620\"\n\t\t\t\t\t{{\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"{ts}\"\n\t\t\t\t\t}}\n\t\t\t\t}}\n\t\t\t}}\n\t\t}}\n\t}}\n}}\n"
+        )
+    };
+    write(&steam.join("userdata/111/config/localconfig.vdf"), &conf("1700000000"));
+    write(&steam.join("userdata/222/config/localconfig.vdf"), &conf("1800000000"));
+    let t = steam::last_played(steam, "1245620").unwrap();
+    assert_eq!(t.timestamp(), 1_800_000_000);
+    assert!(steam::last_played(steam, "999").is_none());
+    assert!(steam::last_played(&steam.join("missing"), "1245620").is_none());
+}
