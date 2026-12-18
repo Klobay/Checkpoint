@@ -42,6 +42,7 @@ fn backup(vault: &Vault, g: &ScannedGame) {
                 machine: "PC".into(),
                 store: "x".into(),
                 registry: None,
+                slot: None,
             },
             &mut |_, _| {},
         )

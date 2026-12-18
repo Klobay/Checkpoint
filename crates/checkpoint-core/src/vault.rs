@@ -2,6 +2,7 @@
 //! `<vault>/<game-slug>/`. `index.json` caches metadata and user edits (labels,
 //! pins); it is rebuilt from the archives when missing or out of date.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -14,6 +15,14 @@ use crate::detect::SaveSet;
 use crate::{Error, Result};
 
 const INDEX: &str = "index.json";
+const SLOTS: &str = "slots.json";
+/// Every game starts with this save; backups made before saves existed belong to it.
+pub const MAIN_SLOT: &str = "main";
+pub const MAIN_SLOT_NAME: &str = "Main save";
+
+fn main_slot() -> String {
+    MAIN_SLOT.to_string()
+}
 pub const SAFETY_PIN_DAYS: i64 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +69,37 @@ pub struct BackupEntry {
     pub kind: BackupKind,
     pub fingerprint: String,
     pub machine: String,
+    /// The save (slot) this backup belongs to.
+    #[serde(default = "main_slot")]
+    pub slot: String,
+}
+
+/// One of a game's named saves. Its current state is its newest backup.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Slot {
+    pub id: String,
+    pub name: String,
+    pub created: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotState {
+    /// The save that is in the game's folder now ("Playing now").
+    pub active: String,
+    pub slots: Vec<Slot>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+struct GameSlots {
+    active: Option<String>,
+    slots: Vec<Slot>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct SlotsFile {
+    games: BTreeMap<String, GameSlots>,
 }
 
 impl BackupEntry {
@@ -77,6 +117,8 @@ pub struct BackupRequest<'a> {
     pub machine: String,
     pub store: String,
     pub registry: Option<serde_json::Value>,
+    /// Save to put the backup in; `None` means the game's active save.
+    pub slot: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -186,6 +228,7 @@ impl Vault {
             kind,
             fingerprint: m.fingerprint.clone().unwrap_or_default(),
             machine: m.source.machine.clone(),
+            slot: m.slot.clone().unwrap_or_else(main_slot),
         })
     }
 
@@ -272,6 +315,9 @@ impl Vault {
         if req.saves.files.is_empty() && req.registry.is_none() {
             return Err(Error::msg(format!("No save files were found for {}.", req.game.title)));
         }
+        let state = self.slots(&req.game.key)?;
+        let slot = req.slot.clone().unwrap_or_else(|| state.active.clone());
+        let slot_name = state.slots.iter().find(|s| s.id == slot).map(|s| s.name.clone());
         let created = Utc::now();
         let id = uuid::Uuid::new_v4().simple().to_string();
         let dir = self.root.join(slug(&req.game.title));
@@ -286,6 +332,8 @@ impl Vault {
                 registry: req.registry.clone(),
                 kind: Some(req.kind.as_str().to_string()),
                 fingerprint: Some(fp.clone()),
+                slot: Some(slot.clone()),
+                slot_name,
             },
             req.saves,
             progress,
@@ -304,6 +352,7 @@ impl Vault {
             kind: req.kind,
             fingerprint: fp,
             machine: req.machine,
+            slot,
         };
         let _g = self.lock.lock().unwrap();
         let mut idx = self.load_index();
@@ -350,26 +399,137 @@ impl Vault {
         Ok(entry)
     }
 
-    /// Delete unprotected backups of `game_key` beyond the newest `keep`. Returns deleted ids.
+    /// Delete unprotected backups of `game_key` beyond the newest `keep` in each save.
+    /// Returns deleted ids.
     pub fn apply_retention(&self, game_key: &str, keep: usize) -> Result<Vec<String>> {
         let now = Utc::now();
-        let candidates: Vec<BackupEntry> = self
-            .list()?
-            .into_iter()
-            .filter(|e| e.game_key == game_key && !e.is_protected(now))
-            .collect(); // newest first
+        let mut per_slot: BTreeMap<String, Vec<BackupEntry>> = BTreeMap::new();
+        for e in self.list()?.into_iter().filter(|e| e.game_key == game_key && !e.is_protected(now)) {
+            per_slot.entry(e.slot.clone()).or_default().push(e); // newest first
+        }
         let mut removed = Vec::new();
-        for e in candidates.into_iter().skip(keep) {
-            self.delete(&e.id)?;
-            removed.push(e.id);
+        for list in per_slot.into_values() {
+            for e in list.into_iter().skip(keep) {
+                self.delete(&e.id)?;
+                removed.push(e.id);
+            }
         }
         Ok(removed)
+    }
+
+    fn load_slots(&self) -> SlotsFile {
+        std::fs::read_to_string(self.root.join(SLOTS))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    fn store_slots(&self, key: &str, state: &SlotState) -> Result<()> {
+        let _g = self.lock.lock().unwrap();
+        let mut file = self.load_slots();
+        file.games.insert(key.to_string(), GameSlots { active: Some(state.active.clone()), slots: state.slots.clone() });
+        let tmp = self.root.join("slots.json.partial");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&file)?)?;
+        std::fs::rename(tmp, self.root.join(SLOTS))?;
+        Ok(())
+    }
+
+    /// The game's saves and which one is active. Saves are named from `slots.json`;
+    /// saves known only from archives (e.g. after the file was lost) are named from
+    /// the newest archive's slot name.
+    pub fn slots(&self, game_key: &str) -> Result<SlotState> {
+        let entries: Vec<BackupEntry> = self.list()?.into_iter().filter(|e| e.game_key == game_key).collect();
+        let stored = self.load_slots().games.remove(game_key).unwrap_or_default();
+        let mut slots = stored.slots;
+        // Oldest first, so slot creation order follows the history.
+        for e in entries.iter().rev() {
+            if slots.iter().any(|s| s.id == e.slot) {
+                continue;
+            }
+            let name = if e.slot == MAIN_SLOT {
+                MAIN_SLOT_NAME.to_string()
+            } else {
+                entries
+                    .iter()
+                    .filter(|x| x.slot == e.slot)
+                    .find_map(|x| ArchiveReader::open(&x.path).ok().and_then(|r| r.manifest.slot_name))
+                    .unwrap_or_else(|| "Save".into())
+            };
+            slots.push(Slot { id: e.slot.clone(), name, created: e.created });
+        }
+        if slots.is_empty() {
+            slots.push(Slot { id: main_slot(), name: MAIN_SLOT_NAME.into(), created: Utc::now() });
+        }
+        slots.sort_by_key(|s| (s.id != MAIN_SLOT, s.created));
+        let active = stored
+            .active
+            .filter(|a| slots.iter().any(|s| &s.id == a))
+            .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
+            .unwrap_or_else(|| slots[0].id.clone());
+        Ok(SlotState { active, slots })
+    }
+
+    pub fn create_slot(&self, game_key: &str, name: &str) -> Result<Slot> {
+        let name = clean_name(name)?;
+        let mut state = self.slots(game_key)?;
+        let slot = Slot { id: uuid::Uuid::new_v4().simple().to_string()[..12].to_string(), name, created: Utc::now() };
+        state.slots.push(slot.clone());
+        self.store_slots(game_key, &state)?;
+        Ok(slot)
+    }
+
+    pub fn rename_slot(&self, game_key: &str, id: &str, name: &str) -> Result<()> {
+        let name = clean_name(name)?;
+        let mut state = self.slots(game_key)?;
+        let slot = state.slots.iter_mut().find(|s| s.id == id).ok_or_else(|| Error::msg("That save no longer exists."))?;
+        slot.name = name;
+        self.store_slots(game_key, &state)
+    }
+
+    /// Delete a save and all of its backups. The active save can't be deleted.
+    pub fn delete_slot(&self, game_key: &str, id: &str) -> Result<()> {
+        let mut state = self.slots(game_key)?;
+        if state.active == id {
+            return Err(Error::msg("This is the save you're playing now. Switch to another save before deleting it."));
+        }
+        for e in self.list()?.into_iter().filter(|e| e.game_key == game_key && e.slot == id) {
+            self.delete(&e.id)?;
+        }
+        state.slots.retain(|s| s.id != id);
+        self.store_slots(game_key, &state)
+    }
+
+    pub fn set_active(&self, game_key: &str, id: &str) -> Result<()> {
+        let mut state = self.slots(game_key)?;
+        if !state.slots.iter().any(|s| s.id == id) {
+            return Err(Error::msg("That save no longer exists."));
+        }
+        state.active = id.to_string();
+        self.store_slots(game_key, &state)
+    }
+
+    /// Newest full backup of a save (safety copies hold only replaced files, so they don't count).
+    pub fn latest_in_slot(&self, game_key: &str, id: &str) -> Result<Option<BackupEntry>> {
+        Ok(self.list()?.into_iter().find(|e| e.game_key == game_key && e.slot == id && e.kind != BackupKind::Safety))
+    }
+
+    /// Move a backup into another save.
+    pub fn assign_slot(&self, backup_id: &str, slot: &str) -> Result<BackupEntry> {
+        self.edit(backup_id, |e| e.slot = slot.to_string())
     }
 
     /// Total bytes used by archives in the vault.
     pub fn usage(&self) -> Result<u64> {
         Ok(self.list()?.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum())
     }
+}
+
+fn clean_name(name: &str) -> Result<String> {
+    let n: String = name.trim().chars().take(60).collect();
+    if n.is_empty() {
+        return Err(Error::msg("Give the save a name."));
+    }
+    Ok(n)
 }
 
 #[cfg(test)]

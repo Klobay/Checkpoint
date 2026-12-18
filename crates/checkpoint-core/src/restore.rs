@@ -259,6 +259,7 @@ pub fn apply(
                 machine: platform.machine_name(),
                 store: "local".into(),
                 registry: registry_before,
+                slot: None,
             },
             &mut |_, _| {},
         )?;

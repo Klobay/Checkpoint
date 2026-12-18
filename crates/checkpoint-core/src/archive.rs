@@ -67,6 +67,11 @@ pub struct ArchiveManifest {
     /// Save-state fingerprint at backup time (see `vault::fingerprint`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
+    /// Which of the game's saves this backup belongs to (id and name).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_name: Option<String>,
 }
 
 impl ArchiveManifest {
@@ -84,6 +89,8 @@ pub struct ArchiveMeta {
     pub registry: Option<serde_json::Value>,
     pub kind: Option<String>,
     pub fingerprint: Option<String>,
+    pub slot: Option<String>,
+    pub slot_name: Option<String>,
 }
 
 fn entry_name(f: &ArchiveFile) -> String {
@@ -159,6 +166,8 @@ pub fn write_archive(dest: &Path, meta: ArchiveMeta, saves: &SaveSet, progress: 
             registry: meta.registry,
             kind: meta.kind,
             fingerprint: meta.fingerprint,
+            slot: meta.slot,
+            slot_name: meta.slot_name,
         };
         zip.start_file(MANIFEST, opts)?;
         zip.write_all(serde_json::to_string_pretty(&manifest)?.as_bytes())?;

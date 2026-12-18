@@ -48,6 +48,7 @@ fn env() -> Env {
                 machine: "PC-A".into(),
                 store: "steam".into(),
                 registry: None,
+                slot: None,
             },
             &mut |_, _| {},
         )
@@ -163,6 +164,7 @@ fn steam_user_id_remapped_to_only_local_account() {
                 machine: "A".into(),
                 store: "steam".into(),
                 registry: None,
+                slot: None,
             },
             &mut |_, _| {},
         )

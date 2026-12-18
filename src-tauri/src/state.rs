@@ -187,6 +187,7 @@ impl AppState {
                     machine: self.platform.machine_name(),
                     store: game.info.store.as_str().into(),
                     registry,
+                    slot: None,
                 },
                 &mut |done, total| emit_progress(app, "backup", done, total.max(1), &title),
             )

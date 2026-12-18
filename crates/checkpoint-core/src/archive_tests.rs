@@ -22,6 +22,8 @@ fn meta() -> ArchiveMeta {
         registry: None,
         kind: None,
         fingerprint: None,
+        slot: None,
+        slot_name: None,
     }
 }
 

@@ -22,7 +22,19 @@ fn req<'a>(s: &'a SaveSet, kind: BackupKind, label: Option<&str>) -> BackupReque
         machine: "PC".into(),
         store: "steam".into(),
         registry: None,
+        slot: None,
     }
+}
+
+const KEY: &str = "Hollow Knight";
+
+fn backup_in(vault: &Vault, dir: &Path, content: &str, slot: Option<&str>) -> BackupEntry {
+    let s = saves(dir, content);
+    let mut r = req(&s, BackupKind::Manual, None);
+    r.slot = slot.map(String::from);
+    let e = vault.backup(r, &mut |_, _| {}).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    e
 }
 
 #[test]
@@ -133,4 +145,98 @@ fn fingerprint_changes_when_file_changes() {
     let b = saves(dir.path(), "two!");
     assert_ne!(fingerprint(&a), fingerprint(&b));
     assert_eq!(fingerprint(&b), fingerprint(&b.clone()));
+}
+
+#[test]
+fn slots_default_to_main() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let st = vault.slots(KEY).unwrap();
+    assert_eq!(st.active, MAIN_SLOT);
+    assert_eq!(st.slots.len(), 1);
+    assert_eq!(st.slots[0].name, "Main save");
+    let e = backup_in(&vault, dir.path(), "x", None);
+    assert_eq!(e.slot, MAIN_SLOT);
+}
+
+#[test]
+fn backup_goes_to_active_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "end", None);
+    let mid = vault.create_slot(KEY, "  Mid-game ").unwrap();
+    assert_eq!(mid.name, "Mid-game");
+    assert_ne!(mid.id, MAIN_SLOT);
+    vault.set_active(KEY, &mid.id).unwrap();
+    let e = backup_in(&vault, dir.path(), "mid", None);
+    assert_eq!(e.slot, mid.id);
+    assert_eq!(vault.latest_in_slot(KEY, &mid.id).unwrap().unwrap().id, e.id);
+    assert_eq!(vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().unwrap().slot, MAIN_SLOT);
+    let st = vault.slots(KEY).unwrap();
+    assert_eq!(st.active, mid.id);
+    assert_eq!(st.slots.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Main save", "Mid-game"]);
+    // Setting an unknown slot active fails.
+    assert!(vault.set_active(KEY, "nope").is_err());
+}
+
+#[test]
+fn rename_and_delete_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "end", None);
+    let mid = vault.create_slot(KEY, "Mid").unwrap();
+    let in_mid = backup_in(&vault, dir.path(), "mid", Some(&mid.id));
+    vault.rename_slot(KEY, MAIN_SLOT, "Endgame").unwrap();
+    assert!(vault.rename_slot(KEY, MAIN_SLOT, "   ").is_err());
+    assert_eq!(vault.slots(KEY).unwrap().slots[0].name, "Endgame");
+    assert!(vault.delete_slot(KEY, MAIN_SLOT).is_err(), "active slot can't be deleted");
+    vault.delete_slot(KEY, &mid.id).unwrap();
+    assert!(!in_mid.path.exists());
+    assert_eq!(vault.slots(KEY).unwrap().slots.len(), 1);
+    assert_eq!(vault.list().unwrap().len(), 1);
+}
+
+#[test]
+fn assign_slot_moves_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = backup_in(&vault, dir.path(), "x", None);
+    let mid = vault.create_slot(KEY, "Mid").unwrap();
+    assert_eq!(vault.assign_slot(&e.id, &mid.id).unwrap().slot, mid.id);
+    assert_eq!(vault.latest_in_slot(KEY, &mid.id).unwrap().unwrap().id, e.id);
+    assert!(vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().is_none());
+}
+
+#[test]
+fn slots_rebuilt_from_archives() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Vault");
+    let vault = Vault::open(&root).unwrap();
+    backup_in(&vault, dir.path(), "end", None);
+    let mid = vault.create_slot(KEY, "Mid-game").unwrap();
+    backup_in(&vault, dir.path(), "mid", Some(&mid.id));
+    fs::remove_file(root.join("index.json")).unwrap();
+    fs::remove_file(root.join("slots.json")).unwrap();
+    let vault = Vault::open(&root).unwrap();
+    let st = vault.slots(KEY).unwrap();
+    let names: Vec<&str> = st.slots.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Main save", "Mid-game"]);
+    assert_eq!(st.active, mid.id, "newest backup's slot");
+}
+
+#[test]
+fn retention_is_per_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    for i in 0..3 {
+        backup_in(&vault, dir.path(), &format!("m{i}"), None);
+    }
+    let mid = vault.create_slot(KEY, "Mid").unwrap();
+    for i in 0..2 {
+        backup_in(&vault, dir.path(), &format!("d{i}"), Some(&mid.id));
+    }
+    assert_eq!(vault.apply_retention(KEY, 1).unwrap().len(), 3);
+    let left = vault.list().unwrap();
+    assert_eq!(left.iter().filter(|e| e.slot == MAIN_SLOT).count(), 1);
+    assert_eq!(left.iter().filter(|e| e.slot == mid.id).count(), 1);
 }
