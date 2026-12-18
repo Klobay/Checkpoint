@@ -564,7 +564,7 @@ kbd {
 .game-backdrop {
   position: absolute;
   z-index: 0;
-  left: -40px;
+  left: -36px;
   right: -40px;
   top: calc(-1 * (var(--topbar-h) + 28px));
   height: 520px;
