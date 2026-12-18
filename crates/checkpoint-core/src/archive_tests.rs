@@ -20,6 +20,8 @@ fn meta() -> ArchiveMeta {
         label: Some("Before boss".into()),
         source: ArchiveSource { machine: "PC".into(), store: "steam".into() },
         registry: None,
+        kind: None,
+        fingerprint: None,
     }
 }
 

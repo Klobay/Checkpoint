@@ -27,3 +27,4 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub mod detect;
 pub mod platform;
 pub mod archive;
+pub mod vault;

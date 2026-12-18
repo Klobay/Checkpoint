@@ -61,6 +61,12 @@ pub struct ArchiveManifest {
     pub files: Vec<ArchiveFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registry: Option<serde_json::Value>,
+    /// Why the backup was made: manual, scheduled, safety, imported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Save-state fingerprint at backup time (see `vault::fingerprint`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 impl ArchiveManifest {
@@ -76,6 +82,8 @@ pub struct ArchiveMeta {
     pub label: Option<String>,
     pub source: ArchiveSource,
     pub registry: Option<serde_json::Value>,
+    pub kind: Option<String>,
+    pub fingerprint: Option<String>,
 }
 
 fn entry_name(f: &ArchiveFile) -> String {
@@ -149,6 +157,8 @@ pub fn write_archive(dest: &Path, meta: ArchiveMeta, saves: &SaveSet, progress: 
                 .collect(),
             files,
             registry: meta.registry,
+            kind: meta.kind,
+            fingerprint: meta.fingerprint,
         };
         zip.start_file(MANIFEST, opts)?;
         zip.write_all(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
