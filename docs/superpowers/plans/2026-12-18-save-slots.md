@@ -122,3 +122,53 @@
 ### Task 7: Docs
 
 - [ ] README "Saves" section; push the branch.
+
+---
+
+## Addendum tasks (cloud safeguards, plain errors)
+
+### Task 8: Recognise the save in the folder; switch marks
+**Files:** create `crates/checkpoint-core/src/{autosave.rs,autosave_tests.rs}`; modify `vault.rs`, `switch.rs`.
+**Produces:**
+- `SwitchMark { at, to, played }`.
+- `SlotState.{switched: Option<SwitchMark>, review: bool}`.
+- `Vault::{mark_switched, mark_played, clear_switch, set_review}`.
+- `matching_slot(vault, key, live) -> Result<Option<String>>`.
+- `enum AutoAction { Nothing, Backup, Recognised(String), Review }`.
+- `decide(vault, key, live, played) -> Result<AutoAction>`.
+- `switch()` calls `mark_switched`.
+
+Tests:
+- `recognises_other_save`;
+- `same_content_as_active_is_nothing`;
+- `new_progress_backs_up`;
+- `unplayed_change_after_switch_needs_review` (played = true gives Backup; `mark_played` gives Backup);
+- `pending_review_does_nothing`;
+- `switch_sets_mark`.
+
+### Task 9: Steam LastPlayed
+`detect::steam::last_played(steam_root, appid) -> Option<DateTime<Utc>>`. It takes the maximum over
+`userdata/*/config/localconfig.vdf`. Test with a fixture.
+
+### Task 10: Plain-language I/O errors (core)
+`crate::explain::io(e: &io::Error) -> String` gives "<what happened>. <what to do>." followed by
+" Details: <raw>". `Error::Io` displays it, and so do `restore` write failures. Tests cover access
+denied, file in use (Windows 32/33), disk full (`StorageFull` or Windows 112), not found, and
+other errors.
+
+### Task 11: Shell
+- `check_now` follows `decide`.
+- The minute tick marks games running since a switch as played.
+- `resolve_review(gameKey, target)`, where target is a save id or `{ new: name }`.
+- `switch_save` refuses Xbox games.
+- `GameView.needs_review` and `GameView.can_switch`.
+
+Must build on Linux and pass `cargo check` for windows-msvc.
+
+### Task 12: UI
+- `explainError(e) -> { message, details }`, with vitest RED→GREEN; used by every error toast,
+  dialog and the Activity list.
+- "Needs a look" banner with choices.
+- Xbox note.
+- Steam tip.
+- Screenshots.

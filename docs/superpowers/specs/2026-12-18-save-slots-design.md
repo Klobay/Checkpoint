@@ -83,3 +83,36 @@ cloud conflict, choose the local files. The switch confirmation for Steam games 
 
 The exact layout of the Saves panel, wording, the file-to-folder mapping heuristics for "add from
 files", and how running programs are detected on Windows.
+
+## Addendum: cloud-save safeguards and plain-language errors (approved 2026-12-18)
+
+Why: launchers (Steam, Epic, GOG, Ubisoft, EA) sync saves when a game starts. If you play on two
+devices and pick the cloud copy in a sync conflict right after a switch, the folder no longer holds
+the save Checkpoint marked Playing now. The next automatic check must not store that under the
+wrong name. Xbox app saves live in containers that the Xbox app syncs itself, so swapping files
+there is unsafe.
+
+1. **Recognise the save in the folder.** Before an automatic backup, compare the folder with each
+   save's newest backup by file content (SHA-256 over the same files at the same paths).
+   - Exact match with another save: move Playing now to it and back nothing up.
+   - Exact match with the active save (only timestamps changed): do nothing.
+2. **Changes that didn't come from playing.** A switch leaves a mark on the game: when it happened,
+   which save, and whether the game has been played since.
+   - Ways the game counts as played: Checkpoint saw its program running (checked every minute
+     while the app runs), or, for Steam games, Steam's `LastPlayed` time for the app is after the
+     switch.
+   - If the folder holds new content (matching no save) and the game hasn't been played since the
+     switch, Checkpoint doesn't store it. The game shows **Needs a look**, and the user picks which
+     save the files belong to, or keeps them as a new save.
+   - The mark clears after the first automatic backup following real play, or when the user
+     answers.
+   - Limit: for a non-Steam game played while Checkpoint was closed, the first check after a switch
+     asks once. Answering takes one click.
+3. **Xbox app games:** switching is off. Adding saves, backup and restore still work, and the panel
+   says why.
+4. **Steam tip:** the switch confirmation for Steam games adds: "If you also play on another PC or
+   Steam Deck, let it sync first."
+5. **Plain-language errors:** every error the user sees says what happened and what to do, in one
+   or two short sentences. Operating-system and file errors are translated: access denied, file in
+   use, disk full, missing file or drive, damaged archive, no internet. The technical text stays
+   available in Activity.
