@@ -5,6 +5,7 @@ import { useApp } from '../../app/store';
 import type { ImportPreview, RestoreOutcome, RestorePlan } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
+import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { Switch } from '../../components/Switch';
 import { ProgressBar } from '../../components/ProgressBar';
 import { Cover } from '../../components/Cover';
@@ -79,6 +80,7 @@ function SuccessMark() {
 export function RestoreWizard() {
   const { restore, openRestore, api, progress, toast, refresh, select, navigate } = useApp();
   const [step, setStep] = useState<Step>('identify');
+  const [flash, showFlash] = useDoneFlash(750);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [plan, setPlan] = useState<RestorePlan | null>(null);
   const [overrides, setOverrides] = useState<Record<number, string>>({});
@@ -183,9 +185,14 @@ export function RestoreWizard() {
     try {
       const out = await api.applyRestore(plan, safety || plan.overwrites > 0);
       setOutcome(out);
+      // Let the button draw its check before the summary replaces the step.
+      showFlash(out.failed ? 'error' : 'success');
+      await new Promise((r) => setTimeout(r, 750));
       setStep('done');
       refresh();
     } catch (e) {
+      showFlash('error');
+      await new Promise((r) => setTimeout(r, 750));
       setError(errorText(e));
       setStep('review');
     }
@@ -241,15 +248,22 @@ export function RestoreWizard() {
         </Button>
       </>
     );
-  } else if (step === 'review') {
+  } else if (step === 'review' || step === 'running') {
     footer = (
       <>
-        <Button variant="ghost" onClick={() => setStep('destination')}>
+        <Button variant="ghost" onClick={() => setStep('destination')} disabled={step === 'running'}>
           Back
         </Button>
-        <Button variant="primary" onClick={run} disabled={!plan || toWrite === 0}>
+        <ProgressButton
+          phase={flash ?? (step === 'running' ? 'running' : 'idle')}
+          progress={restorePct}
+          onClick={run}
+          disabled={!plan || toWrite === 0}
+          runningLabel={`Restoring ${plan?.game.title ?? 'saves'}`}
+          doneLabel="Restore finished"
+        >
           {toWrite === 0 ? 'Nothing to restore' : `Restore ${plural(toWrite, 'file')}`}
-        </Button>
+        </ProgressButton>
       </>
     );
   } else if (step === 'done') {
@@ -422,7 +436,6 @@ export function RestoreWizard() {
                 <span>Restoring {plan?.game.title}</span>
                 <span className="mono faint">{progress?.op === 'restore' ? `${progress.done} / ${progress.total}` : ''}</span>
               </div>
-              <ProgressBar value={restorePct} label="Restore progress" />
               <span className="faint">Saving a safety copy, then writing each file safely. Don't start the game yet.</span>
             </div>
           )}

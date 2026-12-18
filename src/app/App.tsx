@@ -14,7 +14,7 @@ import { SettingsScreen } from '../screens/Settings/Settings';
 import { RestoreWizard } from '../features/restore/RestoreWizard';
 import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
-import { fadeSlide } from '../lib/motion';
+import { sharedScreen, fadeSlide } from '../lib/motion';
 
 const SCREENS: Record<Route, () => React.JSX.Element | null> = {
   library: Library,
@@ -28,7 +28,9 @@ const SCREENS: Record<Route, () => React.JSX.Element | null> = {
 const ORDER: Route[] = ['library', 'vault', 'backup', 'import', 'activity', 'settings'];
 
 export function App() {
-  const { route, navigate, selectedKey } = useApp();
+  const { route, prevRoute, navigate, selectedKey } = useApp();
+  // Library ↔ game: both screens stay on screen for a moment so the cover can fly between them.
+  const shared = (route === 'game' && prevRoute === 'library') || (route === 'library' && prevRoute === 'game');
   const Screen = SCREENS[route];
 
   // Ctrl+1..6 jumps between sections.
@@ -52,8 +54,8 @@ export function App() {
         <Sidebar />
         <div className="main">
           <TitleBar />
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.main key={route === 'game' ? `game-${selectedKey}` : route} className="screen" {...fadeSlide(6)}>
+          <AnimatePresence mode={shared ? 'popLayout' : 'wait'} initial={false}>
+            <motion.main key={route === 'game' ? `game-${selectedKey}` : route} className="screen" {...(shared ? sharedScreen : fadeSlide(6))}>
               <Screen />
             </motion.main>
           </AnimatePresence>

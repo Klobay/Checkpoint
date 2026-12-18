@@ -52,6 +52,15 @@
 
 /* ---------- Notifications ---------- */
 .bell { position: relative; }
+/* While the panel is open the bell sits above the dimmed app, lit like the panel. */
+.bell.is-open { z-index: 51; }
+.bell-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(3px);
+}
 .bell-badge {
   position: absolute;
   top: 3px;

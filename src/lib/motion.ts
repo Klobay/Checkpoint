@@ -8,6 +8,16 @@ export const fadeSlide = (y = 6) => ({
   exit: { opacity: 0, y: -y / 2, transition: { duration: dur.fast, ease } },
 });
 
+/**
+ * Screens that share a flying element (a game's cover): the new screen isn't
+ * faded as a whole, or the cover would fade too; its other parts fade in themselves.
+ */
+export const sharedScreen = {
+  initial: { opacity: 1 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: { duration: dur.slow, ease } },
+};
+
 export const dialogMotion = {
   initial: { opacity: 0, scale: 0.98, y: 4 },
   animate: { opacity: 1, scale: 1, y: 0, transition: { duration: dur.slow, ease } },

@@ -4,6 +4,7 @@ import { useApp } from '../../app/store';
 import type { AppInfo, Settings } from '../../api';
 import { Button } from '../../components/Button';
 import { Switch } from '../../components/Switch';
+import { Select } from '../../components/Select';
 import { formatRelative } from '../../lib/format';
 import { errorText } from '../../lib/errors';
 
@@ -102,20 +103,17 @@ export function SettingsScreen() {
 
       <Section title="Automatic backups" desc="Checkpoint backs up games whose saves changed. It runs while the app is open or in the tray.">
         <div className="field-row">
-          <label className="field">
-            <span className="field-label">Schedule</span>
-            <select
-              className="input"
+          <div className="field">
+            <span className="field-label" id="schedule-label">
+              Schedule
+            </span>
+            <Select
+              labelId="schedule-label"
               value={s.scheduleHours === null ? 'off' : String(s.scheduleHours)}
-              onChange={(e) => save({ ...s, scheduleHours: e.target.value === 'off' ? null : Number(e.target.value) })}
-            >
-              {SCHEDULES.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={SCHEDULES}
+              onChange={(v) => save({ ...s, scheduleHours: v === 'off' ? null : Number(v) })}
+            />
+          </div>
           <label className="field">
             <span className="field-label">Versions kept per save</span>
             <input

@@ -69,6 +69,11 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Animate hover, focus, selection, dialog entry, and navigation changes with restraint.
 - Use small fades/slides where they improve spatial understanding.
 - Provide visible keyboard focus and respect reduced-motion preferences.
+- Toggles: the thumb stretches when pressed and squashes as it travels. It never leaves the track.
+- Long actions (backing up, restoring): the button becomes its own progress bar, fills, folds into a circle and draws a check (a cross if it failed), then turns back into the button. The morph is 220ms; the check draws after it.
+- A game's cover is the same element in the Library and on the game's page: it grows from its grid spot into the page and shrinks back to the same spot (about 320ms, the one longer motion, because it covers distance).
+- Menus and popovers (notifications, dropdowns, suggestions) scale and fade out of the control that opened them, never from their own centre.
+- The notifications panel stages focus: the app behind it dims and softens, the bell stays lit, and its items arrive in a short stagger.
 - No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.
 
 ## Backup and restore UX

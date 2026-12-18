@@ -4,6 +4,7 @@ import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
 import { Button } from '../../components/Button';
+import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
 import { Cover } from '../../components/Cover';
@@ -42,7 +43,8 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { backup, backingUp, openRestore, openAddGame, api, confirm, toast, refresh, navigate, launcher, lib } = useApp();
+  const { backup, backingUp, openRestore, openAddGame, api, confirm, toast, refresh, navigate, launcher, lib, progress } = useApp();
+  const [flash, showFlash] = useDoneFlash();
   const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
   // Escape or Backspace (outside text fields and dialogs) goes back to the list.
@@ -92,9 +94,16 @@ function GameBody({ game }: { game: GameView }) {
         Add save folder
       </Button>
     ) : (
-      <Button variant="primary" icon={<Save size={16} />} loading={busy} onClick={() => backup(game)}>
-        {busy ? 'Backing up…' : 'Back up now'}
-      </Button>
+      <ProgressButton
+        phase={busy ? 'running' : (flash ?? 'idle')}
+        progress={progress?.op === 'backup' && progress.label === game.title ? progress.done / Math.max(1, progress.total) : null}
+        icon={<Save size={16} />}
+        runningLabel={`Backing up ${game.title}`}
+        doneLabel={`${game.title} backed up`}
+        onClick={async () => showFlash((await backup(game)) ? 'success' : 'error')}
+      >
+        Back up now
+      </ProgressButton>
     );
 
   return (
@@ -108,7 +117,7 @@ function GameBody({ game }: { game: GameView }) {
         {backTo}
       </button>
       <header className="game-hero">
-        <Cover game={game} className="game-hero-cover" eager />
+        <Cover game={game} className="game-hero-cover" eager layoutId={`cover-${game.key}`} />
         <div className="game-hero-info">
           <div className="detail-source">
             <span>{storeName(game.store)}</span>

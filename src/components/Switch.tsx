@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 interface Props {
   checked: boolean;
   onChange(v: boolean): void;
@@ -8,6 +10,8 @@ interface Props {
 }
 
 export function Switch({ checked, onChange, disabled, label, hint, id }: Props) {
+  // The squash plays only after the user flips it, not when the page opens.
+  const [moved, setMoved] = useState(false);
   return (
     <label className={`switch-row${disabled ? ' is-disabled' : ''}`} htmlFor={id}>
       <span className="switch-text">
@@ -20,8 +24,11 @@ export function Switch({ checked, onChange, disabled, label, hint, id }: Props) 
         role="switch"
         aria-checked={checked}
         disabled={disabled}
-        className={`switch${checked ? ' is-on' : ''}`}
-        onClick={() => onChange(!checked)}
+        className={`switch${checked ? ' is-on' : ''}${moved ? ' has-moved' : ''}`}
+        onClick={() => {
+          setMoved(true);
+          onChange(!checked);
+        }}
       >
         <span className="switch-thumb" />
       </button>

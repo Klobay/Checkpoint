@@ -11,9 +11,14 @@ import { filterGames, launcherCounts } from '../../lib/library';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 
+/** Library scroll position, kept while a game's page is open. */
+let savedScroll = 0;
+
 /** Every game as a cover grid. A click opens the game's page. */
 export function Library() {
-  const { lib, launcher, showLauncher, openGame, selectedKey, scan, scanning, openAddGame, navigate } = useApp();
+  const { lib, launcher, showLauncher, openGame, selectedKey, scan, scanning, openAddGame, navigate, prevRoute } = useApp();
+  // Back from a game: no entrance for the grid, the game's cover flies home instead.
+  const returning = useRef(prevRoute === 'game').current;
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -42,12 +47,20 @@ export function Library() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Coming back from a game's page: show that game again.
+  // Coming back from a game's page: same scroll position, focus on that game.
   useLayoutEffect(() => {
-    if (!selectedKey) return;
-    const el = grid.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(selectedKey)}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
-    el?.focus({ preventScroll: true });
+    const scroller = grid.current?.closest('.screen');
+    if (scroller && returning) scroller.scrollTop = savedScroll;
+    const keep = () => {
+      if (scroller) savedScroll = scroller.scrollTop;
+    };
+    scroller?.addEventListener('scroll', keep, { passive: true });
+    if (selectedKey) {
+      const el = grid.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(selectedKey)}"]`);
+      if (!returning) el?.scrollIntoView({ block: 'nearest' });
+      el?.focus({ preventScroll: true });
+    }
+    return () => scroller?.removeEventListener('scroll', keep);
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -73,7 +86,7 @@ export function Library() {
   };
 
   return (
-    <div className="library">
+    <div className={`library${returning ? ' is-returning' : ''}`}>
       <header className="page-head">
         <div>
           <h1>{title}</h1>
@@ -183,7 +196,13 @@ export function Library() {
       ) : (
         <div ref={grid} className="game-grid" role="list" aria-label={title} onKeyDown={onGridKey}>
           {visible.map((g, i) => (
-            <GameCard key={g.key} game={g} index={i} animate={!reduce} onOpen={() => openGame(g.key)} />
+            <GameCard
+              key={g.key}
+              game={g}
+              index={i}
+              entrance={reduce ? 'none' : !returning ? 'rise' : g.key === selectedKey ? 'none' : 'fade'}
+              onOpen={() => openGame(g.key)}
+            />
           ))}
         </div>
       )}
@@ -191,17 +210,20 @@ export function Library() {
   );
 }
 
-function GameCard({ game, index, animate, onOpen }: { game: GameView; index: number; animate: boolean; onOpen(): void }) {
+/** rise: first visit, staggered. fade: back from a game, around the cover flying home. */
+type Entrance = 'rise' | 'fade' | 'none';
+
+function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: number; entrance: Entrance; onOpen(): void }) {
   const tone = statusTone(game.status);
   return (
     <motion.div
       role="listitem"
-      initial={animate ? { opacity: 0, y: 6 } : false}
-      animate={{ opacity: 1, y: 0, transition: { duration: dur.slow, ease, delay: Math.min(index, 12) * 0.015 } }}
+      initial={entrance === 'rise' ? { opacity: 0, y: 6 } : entrance === 'fade' ? { opacity: 0 } : false}
+      animate={{ opacity: 1, y: 0, transition: { duration: dur.slow, ease, delay: entrance === 'rise' ? Math.min(index, 12) * 0.015 : 0 } }}
     >
       <button className="game-card" data-key={game.key} onClick={onOpen} aria-label={`${game.title}, ${statusLine(game)}`}>
         <div className="game-card-art">
-          <Cover game={game} eager={index < 12} />
+          <Cover game={game} eager={index < 12} layoutId={`cover-${game.key}`} />
           {!game.installed && game.status !== 'noSaves' && <span className="tile-flag">Not installed</span>}
         </div>
         <div className="game-card-title truncate">{game.title}</div>

@@ -5,7 +5,7 @@ import { useApp } from '../../app/store';
 import type { AppBackupInfo, GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
-import { ProgressBar } from '../../components/ProgressBar';
+import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { Switch } from '../../components/Switch';
 import { formatBytes, formatRelative, plural, statusLine, storeName } from '../../lib/format';
 import { filterGames, launcherCounts, type Launcher } from '../../lib/library';
@@ -25,7 +25,8 @@ function blockedReason(g: GameView): string {
 
 /** Back up a chosen set of games, plus Checkpoint's own settings. */
 export function Backup() {
-  const { lib, api, openGame, refresh, toast, confirm } = useApp();
+  const { lib, api, openGame, refresh, toast, confirm, progress } = useApp();
+  const [flash, showFlash] = useDoneFlash();
   const run = useBackupRun();
   const games = useMemo(() => lib?.games ?? [], [lib]);
 
@@ -105,6 +106,7 @@ export function Backup() {
     if (!result) return;
     const done = new Set(result.backedUp.map((b) => b.gameKey));
     if (mounted.current) {
+      showFlash(result.failed.length || result.settingsError ? 'error' : 'success');
       setSelected((s) => new Set([...s].filter((k) => !done.has(k))));
     } else {
       // The page was left while it ran: say how it went.
@@ -150,6 +152,9 @@ export function Backup() {
   };
 
   const count = summary.keys.length;
+  // Whole-run progress: games finished, plus how far the current game's files are.
+  const fileShare = run.step && progress?.op === 'backup' && progress.label === run.step.title ? progress.done / Math.max(1, progress.total) : 0;
+  const overall = run.step ? (run.step.index - 1 + Math.min(1, fileShare)) / run.step.total : null;
   const nothing = count === 0 && !includeSettings;
   const action = count ? `Back up ${plural(count, 'game')}` : 'Back up settings';
   const latest = saved?.[0];
@@ -374,7 +379,6 @@ export function Backup() {
                   'Saving settings…'
                 )}
               </span>
-              <ProgressBar value={run.step ? (run.step.index - 1) / run.step.total : null} label="Backup progress" />
             </div>
           ) : (
             <span className="backup-bar-summary">
@@ -388,9 +392,17 @@ export function Backup() {
               {includeSettings && <span className="faint">{count ? ' · and settings' : ' · settings only'}</span>}
             </span>
           )}
-          <Button variant="primary" icon={<DatabaseBackup size={16} />} loading={run.running} disabled={nothing || !lib} onClick={start}>
-            {run.running ? 'Backing up' : action}
-          </Button>
+          <ProgressButton
+            phase={run.running ? 'running' : (flash ?? 'idle')}
+            progress={overall}
+            icon={<DatabaseBackup size={16} />}
+            disabled={nothing || !lib}
+            onClick={start}
+            runningLabel={run.step ? `Backing up ${run.step.index} of ${run.step.total}, ${run.step.title}` : 'Saving settings'}
+            doneLabel="Backup finished"
+          >
+            {action}
+          </ProgressButton>
         </div>
       </div>
     </div>

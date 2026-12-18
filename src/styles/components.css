@@ -178,6 +178,8 @@
   border: 1px solid var(--border-strong);
   background: var(--elevated);
   padding: 0;
+  /* The thumb squashes and stretches, but never past the track. */
+  overflow: hidden;
   transition: background-color var(--t-med) var(--ease), border-color var(--t-med) var(--ease);
 }
 .switch-thumb {
@@ -186,12 +188,31 @@
   left: 2px;
   width: 16px;
   height: 16px;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--text-2);
-  transition: transform var(--t-med) var(--ease), background-color var(--t-med) var(--ease);
+  transform-origin: left center;
+  transition: translate var(--t-med) var(--ease), scale var(--t-fast) var(--ease), background-color var(--t-med) var(--ease);
 }
 .switch.is-on { background: var(--orange); border-color: var(--orange); }
-.switch.is-on .switch-thumb { transform: translateX(16px); background: #0d0d0d; }
+.switch.is-on .switch-thumb { translate: 16px 0; background: #0d0d0d; transform-origin: right center; }
+/* Pressing stretches the thumb toward the side it will travel to. */
+.switch:active:not(:disabled) .switch-thumb { scale: 1.3 0.9; }
+/* Flipping: the thumb squashes in the middle of the track, then settles. */
+.switch.has-moved.is-on .switch-thumb { animation: switch-squash-on var(--t-slow) var(--ease); }
+.switch.has-moved:not(.is-on) .switch-thumb { animation: switch-squash-off var(--t-slow) var(--ease); }
+@keyframes switch-squash-on {
+  0% { translate: 0 0; scale: 1 1; }
+  50% { translate: 7px 0; scale: 1.4 0.78; }
+  100% { translate: 16px 0; scale: 1 1; }
+}
+@keyframes switch-squash-off {
+  0% { translate: 16px 0; scale: 1 1; }
+  50% { translate: 9px 0; scale: 1.4 0.78; }
+  100% { translate: 0 0; scale: 1 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-thumb { animation: none !important; scale: none !important; }
+}
 .switch:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* ---------- Fields ---------- */
@@ -371,3 +392,92 @@ select.input { appearance: none; padding-right: 32px; background-image: url("dat
 .empty h3 { margin: 6px 0 0; color: var(--text); font-size: 16px; font-weight: 600; }
 .empty p { margin: 0; max-width: 380px; }
 .empty .marker { margin-bottom: 6px; }
+
+/* ---------- Progress button: button, then bar, then a drawn check ---------- */
+.pbtn-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.pbtn-sizer {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.pbtn {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  min-width: 0;
+}
+.pbtn.is-idle:hover:not(:disabled) { filter: brightness(1.1); }
+.pbtn:not(.is-idle) { cursor: default; }
+.pbtn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.pbtn-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--orange);
+  transform-origin: left center;
+}
+.pbtn-fill.is-unknown {
+  width: 40%;
+  animation: pbtn-sweep 1.1s var(--ease) infinite;
+}
+@keyframes pbtn-sweep {
+  from { translate: -100% 0; }
+  to { translate: 250% 0; }
+}
+.pbtn-mark {
+  fill: none;
+  stroke: #0d0d0d;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Select: a button and a menu that grows out of it ---------- */
+.select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.select-chevron { color: var(--text-3); transition: transform var(--t-med) var(--ease); }
+.select-trigger.is-open .select-chevron { transform: rotate(180deg); }
+.select-menu {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: var(--r-md);
+  border: 1px solid var(--glass-line);
+  background: var(--glass-strong);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.select-option.is-active { background: var(--hover); }
+.select-option[aria-selected='true'] { color: var(--text); font-weight: 500; }
+.select-option svg { color: var(--orange); }

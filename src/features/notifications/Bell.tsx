@@ -10,6 +10,12 @@ import { formatRelative, plural } from "../../lib/format";
 import { notifications } from "../../lib/library";
 import { errorText } from "../../lib/errors";
 import { dur, ease } from "../../lib/motion";
+import { menuMotion, menuOrigin } from "../../lib/menu";
+
+const noticeIn = {
+  hidden: { opacity: 0, y: 4 },
+  shown: { opacity: 1, y: 0, transition: { duration: dur.med, ease } },
+};
 
 /** Games that need something from the user: an answer, a backup or a restore. */
 export function Bell() {
@@ -21,6 +27,7 @@ export function Bell() {
   const panel = useRef<HTMLDivElement>(null);
   // The panel lives on <body>: a blur inside the (blurred) top bar would only see the bar.
   const [pos, setPos] = useState({ top: 100, right: 12 });
+  const [origin, setOrigin] = useState("100% 0");
   const n = notifications(lib?.games ?? []);
 
   useEffect(() => {
@@ -77,7 +84,7 @@ export function Bell() {
     detail: string,
     action?: { label: string; run(): void; busy?: boolean },
   ) => (
-    <li key={g.key} className="notice">
+    <motion.li key={g.key} className="notice" variants={noticeIn}>
       <button className="notice-main" onClick={() => go(g)}>
         <Cover game={g} className="notice-cover" />
         <span className="notice-text">
@@ -95,17 +102,21 @@ export function Bell() {
           {action.label}
         </Button>
       )}
-    </li>
+    </motion.li>
   );
 
   return (
-    <div className="bell" ref={root}>
+    <div className={`bell${open ? " is-open" : ""}`} ref={root}>
       <button
         ref={button}
         className={`icon-btn${open ? " is-active" : ""}`}
         onClick={() => {
           const r = button.current?.getBoundingClientRect();
-          if (r) setPos({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right - 4) });
+          if (r) {
+            const at = { top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right - 4) };
+            setPos(at);
+            setOrigin(menuOrigin(r, at));
+          }
           setOpen((o) => !o);
         }}
         aria-label={n.count ? `Notifications, ${n.count}` : "Notifications"}
@@ -118,26 +129,33 @@ export function Bell() {
           <span className="bell-badge">{n.count > 99 ? "99+" : n.count}</span>
         )}
       </button>
+      {/* Stage the focus: the app dims and softens behind the panel; the bell stays lit. */}
       {createPortal(
         <AnimatePresence>
           {open && (
             <motion.div
+              key="scrim"
+              className="bell-scrim"
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: dur.slow, ease } }}
+              exit={{ opacity: 0, transition: { duration: dur.fast, ease } }}
+            />
+          )}
+        </AnimatePresence>,
+        document.querySelector(".shell") ?? document.body,
+      )}
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              key="panel"
               ref={panel}
-              style={pos}
+              style={{ ...pos, transformOrigin: origin }}
               className="bell-panel"
               role="dialog"
               aria-label="Notifications"
-              initial={{ opacity: 0, y: -4 }}
-              animate={{
-                opacity: 1,
-                y: 0,
-                transition: { duration: dur.med, ease },
-              }}
-              exit={{
-                opacity: 0,
-                y: -4,
-                transition: { duration: dur.fast, ease },
-              }}
+              {...menuMotion}
             >
               <div className="bell-head">
                 <span>Notifications</span>
@@ -152,9 +170,9 @@ export function Bell() {
                   </span>
                 </div>
               ) : (
-                <div className="bell-body">
+                <motion.div className="bell-body" initial="hidden" animate="shown" variants={{ shown: { transition: { staggerChildren: 0.03, delayChildren: 0.06 } } }}>
                   {n.review.length > 0 && (
-                    <section>
+                    <motion.section variants={{ shown: { transition: { staggerChildren: 0.03 } } }}>
                       <h4 className="bell-section tone-warning">
                         Needs a look
                       </h4>
@@ -166,10 +184,10 @@ export function Bell() {
                           }),
                         )}
                       </ul>
-                    </section>
+                    </motion.section>
                   )}
                   {n.backup.length > 0 && (
-                    <section>
+                    <motion.section variants={{ shown: { transition: { staggerChildren: 0.03 } } }}>
                       <div className="bell-section-row">
                         <h4 className="bell-section tone-warning">
                           Needs a backup
@@ -200,10 +218,10 @@ export function Bell() {
                           ),
                         )}
                       </ul>
-                    </section>
+                    </motion.section>
                   )}
                   {n.restore.length > 0 && (
-                    <section>
+                    <motion.section variants={{ shown: { transition: { staggerChildren: 0.03 } } }}>
                       <h4 className="bell-section tone-info">
                         Ready to restore
                       </h4>
@@ -215,9 +233,9 @@ export function Bell() {
                           }),
                         )}
                       </ul>
-                    </section>
+                    </motion.section>
                   )}
-                </div>
+                </motion.div>
               )}
             </motion.div>
           )}

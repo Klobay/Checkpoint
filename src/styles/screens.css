@@ -785,3 +785,14 @@ kbd {
 .backup-bar-summary strong { color: var(--text); font-weight: 600; }
 .backup-bar-progress { flex: 1; display: grid; gap: 8px; min-width: 0; font-size: 13px; color: var(--text-2); }
 .backup-bar-progress strong { color: var(--text); font-weight: 500; }
+
+/* ---------- Library ↔ game: everything but the flying cover fades in ---------- */
+@keyframes screen-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.game-page > :not(.game-hero),
+.game-hero-info,
+.library.is-returning > :not(.game-grid) {
+  animation: screen-fade-in var(--t-slow) var(--ease) both;
+}
