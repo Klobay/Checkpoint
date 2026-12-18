@@ -132,6 +132,25 @@ pub fn resolve_glob(pattern: &str) -> Vec<PathBuf> {
 /// Turn an absolute path into a portable template by replacing the longest
 /// known folder prefix with its placeholder. Comparison ignores case and
 /// separator style. Paths under no known folder are returned unchanged.
+/// Byte length of the part of `s` that matches `prefix` ignoring case, or `None`.
+/// Lengths are measured in `s` itself: a case variant can have a different UTF-8 length.
+fn ci_prefix_len(s: &str, prefix: &str) -> Option<usize> {
+    let target: Vec<char> = prefix.chars().flat_map(char::to_lowercase).collect();
+    let mut i = 0;
+    for (byte, ch) in s.char_indices() {
+        if i == target.len() {
+            return Some(byte);
+        }
+        for lc in ch.to_lowercase() {
+            if target.get(i) != Some(&lc) {
+                return None;
+            }
+            i += 1;
+        }
+    }
+    (i == target.len()).then_some(s.len())
+}
+
 pub fn templatize(abs: &Path, ctx: &PathContext) -> String {
     let path = to_slash(abs);
     let low = ctx
@@ -156,12 +175,10 @@ pub fn templatize(abs: &Path, ctx: &PathContext) -> String {
         if v.is_empty() {
             continue;
         }
-        let lower_path = path.to_lowercase();
-        let lower_v = v.to_lowercase();
-        let matches = lower_path == lower_v
-            || (lower_path.starts_with(&lower_v) && lower_path.as_bytes().get(lower_v.len()) == Some(&b'/'));
-        if matches && best.map_or(true, |(_, len)| v.len() > len) {
-            best = Some((name, v.len()));
+        let Some(n) = ci_prefix_len(&path, &v) else { continue };
+        let at_boundary = n == path.len() || path.as_bytes()[n] == b'/';
+        if at_boundary && best.map_or(true, |(_, len)| n > len) {
+            best = Some((name, n));
         }
     }
     match best {
@@ -244,6 +261,19 @@ mod tests {
         other.documents = Some("D:/Docs".into());
         assert_eq!(expand(&t, &other).unwrap(), "D:/Docs/My Games/Ünïcode Game [EU]");
         assert_eq!(expand(&t, &c).unwrap(), to_slash(original));
+    }
+
+    #[test]
+    fn templatize_case_mismatch_with_different_byte_lengths() {
+        // The registry spells the profile with a Kelvin sign (3 bytes) and the file system with
+        // "K" (1 byte); both lowercase to "k". Turkish dotted capital I lowercases to two chars.
+        let mut c = ctx();
+        c.home = Some("C:/Users/\u{212A}im".into());
+        assert_eq!(templatize(Path::new("C:/Users/Kim/AppData/x"), &c), "<home>/AppData/x");
+        c.home = Some("C:/Users/\u{130}lker".into());
+        assert_eq!(templatize(Path::new("C:/Users/i\u{307}lker/Saves"), &c), "<home>/Saves");
+        // No panic and no match when only part of a character lines up.
+        assert_eq!(templatize(Path::new("C:/Users/ilker/Saves"), &c), "C:/Users/ilker/Saves");
     }
 
     #[test]
