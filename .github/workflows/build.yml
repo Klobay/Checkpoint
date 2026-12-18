@@ -1,0 +1,59 @@
+name: build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Core and UI tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rust core tests
+        run: cargo test -p checkpoint-core
+      - name: Install UI dependencies
+        run: npm ci
+      - name: UI tests
+        run: npm test
+      - name: Type check and build UI
+        run: npm run build
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install UI dependencies
+        run: npm ci
+      - name: Rust tests (Windows)
+        run: cargo test --workspace
+      - name: Build installer
+        uses: tauri-apps/tauri-action@v0
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-windows
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
+          if-no-files-found: error
