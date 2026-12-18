@@ -12,7 +12,7 @@ use crate::detect::{detect_installed, detect_saves_only, find_saves, InstalledGa
 use crate::manifest::{Manifest, ManifestIndex};
 use crate::paths::templatize;
 use crate::platform::Platform;
-use crate::vault::{fingerprint, BackupEntry};
+use crate::vault::{fingerprint, BackupEntry, SlotState, MAIN_SLOT, MAIN_SLOT_NAME};
 use crate::Result;
 
 pub const ACTIVITY_CAP: usize = 500;
@@ -274,11 +274,23 @@ pub struct GameView {
     pub backup_count: usize,
     pub status: GameStatus,
     pub custom: bool,
+    /// Name of the save that is in the game's folder now.
+    pub active_save: String,
+    pub save_count: usize,
 }
 
 /// Combine scan results with the vault's backups into one entry per game,
 /// including games known only from their backups.
-pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<GameView> {
+/// `slots` holds each game's saves; games missing from it have only the main save.
+pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &HashMap<String, SlotState>) -> Vec<GameView> {
+    let active_of = |key: &str| slots.get(key).map(|s| s.active.clone()).unwrap_or_else(|| MAIN_SLOT.to_string());
+    let save_info = |key: &str| match slots.get(key) {
+        Some(s) => (
+            s.slots.iter().find(|x| x.id == s.active).map(|x| x.name.clone()).unwrap_or_else(|| MAIN_SLOT_NAME.into()),
+            s.slots.len(),
+        ),
+        None => (MAIN_SLOT_NAME.to_string(), 1),
+    };
     let mut by_game: HashMap<&str, Vec<&BackupEntry>> = HashMap::new();
     for b in backups {
         by_game.entry(b.game_key.as_str()).or_default().push(b);
@@ -291,7 +303,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
         .map(|g| {
             let list = by_game.get(g.info.key.as_str()).cloned().unwrap_or_default();
             // Safety copies only hold the files a restore replaced: don't compare against them.
-            let latest = list.iter().find(|b| b.kind != crate::vault::BackupKind::Safety).or(list.first());
+            let active = active_of(&g.info.key);
+            let latest = list.iter().find(|b| b.kind != crate::vault::BackupKind::Safety && b.slot == active);
             let has_saves = !g.saves.is_empty();
             let status = if !has_saves {
                 if list.is_empty() {
@@ -325,6 +338,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
                 backup_count: list.len(),
                 status,
                 custom: g.custom,
+                active_save: save_info(&g.info.key).0,
+                save_count: save_info(&g.info.key).1,
             }
         })
         .collect();
@@ -352,6 +367,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
             backup_count: list.len(),
             status: GameStatus::Restorable,
             custom: false,
+            active_save: save_info(key).0,
+            save_count: save_info(key).1,
         });
     }
     views.sort_by_key(|v| v.title.to_lowercase());

@@ -114,18 +114,19 @@ impl AppState {
 
     pub fn library(&self) -> LibraryPayload {
         let scanned = self.scanned.lock().unwrap().clone();
-        let (backups, vault_error, vault_bytes) = match self.vault() {
+        let (backups, slots, vault_error, vault_bytes) = match self.vault() {
             Ok(v) => match v.list() {
                 Ok(list) => {
                     let bytes = list.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
-                    (list, None, bytes)
+                    let slots = v.all_slots(&list);
+                    (list, slots, None, bytes)
                 }
-                Err(e) => (vec![], Some(e.to_string()), 0),
+                Err(e) => (vec![], Default::default(), Some(e.to_string()), 0),
             },
-            Err(e) => (vec![], Some(e), 0),
+            Err(e) => (vec![], Default::default(), Some(e), 0),
         };
         LibraryPayload {
-            games: library::build_views(&scanned, &backups),
+            games: library::build_views(&scanned, &backups, &slots),
             scanned_at: *self.scanned_at.lock().unwrap(),
             vault_dir: self.vault_dir(),
             vault_bytes,

@@ -440,6 +440,28 @@ impl Vault {
     pub fn slots(&self, game_key: &str) -> Result<SlotState> {
         let entries: Vec<BackupEntry> = self.list()?.into_iter().filter(|e| e.game_key == game_key).collect();
         let stored = self.load_slots().games.remove(game_key).unwrap_or_default();
+        Ok(Self::resolve_slots(&entries, stored))
+    }
+
+    /// Saves of every game that has backups or saved slot names, from one vault listing
+    /// (`entries` as returned by [`Vault::list`]).
+    pub fn all_slots(&self, entries: &[BackupEntry]) -> std::collections::HashMap<String, SlotState> {
+        let mut file = self.load_slots();
+        let mut keys: Vec<String> = entries.iter().map(|e| e.game_key.clone()).collect();
+        keys.extend(file.games.keys().cloned());
+        keys.sort();
+        keys.dedup();
+        keys.into_iter()
+            .map(|k| {
+                let mine: Vec<BackupEntry> = entries.iter().filter(|e| e.game_key == k).cloned().collect();
+                let state = Self::resolve_slots(&mine, file.games.remove(&k).unwrap_or_default());
+                (k, state)
+            })
+            .collect()
+    }
+
+    /// `entries`: one game's backups, newest first.
+    fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -466,7 +488,7 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        Ok(SlotState { active, slots })
+        SlotState { active, slots }
     }
 
     pub fn create_slot(&self, game_key: &str, name: &str) -> Result<Slot> {

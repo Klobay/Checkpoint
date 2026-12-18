@@ -57,12 +57,12 @@ fn status_changed_when_fingerprint_differs() {
     let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
     assert_eq!(scanned.len(), 1);
     assert_eq!(scanned[0].info.store, Store::SavesOnly);
-    let views = build_views(&scanned, &vault.list().unwrap());
+    let views = build_views(&scanned, &vault.list().unwrap(), &HashMap::new());
     assert_eq!(views[0].status, GameStatus::NeverBackedUp);
     assert!(!views[0].installed);
 
     backup(&vault, &scanned[0]);
-    let views = build_views(&scanned, &vault.list().unwrap());
+    let views = build_views(&scanned, &vault.list().unwrap(), &HashMap::new());
     assert_eq!(views[0].status, GameStatus::Protected);
     assert_eq!(views[0].backup_count, 1);
     assert!(views[0].last_backup.is_some());
@@ -70,7 +70,7 @@ fn status_changed_when_fingerprint_differs() {
     let f = p.ctx.app_data.clone().unwrap().join("OldStudio/Old Game/save.sav");
     fs::write(&f, "v2 changed").unwrap();
     let rescanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
-    let views = build_views(&rescanned, &vault.list().unwrap());
+    let views = build_views(&rescanned, &vault.list().unwrap(), &HashMap::new());
     assert_eq!(views[0].status, GameStatus::Changed);
 }
 
@@ -93,7 +93,7 @@ fn custom_game_templatized_and_included() {
     assert_eq!(g.saves.roots[0].template, "<winDocuments>/My Mod Game/Saves");
     assert_eq!(g.saves.files.len(), 1);
     let vault = Vault::open(&dir.path().join("Vault")).unwrap();
-    let views = build_views(&scanned, &vault.list().unwrap());
+    let views = build_views(&scanned, &vault.list().unwrap(), &HashMap::new());
     let v = views.iter().find(|v| v.key == "custom:my-mod-game").unwrap();
     assert!(v.custom);
     assert_eq!(v.roots[0].template, "<winDocuments>/My Mod Game/Saves");
@@ -110,7 +110,7 @@ fn vault_only_game_shown_as_restorable() {
     fs::remove_dir_all(p.ctx.app_data.clone().unwrap().join("OldStudio")).unwrap();
     let rescanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
     assert!(rescanned.is_empty());
-    let views = build_views(&rescanned, &vault.list().unwrap());
+    let views = build_views(&rescanned, &vault.list().unwrap(), &HashMap::new());
     assert_eq!(views.len(), 1);
     assert_eq!(views[0].status, GameStatus::Restorable);
     assert_eq!(views[0].title, "Old Game");
@@ -138,4 +138,48 @@ fn store_persists_settings_custom_games_and_activity() {
     let a = store.activity();
     assert_eq!(a.len(), ACTIVITY_CAP);
     assert_eq!(a[0].title, format!("t{}", ACTIVITY_CAP + 4), "newest first");
+}
+
+#[test]
+fn status_uses_active_slot() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    let key = scanned[0].info.key.clone();
+    backup(&vault, &scanned[0]);
+    // Mid-game holds different files.
+    let other = dir.path().join("elsewhere");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("save.sav"), "mid-game").unwrap();
+    let mut mid_saves = crate::detect::SaveSet::default();
+    mid_saves.add_dir(&scanned[0].saves.roots[0].template, &other);
+    let mid = vault.create_slot(&key, "Mid-game").unwrap();
+    vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: key.clone(), title: "Old Game".into(), steam: None, gog: None },
+                saves: &mid_saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "PC".into(),
+                store: "x".into(),
+                registry: None,
+                slot: Some(mid.id.clone()),
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let backups = vault.list().unwrap();
+    let mut slots = HashMap::new();
+    slots.insert(key.clone(), vault.slots(&key).unwrap());
+    let v = &build_views(&scanned, &backups, &slots)[0];
+    assert_eq!(v.status, GameStatus::Protected, "Main save matches the folder");
+    assert_eq!(v.active_save, "Main save");
+    assert_eq!(v.save_count, 2);
+    vault.set_active(&key, &mid.id).unwrap();
+    slots.insert(key.clone(), vault.slots(&key).unwrap());
+    let v = &build_views(&scanned, &backups, &slots)[0];
+    assert_eq!(v.status, GameStatus::Changed);
+    assert_eq!(v.active_save, "Mid-game");
 }
