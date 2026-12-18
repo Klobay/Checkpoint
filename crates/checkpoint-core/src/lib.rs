@@ -29,3 +29,4 @@ pub mod platform;
 pub mod archive;
 pub mod vault;
 pub mod restore;
+pub mod library;

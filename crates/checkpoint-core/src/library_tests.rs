@@ -1,0 +1,140 @@
+use std::fs;
+
+use super::*;
+use crate::archive::ArchiveGame;
+use crate::manifest::{Manifest, ManifestIndex};
+use crate::paths::PathContext;
+use crate::platform::FakePlatform;
+use crate::vault::{BackupKind, BackupRequest, Vault};
+
+const YAML: &str = r#"
+Old Game:
+  files:
+    "<winAppData>/OldStudio/Old Game/save.sav":
+      tags: [save]
+  installDir:
+    Old Game: {}
+"#;
+
+fn setup() -> (tempfile::TempDir, FakePlatform, Manifest) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("Users/Ana");
+    fs::create_dir_all(home.join("AppData/Roaming/OldStudio/Old Game")).unwrap();
+    fs::write(home.join("AppData/Roaming/OldStudio/Old Game/save.sav"), "v1").unwrap();
+    let mut p = FakePlatform::default();
+    p.ctx = PathContext {
+        app_data: Some(home.join("AppData/Roaming")),
+        documents: Some(home.join("Documents")),
+        home: Some(home),
+        ..Default::default()
+    };
+    (dir, p, Manifest::from_ludusavi_yaml(YAML).unwrap())
+}
+
+fn backup(vault: &Vault, g: &ScannedGame) {
+    vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: g.info.key.clone(), title: g.info.title.clone(), steam: None, gog: None },
+                saves: &g.saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "PC".into(),
+                store: "x".into(),
+                registry: None,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+}
+
+#[test]
+fn status_changed_when_fingerprint_differs() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    assert_eq!(scanned.len(), 1);
+    assert_eq!(scanned[0].info.store, Store::SavesOnly);
+    let views = build_views(&scanned, &vault.list().unwrap());
+    assert_eq!(views[0].status, GameStatus::NeverBackedUp);
+    assert!(!views[0].installed);
+
+    backup(&vault, &scanned[0]);
+    let views = build_views(&scanned, &vault.list().unwrap());
+    assert_eq!(views[0].status, GameStatus::Protected);
+    assert_eq!(views[0].backup_count, 1);
+    assert!(views[0].last_backup.is_some());
+
+    let f = p.ctx.app_data.clone().unwrap().join("OldStudio/Old Game/save.sav");
+    fs::write(&f, "v2 changed").unwrap();
+    let rescanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    let views = build_views(&rescanned, &vault.list().unwrap());
+    assert_eq!(views[0].status, GameStatus::Changed);
+}
+
+#[test]
+fn custom_game_templatized_and_included() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let docs = p.ctx.documents.clone().unwrap();
+    fs::create_dir_all(docs.join("My Mod Game/Saves")).unwrap();
+    fs::write(docs.join("My Mod Game/Saves/a.sav"), "a").unwrap();
+    let custom = vec![CustomGame {
+        key: "custom:my-mod-game".into(),
+        title: "My Mod Game".into(),
+        save_dirs: vec![docs.join("My Mod Game/Saves")],
+        install_dir: None,
+    }];
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &custom, &mut |_| {});
+    let g = scanned.iter().find(|g| g.info.key == "custom:my-mod-game").unwrap();
+    assert_eq!(g.info.store, Store::Manual);
+    assert_eq!(g.saves.roots[0].template, "<winDocuments>/My Mod Game/Saves");
+    assert_eq!(g.saves.files.len(), 1);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let views = build_views(&scanned, &vault.list().unwrap());
+    let v = views.iter().find(|v| v.key == "custom:my-mod-game").unwrap();
+    assert!(v.custom);
+    assert_eq!(v.roots[0].template, "<winDocuments>/My Mod Game/Saves");
+}
+
+#[test]
+fn vault_only_game_shown_as_restorable() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    backup(&vault, &scanned[0]);
+    // Saves disappear (new PC): the game stays visible from its backups.
+    fs::remove_dir_all(p.ctx.app_data.clone().unwrap().join("OldStudio")).unwrap();
+    let rescanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    assert!(rescanned.is_empty());
+    let views = build_views(&rescanned, &vault.list().unwrap());
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].status, GameStatus::Restorable);
+    assert_eq!(views[0].title, "Old Game");
+}
+
+#[test]
+fn store_persists_settings_custom_games_and_activity() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = AppStore::new(dir.path().to_path_buf());
+    let s = store.load_settings();
+    assert_eq!(s.schedule_hours, Some(6));
+    assert_eq!(s.retention, 10);
+    assert!(s.download_art);
+    let mut s2 = s.clone();
+    s2.retention = 3;
+    store.save_settings(&s2).unwrap();
+    assert_eq!(store.load_settings().retention, 3);
+
+    store.save_custom(&[CustomGame { key: "custom:x".into(), title: "X".into(), save_dirs: vec![], install_dir: None }]).unwrap();
+    assert_eq!(store.load_custom().len(), 1);
+
+    for i in 0..(ACTIVITY_CAP + 5) {
+        store.push_activity(ActivityKind::Backup, &format!("t{i}"), "d", true).unwrap();
+    }
+    let a = store.activity();
+    assert_eq!(a.len(), ACTIVITY_CAP);
+    assert_eq!(a[0].title, format!("t{}", ACTIVITY_CAP + 4), "newest first");
+}
