@@ -598,3 +598,52 @@ kbd {
   .detail { grid-template-columns: 1fr; gap: 32px; }
   .settings-section { grid-template-columns: 1fr; gap: 14px; }
 }
+
+/* ---------- Saves ---------- */
+.playing-line { margin: -2px 0 10px; font-size: 13px; color: var(--text-2); }
+.playing-line strong { color: var(--text); font-weight: 600; }
+.saves .versions-head { align-items: center; }
+.saves-list { display: grid; gap: 8px; }
+.saves-tip { margin: 4px 2px 0; font-size: 12.5px; }
+.save-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'main actions' 'history history';
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: border-color var(--t-med) var(--ease), background-color var(--t-med) var(--ease);
+}
+.save-card:hover { border-color: var(--border-strong); }
+.save-card.is-active { border-color: color-mix(in srgb, var(--orange) 55%, transparent); background: color-mix(in srgb, var(--orange) 5%, var(--surface)); }
+.save-main { grid-area: main; min-width: 0; display: grid; gap: 4px; }
+.save-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.save-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: text;
+}
+.save-name:hover { text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; }
+.input-inline { max-width: 260px; }
+.playing-marker { color: var(--orange); flex: none; }
+.save-meta { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-actions { grid-area: actions; display: flex; align-items: center; gap: 2px; }
+.save-actions .btn-secondary { margin-right: 6px; }
+.chevron { transition: transform var(--t-med) var(--ease); }
+.chevron.is-open { transform: rotate(180deg); }
+.save-history { grid-area: history; overflow: hidden; }
+.save-history-inner { display: grid; gap: 2px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.pick-row { display: flex; gap: 8px; flex-wrap: wrap; }

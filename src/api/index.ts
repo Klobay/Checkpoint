@@ -32,6 +32,11 @@ async function createTauriApi(): Promise<Api> {
     setBackupLabel: (id, label) => invoke('set_backup_label', { id, label }),
     setBackupPinned: (id, pinned) => invoke('set_backup_pinned', { id, pinned }),
     deleteBackup: (id) => invoke('delete_backup', { id }),
+    listSaves: (gameKey) => invoke('list_saves', { gameKey }),
+    createSave: (gameKey, name, source) => invoke('create_save', { gameKey, name, source }),
+    renameSave: (gameKey, saveId, name) => invoke('rename_save', { gameKey, saveId, name }),
+    deleteSave: (gameKey, saveId) => invoke('delete_save', { gameKey, saveId }),
+    switchSave: (gameKey, saveId) => invoke('switch_save', { gameKey, saveId }),
     exportBackup: (id, dest) => invoke('export_backup', { id, dest }),
     inspectArchive: (path) => invoke('inspect_archive', { path }),
     importArchive: (path) => invoke('import_archive', { path }),
@@ -52,6 +57,10 @@ async function createTauriApi(): Promise<Api> {
     pickFolder: async (title) => {
       const r = await dialog.open({ directory: true, multiple: false, title });
       return typeof r === 'string' ? r : null;
+    },
+    pickFiles: async (title) => {
+      const r = await dialog.open({ directory: false, multiple: true, title });
+      return Array.isArray(r) ? r : typeof r === 'string' ? [r] : [];
     },
     pickArchive: async () => {
       const r = await dialog.open({

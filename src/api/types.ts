@@ -37,6 +37,9 @@ export interface GameView {
   backupCount: number;
   status: GameStatus;
   custom: boolean;
+  /** Name of the save that is in the game's folder now. */
+  activeSave: string;
+  saveCount: number;
 }
 
 export interface LibraryPayload {
@@ -63,6 +66,32 @@ export interface BackupEntry {
   kind: BackupKind;
   fingerprint: string;
   machine: string;
+  /** The save (slot) this backup belongs to. */
+  slot: string;
+}
+
+/** One of a game's named saves. Its current state is its newest backup. */
+export interface SaveView {
+  id: string;
+  name: string;
+  created: string;
+  /** In the game's folder now ("Playing now"). */
+  active: boolean;
+  updated: string | null;
+  size: number;
+  versions: number;
+  latestId: string | null;
+}
+
+export type SaveSource = { kind: 'current' } | { kind: 'files'; paths: string[] } | { kind: 'archive'; path: string };
+
+export interface SwitchOutcome {
+  from: string;
+  to: string;
+  written: number;
+  skipped: number;
+  removed: number;
+  savedProgress: BackupEntry | null;
 }
 
 export interface ImportPreview {
@@ -187,9 +216,15 @@ export interface Api {
   appInfo(): Promise<AppInfo>;
   updateManifest(): Promise<number>;
   startupArchive(): Promise<string | null>;
+  listSaves(gameKey: string): Promise<SaveView[]>;
+  createSave(gameKey: string, name: string, source: SaveSource): Promise<{ id: string; name: string; created: string }>;
+  renameSave(gameKey: string, saveId: string, name: string): Promise<void>;
+  deleteSave(gameKey: string, saveId: string): Promise<void>;
+  switchSave(gameKey: string, saveId: string): Promise<SwitchOutcome>;
   /** URL for a game's cover art (may 404; callers fall back to a monogram). */
   artUrl(key: string): string;
   pickFolder(title: string): Promise<string | null>;
+  pickFiles(title: string): Promise<string[]>;
   pickArchive(): Promise<string | null>;
   pickSaveLocation(defaultName: string): Promise<string | null>;
   onProgress(cb: (p: Progress) => void): () => void;

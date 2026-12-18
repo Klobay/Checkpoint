@@ -334,7 +334,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 size: g.saves.total_size(),
                 file_count: g.saves.files.len(),
                 last_modified: g.saves.last_modified(),
-                last_backup: list.first().map(|b| b.created),
+                last_backup: list.iter().find(|b| b.slot == active).map(|b| b.created),
                 backup_count: list.len(),
                 status,
                 custom: g.custom,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { dialogMotion, dur } from '../lib/motion';
@@ -67,7 +68,9 @@ export function Dialog({ open, onClose, title, marker, width = 560, children, fo
     };
   }, [open]);
 
-  return (
+  // Portal to <body> so a dialog opened from inside a transformed (animated) panel
+  // still covers the window.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -102,6 +105,7 @@ export function Dialog({ open, onClose, title, marker, width = 560, children, fo
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

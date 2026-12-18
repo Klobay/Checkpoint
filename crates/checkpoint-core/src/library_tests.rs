@@ -5,7 +5,7 @@ use crate::archive::ArchiveGame;
 use crate::manifest::{Manifest, ManifestIndex};
 use crate::paths::PathContext;
 use crate::platform::FakePlatform;
-use crate::vault::{BackupKind, BackupRequest, Vault};
+use crate::vault::{BackupKind, BackupRequest, Vault, MAIN_SLOT};
 
 const YAML: &str = r#"
 Old Game:
@@ -182,4 +182,13 @@ fn status_uses_active_slot() {
     let v = &build_views(&scanned, &backups, &slots)[0];
     assert_eq!(v.status, GameStatus::Changed);
     assert_eq!(v.active_save, "Mid-game");
+    // "Latest backup" means the latest of the save being played.
+    let mid_latest = vault.latest_in_slot(&key, &mid.id).unwrap().unwrap();
+    assert_eq!(v.last_backup, Some(mid_latest.created));
+    vault.set_active(&key, MAIN_SLOT).unwrap();
+    // A newer backup in Mid-game must not count as Main's latest.
+    slots.insert(key.clone(), vault.slots(&key).unwrap());
+    let main_latest = vault.latest_in_slot(&key, MAIN_SLOT).unwrap().unwrap();
+    let v = &build_views(&scanned, &backups, &slots)[0];
+    assert_eq!(v.last_backup, Some(main_latest.created));
 }

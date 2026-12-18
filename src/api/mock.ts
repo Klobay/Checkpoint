@@ -72,6 +72,7 @@ const games: GameView[] = seeds.map((s) => {
       kind: i === 0 && ago < 6 * HOUR ? 'scheduled' : 'manual',
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
+      slot: s.title === 'Elden Ring' && i === 1 ? 'mid' : 'main',
     }),
   );
   return {
@@ -92,8 +93,31 @@ const games: GameView[] = seeds.map((s) => {
     backupCount: s.backups?.length ?? 0,
     status: s.status,
     custom: s.store === 'manual',
+    activeSave: 'Main save',
+    saveCount: 1,
   };
 });
+
+// ---- Saves (slots) ----
+interface MockSlot {
+  id: string;
+  name: string;
+  created: string;
+}
+const slotState = new Map<string, { active: string; slots: MockSlot[] }>();
+slotState.set('Elden Ring', {
+  active: 'main',
+  slots: [
+    { id: 'main', name: 'Endgame', created: iso(900 * HOUR) },
+    { id: 'mid', name: 'Mid-game', created: iso(600 * HOUR) },
+  ],
+});
+function slotsOf(key: string) {
+  if (!slotState.has(key)) slotState.set(key, { active: 'main', slots: [{ id: 'main', name: 'Main save', created: iso(1000 * HOUR) }] });
+  return slotState.get(key)!;
+}
+/** Games whose program is "running" in the preview, to show the refusal. */
+const RUNNING = new Set(['Hades']);
 backups.sort((a, b) => b.created.localeCompare(a.created));
 
 let settings: Settings = {
@@ -129,8 +153,11 @@ function payload(): LibraryPayload {
   for (const g of games) {
     const list = backups.filter((b) => b.gameKey === g.key);
     g.backupCount = list.length;
-    g.lastBackup = list[0]?.created ?? null;
+    g.lastBackup = list.find((b) => b.slot === slotsOf(g.key).active)?.created ?? null;
     if (g.status === 'noSaves' && list.length) g.status = 'restorable';
+    const st = slotsOf(g.key);
+    g.activeSave = st.slots.find((x) => x.id === st.active)?.name ?? 'Main save';
+    g.saveCount = st.slots.length;
   }
   return {
     games: [...games].sort((a, b) => a.title.localeCompare(b.title)),
@@ -218,6 +245,7 @@ export function createMockApi(): Api {
         kind: 'manual',
         fingerprint: 'fp',
         machine: 'DESKTOP-ANA',
+        slot: slotsOf(key).active,
       };
       backups = [e, ...backups];
       g.status = 'protected';
@@ -344,7 +372,7 @@ export function createMockApi(): Api {
     },
     async addCustomGame(title, saveDirs, installDir) {
       await wait(300);
-      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true });
+      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true, activeSave: 'Main save', saveCount: 1 });
       return payload();
     },
     async removeCustomGame(key) {
@@ -375,12 +403,97 @@ export function createMockApi(): Api {
       settings.manifestChecked = new Date().toISOString();
       return 21402;
     },
+    async listSaves(gameKey) {
+      await wait(60);
+      const st = slotsOf(gameKey);
+      const views = st.slots.map((sl) => {
+        const mine = backups.filter((b) => b.gameKey === gameKey && b.slot === sl.id && b.kind !== 'safety');
+        return {
+          ...sl,
+          active: sl.id === st.active,
+          updated: mine[0]?.created ?? null,
+          size: mine[0]?.size ?? 0,
+          versions: mine.length,
+          latestId: mine[0]?.id ?? null,
+        };
+      });
+      return views.sort((a, b) => Number(b.active) - Number(a.active));
+    },
+    async createSave(gameKey, name, source) {
+      const g = games.find((x) => x.key === gameKey)!;
+      const clean = name.trim();
+      if (!clean) throw new Error('Give the save a name.');
+      if (source.kind === 'files' && source.paths.some((p) => p.toLowerCase().endsWith('.txt')))
+        throw new Error('None of these files look like this game\'s saves.');
+      const slot = { id: Math.random().toString(36).slice(2, 10), name: clean, created: new Date().toISOString() };
+      for (let i = 1; i <= 4; i++) {
+        emit({ op: 'backup', done: i, total: 4, label: clean });
+        await wait(120);
+      }
+      slotsOf(gameKey).slots.push(slot);
+      backups = [
+        {
+          id: Math.random().toString(36).slice(2),
+          gameKey,
+          title: g.title,
+          path: `${U}\\Documents\\Checkpoint\\Vault\\${gameKey}\\${slot.id}.checkpoint`,
+          created: new Date().toISOString(),
+          size: Math.round((g.size || 2_000_000) * 0.42),
+          fileCount: g.fileCount || 3,
+          label: source.kind === 'files' ? 'Added from files' : null,
+          pinned: false,
+          pinnedUntil: null,
+          kind: source.kind === 'current' ? 'manual' : 'imported',
+          fingerprint: 'fp2',
+          machine: 'DESKTOP-ANA',
+          slot: slot.id,
+        },
+        ...backups,
+      ];
+      libraryChanged();
+      return slot;
+    },
+    async renameSave(gameKey, saveId, name) {
+      const sl = slotsOf(gameKey).slots.find((x) => x.id === saveId);
+      if (!sl) throw new Error('That save no longer exists.');
+      if (!name.trim()) throw new Error('Give the save a name.');
+      sl.name = name.trim();
+      libraryChanged();
+    },
+    async deleteSave(gameKey, saveId) {
+      const st = slotsOf(gameKey);
+      if (st.active === saveId) throw new Error("This is the save you're playing now. Switch to another save before deleting it.");
+      st.slots = st.slots.filter((x) => x.id !== saveId);
+      backups = backups.filter((b) => !(b.gameKey === gameKey && b.slot === saveId));
+      libraryChanged();
+    },
+    async switchSave(gameKey, saveId) {
+      const g = games.find((x) => x.key === gameKey)!;
+      const st = slotsOf(gameKey);
+      const to = st.slots.find((x) => x.id === saveId)!;
+      if (RUNNING.has(g.title)) throw new Error(`${g.title} is running (${g.title}.exe). Close the game, then switch.`);
+      if (!backups.some((b) => b.gameKey === gameKey && b.slot === saveId)) throw new Error(`${to.name} has no saved files yet.`);
+      const from = st.active;
+      for (let i = 1; i <= 6; i++) {
+        emit({ op: 'switch', done: i, total: 6, label: g.title });
+        await wait(110);
+      }
+      st.active = saveId;
+      g.status = 'protected';
+      log({ kind: 'restore', title: `${g.title} switched to ${to.name}`, detail: 'Previous progress kept', ok: true });
+      libraryChanged();
+      return { from, to: saveId, written: 3, skipped: 0, removed: 1, savedProgress: null };
+    },
     async startupArchive() {
       return null;
     },
     artUrl(key) {
       const g = games.find((x) => x.key === key);
       return g && g.hasArt ? mockCover(g.title) : 'data:,missing';
+    },
+    async pickFiles() {
+      await wait(200);
+      return [`${U}\\Downloads\\ER0000.sl2`];
     },
     async pickFolder() {
       return 'G:\\Games\\Signal Drift\\userdata';

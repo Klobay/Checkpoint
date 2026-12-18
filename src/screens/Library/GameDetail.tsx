@@ -5,9 +5,9 @@ import type { GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
-import { dur, ease, stagger } from '../../lib/motion';
+import { dur, ease } from '../../lib/motion';
 import { useBackups } from '../../features/backups/useBackups';
-import { BackupRow } from '../../features/backups/BackupRow';
+import { SavesPanel } from '../../features/saves/SavesPanel';
 
 function explain(g: GameView): string {
   switch (g.status) {
@@ -80,6 +80,11 @@ export function GameDetail({ game }: { game: GameView }) {
             {game.installed && game.store !== 'manual' && <span className="faint">· Installed</span>}
           </div>
           <h2 className="detail-title">{game.title}</h2>
+          {game.saveCount > 1 && (
+            <div className="playing-line">
+              Playing <strong>{game.activeSave}</strong> · {plural(game.saveCount, 'save')}
+            </div>
+          )}
           <StatusText tone={statusTone(game.status)}>{statusLine(game)}</StatusText>
           <p className="detail-explain">{explain(game)}</p>
 
@@ -146,32 +151,7 @@ export function GameDetail({ game }: { game: GameView }) {
           )}
         </div>
 
-        <div className="detail-versions">
-          <div className="versions-head">
-            <h3 className="section-label">Versions</h3>
-            {list && list.length > 0 && <span className="faint">{plural(list.length, 'backup')}</span>}
-          </div>
-          {list === null ? (
-            <div className="versions-skeleton" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="skeleton-row" />
-              ))}
-            </div>
-          ) : list.length === 0 ? (
-            <div className="versions-empty">
-              <span className="marker">NO BACKUPS YET</span>
-              <p>{hasSaves ? 'Back up now to keep a copy you can restore anytime.' : 'Backups of this game will show up here.'}</p>
-            </div>
-          ) : (
-            <div className="versions-list">
-              {list.map((b, i) => (
-                <motion.div key={b.id} {...stagger(i)}>
-                  <BackupRow entry={b} latest={i === 0} />
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
+        <SavesPanel game={game} />
       </motion.section>
     </AnimatePresence>
   );
