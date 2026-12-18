@@ -3,6 +3,7 @@ import { FolderPlus, X } from 'lucide-react';
 import { useApp } from '../../app/store';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
+import { errorText } from '../../lib/errors';
 
 export function AddGameDialog() {
   const { addGame, openAddGame, api, toast, select, navigate } = useApp();
@@ -54,7 +55,7 @@ export function AddGameDialog() {
       navigate('library');
       if (addGame?.key) select(addGame.key);
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not add the game', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not add the game', detail: errorText(e) });
     } finally {
       setSaving(false);
     }

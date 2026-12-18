@@ -7,6 +7,7 @@ import { Segmented, type SegmentOption } from '../../components/Segmented';
 import { plural } from '../../lib/format';
 import { Carousel } from './Carousel';
 import { GameDetail } from './GameDetail';
+import { errorText } from '../../lib/errors';
 
 type Filter = 'all' | 'attention' | 'restorable' | Store;
 
@@ -34,6 +35,7 @@ export function Library() {
   const attention = games.filter(needsBackup);
   const protectedCount = games.filter((g) => g.status === 'protected').length;
   const restorable = games.filter((g) => g.status === 'restorable').length;
+  const reviewCount = games.filter((g) => g.status === 'needsReview').length;
 
   const options = useMemo(() => {
     const o: SegmentOption<Filter>[] = [{ value: 'all', label: 'All', count: games.length }];
@@ -85,7 +87,7 @@ export function Library() {
       toast({ tone: 'success', title: `${plural(done.length, 'game')} backed up`, detail: 'Everything is protected.' });
       refresh();
     } catch (e) {
-      toast({ tone: 'danger', title: 'Some backups failed', detail: String(e) });
+      toast({ tone: 'danger', title: 'Some backups failed', detail: errorText(e) });
     } finally {
       setBulk(false);
     }
@@ -105,6 +107,12 @@ export function Library() {
                   <>
                     {' · '}
                     <span className="tone-warning">{attention.length} need a backup</span>
+                  </>
+                )}
+                {reviewCount > 0 && (
+                  <>
+                    {' · '}
+                    <span className="tone-warning">{reviewCount} {reviewCount === 1 ? 'needs' : 'need'} a look</span>
                   </>
                 )}
                 {restorable > 0 && ` · ${restorable} ready to restore`}
@@ -135,7 +143,7 @@ export function Library() {
       {lib?.vaultError && (
         <div className="callout callout-danger library-alert" role="alert">
           <span>
-            <strong>Backups are paused.</strong> {lib.vaultError}
+            <strong>Backups are paused.</strong> {errorText(lib.vaultError)}
           </span>
           <Button size="sm" onClick={() => navigate('settings')}>
             Open settings

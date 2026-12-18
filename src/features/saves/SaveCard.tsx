@@ -15,11 +15,13 @@ interface Props {
   disabled: boolean;
   onToggle(): void;
   onSwitch(): void;
+  /** False for games whose saves can't be swapped safely (Xbox app). */
+  canSwitch: boolean;
   onRename(name: string): void;
   onDelete(): void;
 }
 
-export function SaveCard({ save, history, expanded, switching, disabled, onToggle, onSwitch, onRename, onDelete }: Props) {
+export function SaveCard({ save, history, expanded, switching, disabled, canSwitch, onToggle, onSwitch, onRename, onDelete }: Props) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(save.name);
   const input = useRef<HTMLInputElement>(null);
@@ -77,7 +79,7 @@ export function SaveCard({ save, history, expanded, switching, disabled, onToggl
         <div className="save-meta">{saveMeta(save)}</div>
       </div>
       <div className="save-actions">
-        {!save.active && (
+        {!save.active && canSwitch && (
           <Button
             size="sm"
             variant="secondary"

@@ -5,6 +5,7 @@ import { useApp } from '../../app/store';
 import { inTauri, type ActivityEntry } from '../../api';
 import { formatRelative } from '../../lib/format';
 import { stagger } from '../../lib/motion';
+import { errorText } from '../../lib/errors';
 
 export function Import() {
   const { api, openRestore, toast, backupsVersion } = useApp();
@@ -107,7 +108,7 @@ export function Import() {
             <motion.div className="recent-row" key={e.id} {...stagger(i)}>
               <span className={`dot ${e.ok ? 'dot-success' : 'dot-danger'}`} />
               <span>{e.title}</span>
-              <span className="mono faint truncate">{e.detail}</span>
+              <span className="mono faint truncate" title={e.detail}>{e.ok ? e.detail : errorText(e.detail)}</span>
               <span className="faint">{formatRelative(e.at)}</span>
             </motion.div>
           ))}

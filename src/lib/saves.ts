@@ -13,6 +13,7 @@ export function switchMessage(game: { title: string; store: Store }, from: strin
     `Your progress in ${from} is kept, then the game's save folder is set to ${to} exactly as it was. ` +
     `Close ${game.title} before switching.`;
   return game.store === 'steam'
-    ? `${base} If Steam reports a cloud conflict when you start the game, choose the local files.`
+    ? `${base} If you also play on another PC or Steam Deck, let it sync first. ` +
+        'If Steam reports a cloud conflict when you start the game, choose the local files.'
     : base;
 }

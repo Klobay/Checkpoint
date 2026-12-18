@@ -5,6 +5,7 @@ import type { AppInfo, Settings } from '../../api';
 import { Button } from '../../components/Button';
 import { Switch } from '../../components/Switch';
 import { formatRelative } from '../../lib/format';
+import { errorText } from '../../lib/errors';
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -45,7 +46,7 @@ export function SettingsScreen() {
       refresh();
     } catch (e) {
       setS(prev);
-      toast({ tone: 'danger', title: 'Setting not saved', detail: String(e) });
+      toast({ tone: 'danger', title: 'Setting not saved', detail: errorText(e) });
     }
   };
 
@@ -69,7 +70,7 @@ export function SettingsScreen() {
       toast({ tone: 'success', title: 'Save database up to date', detail: `${n.toLocaleString()} games` });
       setInfo(await api.appInfo());
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not update', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not update', detail: errorText(e) });
     } finally {
       setChecking(false);
     }

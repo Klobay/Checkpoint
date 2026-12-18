@@ -36,6 +36,8 @@ describe('switchMessage', () => {
     expect(m).not.toContain('Steam');
   });
   it('mentions Steam Cloud for Steam games', () => {
-    expect(switchMessage({ title: 'Elden Ring', store: 'steam' }, 'Endgame', 'Mid-game')).toContain('choose the local files');
+    const m = switchMessage({ title: 'Elden Ring', store: 'steam' }, 'Endgame', 'Mid-game');
+    expect(m).toContain('choose the local files');
+    expect(m).toContain('If you also play on another PC or Steam Deck, let it sync first.');
   });
 });

@@ -37,6 +37,7 @@ async function createTauriApi(): Promise<Api> {
     renameSave: (gameKey, saveId, name) => invoke('rename_save', { gameKey, saveId, name }),
     deleteSave: (gameKey, saveId) => invoke('delete_save', { gameKey, saveId }),
     switchSave: (gameKey, saveId) => invoke('switch_save', { gameKey, saveId }),
+    resolveReview: (gameKey, choice) => invoke('resolve_review', { gameKey, choice }),
     exportBackup: (id, dest) => invoke('export_backup', { id, dest }),
     inspectArchive: (path) => invoke('inspect_archive', { path }),
     importArchive: (path) => invoke('import_archive', { path }),

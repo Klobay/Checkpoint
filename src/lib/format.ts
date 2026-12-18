@@ -52,13 +52,15 @@ export function statusLine(g: { status: GameStatus; lastBackup: string | null },
       return 'Backup ready to restore';
     case 'noSaves':
       return 'No saves found';
+    case 'needsReview':
+      return 'Needs a look';
   }
 }
 
 export type Tone = 'success' | 'warning' | 'info' | 'muted' | 'danger';
 
 export function statusTone(s: GameStatus): Tone {
-  return s === 'protected' ? 'success' : s === 'changed' || s === 'neverBackedUp' ? 'warning' : s === 'restorable' ? 'info' : 'muted';
+  return s === 'protected' ? 'success' : s === 'changed' || s === 'neverBackedUp' || s === 'needsReview' ? 'warning' : s === 'restorable' ? 'info' : 'muted';
 }
 
 const STOP = new Set(['the', 'a', 'an', 'of']);

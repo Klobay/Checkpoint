@@ -4,6 +4,7 @@ import { useApp } from '../../app/store';
 import type { BackupEntry } from '../../api';
 import { formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { Button } from '../../components/Button';
+import { errorText } from '../../lib/errors';
 
 const KIND: Record<BackupEntry['kind'], string | null> = {
   manual: null,
@@ -31,7 +32,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
     try {
       await api.setBackupLabel(entry.id, label.trim() || null);
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not rename backup', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not rename backup', detail: errorText(e) });
     }
   };
 
@@ -43,7 +44,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
       const out = await api.exportBackup(entry.id, dest);
       toast({ tone: 'success', title: 'Archive exported', detail: out });
     } catch (e) {
-      toast({ tone: 'danger', title: 'Export failed', detail: String(e) });
+      toast({ tone: 'danger', title: 'Export failed', detail: errorText(e) });
     }
   };
 
@@ -65,7 +66,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
       toast({ tone: 'success', title: 'Backup deleted' });
       refresh();
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not delete backup', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not delete backup', detail: errorText(e) });
     }
   };
 

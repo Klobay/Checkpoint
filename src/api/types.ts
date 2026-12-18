@@ -12,7 +12,7 @@ export type Store =
   | 'manual'
   | 'savesonly';
 
-export type GameStatus = 'protected' | 'changed' | 'neverBackedUp' | 'restorable' | 'noSaves';
+export type GameStatus = 'protected' | 'changed' | 'neverBackedUp' | 'restorable' | 'noSaves' | 'needsReview';
 
 export interface RootView {
   template: string;
@@ -40,6 +40,8 @@ export interface GameView {
   /** Name of the save that is in the game's folder now. */
   activeSave: string;
   saveCount: number;
+  /** False for Xbox app games: their saves can't be swapped safely. */
+  canSwitch: boolean;
 }
 
 export interface LibraryPayload {
@@ -82,6 +84,9 @@ export interface SaveView {
   versions: number;
   latestId: string | null;
 }
+
+/** Where files found in a save folder belong. */
+export type ReviewChoice = { kind: 'save'; id: string } | { kind: 'new'; name: string };
 
 export type SaveSource = { kind: 'current' } | { kind: 'files'; paths: string[] } | { kind: 'archive'; path: string };
 
@@ -221,6 +226,8 @@ export interface Api {
   renameSave(gameKey: string, saveId: string, name: string): Promise<void>;
   deleteSave(gameKey: string, saveId: string): Promise<void>;
   switchSave(gameKey: string, saveId: string): Promise<SwitchOutcome>;
+  /** Store the files in the folder in a save, make it the one being played; returns its name. */
+  resolveReview(gameKey: string, choice: ReviewChoice): Promise<string>;
   /** URL for a game's cover art (may 404; callers fall back to a monogram). */
   artUrl(key: string): string;
   pickFolder(title: string): Promise<string | null>;

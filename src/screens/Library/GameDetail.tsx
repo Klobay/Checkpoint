@@ -8,6 +8,7 @@ import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName 
 import { dur, ease } from '../../lib/motion';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
+import { errorText } from '../../lib/errors';
 
 function explain(g: GameView): string {
   switch (g.status) {
@@ -21,6 +22,8 @@ function explain(g: GameView): string {
       return 'There are no saves for this game on this PC. Restore a backup to pick up where you left off.';
     case 'noSaves':
       return "Checkpoint couldn't find save files for this game. If you know where they are, add the folder.";
+    case 'needsReview':
+      return "The save folder changed in a way Checkpoint can't match to one of your saves. Say where the files belong, under Saves, before backing up.";
   }
 }
 
@@ -45,7 +48,7 @@ export function GameDetail({ game }: { game: GameView }) {
       await api.removeCustomGame(game.key);
       refresh();
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not remove game', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not remove game', detail: errorText(e) });
     }
   };
 
@@ -54,7 +57,7 @@ export function GameDetail({ game }: { game: GameView }) {
       <Button variant="primary" icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest}>
         Restore latest backup
       </Button>
-    ) : game.status === 'noSaves' ? (
+    ) : game.status === 'needsReview' ? null : game.status === 'noSaves' ? (
       <Button variant="primary" icon={<FolderPlus size={16} />} onClick={addFolder}>
         Add save folder
       </Button>

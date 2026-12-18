@@ -9,6 +9,8 @@ import { useBackups } from '../backups/useBackups';
 import { useSaves } from './useSaves';
 import { SaveCard } from './SaveCard';
 import { AddSaveDialog } from './AddSaveDialog';
+import { ReviewBanner } from './ReviewBanner';
+import { errorText } from '../../lib/errors';
 
 export function SavesPanel({ game }: { game: GameView }) {
   const { api, confirm, toast, refresh } = useApp();
@@ -18,7 +20,7 @@ export function SavesPanel({ game }: { game: GameView }) {
   const [switching, setSwitching] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const fail = (title: string) => (e: unknown) => toast({ tone: 'danger', title, detail: String(e).replace(/^Error: /, '') });
+  const fail = (title: string) => (e: unknown) => toast({ tone: 'danger', title, detail: errorText(e) });
 
   const doSwitch = async (to: SaveView, from: SaveView, undo = false) => {
     setSwitching(to.id);
@@ -80,6 +82,13 @@ export function SavesPanel({ game }: { game: GameView }) {
         </div>
       ) : (
         <div className="saves-list">
+          {game.status === 'needsReview' && <ReviewBanner game={game} saves={saves} onResolved={reload} />}
+          {!game.canSwitch && saves.length > 1 && (
+            <p className="saves-tip faint">
+              Switching isn't available for Xbox app games: Windows keeps their saves in a protected place that Checkpoint
+              can't swap safely. Backups still work.
+            </p>
+          )}
           {saves.map((s) => (
             <SaveCard
               key={s.id}
@@ -87,7 +96,8 @@ export function SavesPanel({ game }: { game: GameView }) {
               history={(list ?? []).filter((b) => b.slot === s.id)}
               expanded={expanded === s.id}
               switching={switching === s.id}
-              disabled={switching !== null}
+              disabled={switching !== null || game.status === 'needsReview'}
+              canSwitch={game.canSwitch}
               onToggle={() => setExpanded((x) => (x === s.id ? null : s.id))}
               onSwitch={() => askSwitch(s)}
               onRename={(n) => rename(s, n)}

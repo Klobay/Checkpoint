@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatRelative, statusLine, monogram, storeName } from './format';
+import { formatBytes, formatRelative, statusLine, statusTone, monogram, storeName } from './format';
 
 const NOW = new Date('2026-12-18T12:00:00Z').getTime();
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -31,6 +31,10 @@ describe('statusLine', () => {
     expect(statusLine({ status: 'neverBackedUp', lastBackup: null }, NOW)).toBe('Never backed up');
     expect(statusLine({ status: 'restorable', lastBackup: ago(3600_000) }, NOW)).toBe('Backup ready to restore');
     expect(statusLine({ status: 'noSaves', lastBackup: null }, NOW)).toBe('No saves found');
+    expect(statusLine({ status: 'needsReview', lastBackup: null }, NOW)).toBe('Needs a look');
+  });
+  it('marks a save folder that needs a look as a warning', () => {
+    expect(statusTone('needsReview')).toBe('warning');
   });
 });
 

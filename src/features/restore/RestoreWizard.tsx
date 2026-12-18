@@ -11,6 +11,7 @@ import { Cover } from '../../components/Cover';
 import { formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { dur, ease } from '../../lib/motion';
 import { PlanTable } from './PlanTable';
+import { errorText } from '../../lib/errors';
 
 type Step = 'identify' | 'destination' | 'review' | 'running' | 'done';
 
@@ -101,7 +102,7 @@ export function RestoreWizard() {
         setPlan(p);
         return p;
       } catch (e) {
-        setError(String(e));
+        setError(errorText(e));
         return null;
       } finally {
         setLoading(false);
@@ -126,7 +127,7 @@ export function RestoreWizard() {
       api
         .inspectArchive(restore.archive)
         .then(setPreview)
-        .catch((e) => setError(String(e)))
+        .catch((e) => setError(errorText(e)))
         .finally(() => setLoading(false));
     } else {
       setStep('destination');
@@ -145,7 +146,7 @@ export function RestoreWizard() {
       try {
         await api.importArchive(restore.archive);
       } catch (e) {
-        toast({ tone: 'danger', title: 'Could not copy the archive into the vault', detail: String(e) });
+        toast({ tone: 'danger', title: 'Could not copy the archive into the vault', detail: errorText(e) });
       }
     }
     const p = await loadPlan(restore.archive, preview.matchedKey, {});
@@ -185,7 +186,7 @@ export function RestoreWizard() {
       setStep('done');
       refresh();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
       setStep('review');
     }
   };
@@ -199,7 +200,7 @@ export function RestoreWizard() {
       openRestore(null);
       refresh();
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not undo the restore', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not undo the restore', detail: errorText(e) });
     } finally {
       setUndoing(false);
     }
@@ -432,7 +433,7 @@ export function RestoreWizard() {
                 <>
                   <XCircle size={48} className="tone-danger" />
                   <h3>The restore stopped part-way</h3>
-                  <p className="muted">{outcome.failed}</p>
+                  <p className="muted">{errorText(outcome.failed)}</p>
                   <p className="muted">
                     {plural(outcome.written, 'file')} were written before it stopped.{' '}
                     {outcome.safetyBackup ? 'Undo puts your previous saves back from the safety copy.' : ''}

@@ -17,7 +17,7 @@ const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up
 
 export function Sidebar() {
   const { route, navigate, lib, progress } = useApp();
-  const needs = lib?.games.filter((g) => g.status === 'changed' || g.status === 'neverBackedUp').length ?? 0;
+  const needs = lib?.games.filter((g) => g.status === 'changed' || g.status === 'neverBackedUp' || g.status === 'needsReview').length ?? 0;
 
   const item = (r: Route, label: string, Icon: typeof Gamepad2, badge?: number) => (
     <button

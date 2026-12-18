@@ -5,6 +5,7 @@ import type { GameView, SaveSource } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
 import { Segmented } from '../../components/Segmented';
+import { errorText } from '../../lib/errors';
 
 type Kind = SaveSource['kind'];
 
@@ -56,7 +57,7 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
       onAdded(name.trim());
       onClose();
     } catch (e) {
-      setError(String(e).replace(/^Error: /, ''));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }

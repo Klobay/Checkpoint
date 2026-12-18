@@ -40,7 +40,7 @@ const seeds: Seed[] = [
   { title: 'Elden Ring', store: 'steam', steamId: 1245620, status: 'changed', installDir: 'D:\\SteamLibrary\\steamapps\\common\\ELDEN RING', roots: [`${U}\\AppData\\Roaming\\EldenRing`], size: 28_500_000, files: 3, modified: 1 * HOUR, backups: [30 * HOUR, 200 * HOUR] },
   { title: 'Disco Elysium', store: 'gog', status: 'protected', installDir: 'E:\\GOG Games\\Disco Elysium', roots: [`${U}\\AppData\\LocalLow\\ZAUM Studio\\Disco Elysium\\SaveGames`], size: 41_000_000, files: 22, modified: 90 * HOUR, backups: [70 * HOUR] },
   { title: 'Outer Wilds', store: 'epic', status: 'protected', installDir: 'E:\\Epic Games\\OuterWilds', roots: [`${U}\\AppData\\LocalLow\\Mobius Digital\\Outer Wilds`], size: 120_000, files: 2, modified: 300 * HOUR, backups: [290 * HOUR] },
-  { title: "Baldur's Gate 3", store: 'steam', steamId: 1086940, status: 'changed', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Baldurs Gate 3', roots: [`${U}\\AppData\\Local\\Larian Studios\\Baldur's Gate 3\\PlayerProfiles`], size: 312_000_000, files: 64, modified: 0.5 * HOUR, backups: [20 * HOUR, 44 * HOUR, 100 * HOUR, 300 * HOUR] },
+  { title: "Baldur's Gate 3", store: 'steam', steamId: 1086940, status: 'needsReview', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Baldurs Gate 3', roots: [`${U}\\AppData\\Local\\Larian Studios\\Baldur's Gate 3\\PlayerProfiles`], size: 312_000_000, files: 64, modified: 0.5 * HOUR, backups: [20 * HOUR, 44 * HOUR, 100 * HOUR, 300 * HOUR] },
   { title: 'Dead Cells', store: 'steam', steamId: 588650, status: 'protected', installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Dead Cells', roots: ['C:\\Program Files (x86)\\Steam\\userdata'], size: 640_000, files: 5, modified: 12 * HOUR, backups: [11 * HOUR] },
   { title: 'Mass Effect Legendary Edition', store: 'ea', status: 'neverBackedUp', installDir: 'C:\\Program Files\\EA Games\\Mass Effect Legendary Edition', roots: [`${U}\\Documents\\BioWare\\Mass Effect Legendary Edition\\Save`], size: 54_000_000, files: 31, modified: 72 * HOUR },
   { title: 'Halo: The Master Chief Collection', store: 'xbox', status: 'protected', installDir: 'C:\\XboxGames\\Halo The Master Chief Collection', roots: [`${U}\\AppData\\Local\\Packages\\Microsoft.Chelan_8wekyb3d8bbwe\\SystemAppData\\wgs`], size: 2_800_000, files: 9, modified: 150 * HOUR, backups: [140 * HOUR] },
@@ -72,7 +72,7 @@ const games: GameView[] = seeds.map((s) => {
       kind: i === 0 && ago < 6 * HOUR ? 'scheduled' : 'manual',
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
-      slot: s.title === 'Elden Ring' && i === 1 ? 'mid' : 'main',
+      slot: (s.title === 'Elden Ring' && i === 1) || (s.title === "Baldur's Gate 3" && i === 3) ? 'mid' : 'main',
     }),
   );
   return {
@@ -95,6 +95,7 @@ const games: GameView[] = seeds.map((s) => {
     custom: s.store === 'manual',
     activeSave: 'Main save',
     saveCount: 1,
+    canSwitch: s.store !== 'xbox',
   };
 });
 
@@ -110,6 +111,20 @@ slotState.set('Elden Ring', {
   slots: [
     { id: 'main', name: 'Endgame', created: iso(900 * HOUR) },
     { id: 'mid', name: 'Mid-game', created: iso(600 * HOUR) },
+  ],
+});
+slotState.set("Baldur's Gate 3", {
+  active: 'mid',
+  slots: [
+    { id: 'main', name: 'Honour run', created: iso(900 * HOUR) },
+    { id: 'mid', name: 'Tactician', created: iso(600 * HOUR) },
+  ],
+});
+slotState.set('Halo: The Master Chief Collection', {
+  active: 'main',
+  slots: [
+    { id: 'main', name: 'Main save', created: iso(900 * HOUR) },
+    { id: 'mid', name: 'Legendary', created: iso(600 * HOUR) },
   ],
 });
 function slotsOf(key: string) {
@@ -135,7 +150,7 @@ let activity: ActivityEntry[] = [
   { id: 'a1', at: iso(0.1 * HOUR), kind: 'scan', title: 'Library scanned', detail: '15 games found, 13 with saves', ok: true },
   { id: 'a2', at: iso(2 * HOUR), kind: 'backup', title: 'Hollow Knight backed up', detail: '6 files · 520.8 KB', ok: true },
   { id: 'a3', at: iso(5 * HOUR), kind: 'backup', title: 'Hades backed up', detail: '12 files · 1.4 MB', ok: true },
-  { id: 'a4', at: iso(9 * HOUR), kind: 'error', title: 'Backup of Elden Ring failed', detail: 'Could not read ER0000.sl2: the file is in use by another program.', ok: false },
+  { id: 'a4', at: iso(9 * HOUR), kind: 'error', title: 'Backup of Elden Ring failed', detail: "Couldn't read ER0000.sl2. Another program has the file open, such as the game or OneDrive. Close it, wait for syncing to finish, then try again. Details: The process cannot access the file because it is being used by another process. (os error 32)", ok: false },
   { id: 'a5', at: iso(11 * HOUR), kind: 'backup', title: 'Dead Cells backed up', detail: '5 files · 268.8 KB', ok: true },
   { id: 'a6', at: iso(30 * HOUR), kind: 'restore', title: 'Celeste restored', detail: '4 files written, 0 unchanged', ok: true },
   { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste archive imported', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
@@ -227,6 +242,7 @@ export function createMockApi(): Api {
     },
     async backupGame(key, label = null) {
       const g = games.find((x) => x.key === key)!;
+      if (g.status === 'needsReview') throw new Error(`Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`);
       for (let i = 1; i <= 5; i++) {
         emit({ op: 'backup', done: i, total: 5, label: g.title });
         await wait(140);
@@ -372,7 +388,7 @@ export function createMockApi(): Api {
     },
     async addCustomGame(title, saveDirs, installDir) {
       await wait(300);
-      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true, activeSave: 'Main save', saveCount: 1 });
+      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true, activeSave: 'Main save', saveCount: 1, canSwitch: true });
       return payload();
     },
     async removeCustomGame(key) {
@@ -471,6 +487,8 @@ export function createMockApi(): Api {
       const g = games.find((x) => x.key === gameKey)!;
       const st = slotsOf(gameKey);
       const to = st.slots.find((x) => x.id === saveId)!;
+      if (!g.canSwitch) throw new Error(`Switching saves isn't available for ${g.title}. Xbox app games keep their saves in a protected place that Checkpoint can't swap safely. Backups still work.`);
+      if (g.status === 'needsReview') throw new Error(`Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`);
       if (RUNNING.has(g.title)) throw new Error(`${g.title} is running (${g.title}.exe). Close the game, then switch.`);
       if (!backups.some((b) => b.gameKey === gameKey && b.slot === saveId)) throw new Error(`${to.name} has no saved files yet.`);
       const from = st.active;
@@ -483,6 +501,42 @@ export function createMockApi(): Api {
       log({ kind: 'restore', title: `${g.title} switched to ${to.name}`, detail: 'Previous progress kept', ok: true });
       libraryChanged();
       return { from, to: saveId, written: 3, skipped: 0, removed: 1, savedProgress: null };
+    },
+    async resolveReview(gameKey, choice) {
+      const g = games.find((x) => x.key === gameKey)!;
+      const st = slotsOf(gameKey);
+      let id: string;
+      if (choice.kind === 'new') {
+        if (!choice.name.trim()) throw new Error('Give the save a name.');
+        id = Math.random().toString(36).slice(2, 10);
+        st.slots.push({ id, name: choice.name.trim(), created: new Date().toISOString() });
+      } else id = choice.id;
+      await wait(400);
+      const name = st.slots.find((x) => x.id === id)!.name;
+      backups = [
+        {
+          id: Math.random().toString(36).slice(2),
+          gameKey,
+          title: g.title,
+          path: `${U}\\Documents\\Checkpoint\\Vault\\${gameKey}\\${id}-found.checkpoint`,
+          created: new Date().toISOString(),
+          size: Math.round((g.size || 2_000_000) * 0.42),
+          fileCount: g.fileCount || 3,
+          label: 'Found in the save folder',
+          pinned: false,
+          pinnedUntil: null,
+          kind: 'manual',
+          fingerprint: 'fp3',
+          machine: 'DESKTOP-ANA',
+          slot: id,
+        },
+        ...backups,
+      ];
+      st.active = id;
+      g.status = 'protected';
+      log({ kind: 'backup', title: `${g.title}: kept as ${name}`, detail: 'Files found in the save folder', ok: true });
+      libraryChanged();
+      return name;
     },
     async startupArchive() {
       return null;

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api, GameView, LibraryPayload, Progress } from '../api';
+import { errorText } from '../lib/errors';
 
 export type Route = 'library' | 'vault' | 'import' | 'activity' | 'settings';
 
@@ -94,7 +95,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setLib(await api.getLibrary());
       setBackupsVersion((v) => v + 1);
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not load your library', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not load your library', detail: errorText(e) });
     }
   }, [api, toast]);
 
@@ -106,7 +107,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setLib(next);
       toast({ tone: 'success', title: 'Library up to date', detail: `${next.games.length} games` });
     } catch (e) {
-      toast({ tone: 'danger', title: 'Scan failed', detail: String(e) });
+      toast({ tone: 'danger', title: 'Scan failed', detail: errorText(e) });
     } finally {
       setScanning(false);
     }
@@ -120,7 +121,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
         toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to the vault` });
         await refresh();
       } catch (err) {
-        toast({ tone: 'danger', title: `Couldn't back up ${game.title}`, detail: String(err) });
+        toast({ tone: 'danger', title: `Couldn't back up ${game.title}`, detail: errorText(err) });
       } finally {
         setBackingUp((s) => {
           const n = new Set(s);
