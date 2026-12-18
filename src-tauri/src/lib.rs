@@ -3,6 +3,7 @@
 mod art;
 mod commands;
 mod manifest_update;
+mod saves;
 mod scheduler;
 mod state;
 
@@ -70,6 +71,10 @@ pub fn run() {
             art::handle(state, request, responder);
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                let state = window.state::<Arc<AppState>>().inner().clone();
+                scheduler::on_focus(window.app_handle(), state);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Arc<AppState>>();
                 if state.settings().tray {
@@ -103,6 +108,11 @@ pub fn run() {
             commands::app_info,
             commands::update_manifest,
             commands::startup_archive,
+            saves::list_saves,
+            saves::create_save,
+            saves::rename_save,
+            saves::delete_save,
+            saves::switch_save,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Checkpoint");

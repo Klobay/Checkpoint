@@ -29,6 +29,8 @@ pub struct AppState {
     pub work: Mutex<()>,
     /// A `.checkpoint` file the app was launched with (file association).
     pub startup_archive: Mutex<Option<PathBuf>>,
+    /// When `check_now` last ran.
+    pub last_check: Mutex<Option<std::time::Instant>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -69,6 +71,7 @@ impl AppState {
             art_cache: data_dir.join("art"),
             store,
             work: Mutex::new(()),
+            last_check: Mutex::new(None),
             startup_archive: Mutex::new(
                 std::env::args_os()
                     .skip(1)
@@ -160,12 +163,24 @@ impl AppState {
         lib
     }
 
-    fn find_scanned(&self, key: &str) -> Option<ScannedGame> {
+    pub fn find_scanned(&self, key: &str) -> Option<ScannedGame> {
         self.scanned.lock().unwrap().iter().find(|g| g.info.key == key).cloned()
     }
 
     /// Back up one game. `kind` is Manual or Scheduled.
     pub fn backup_game(&self, app: &AppHandle, key: &str, label: Option<String>, kind: BackupKind) -> Result<BackupEntry, String> {
+        self.backup_into(app, key, label, kind, None)
+    }
+
+    /// Back up one game into `slot` (`None`: the save being played).
+    pub fn backup_into(
+        &self,
+        app: &AppHandle,
+        key: &str,
+        label: Option<String>,
+        kind: BackupKind,
+        slot: Option<String>,
+    ) -> Result<BackupEntry, String> {
         let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
         // Refresh file list right before backing up so the archive matches the disk.
         let saves = self.fresh_saves(&game);
@@ -188,7 +203,7 @@ impl AppState {
                     machine: self.platform.machine_name(),
                     store: game.info.store.as_str().into(),
                     registry,
-                    slot: None,
+                    slot,
                 },
                 &mut |done, total| emit_progress(app, "backup", done, total.max(1), &title),
             )
@@ -210,7 +225,7 @@ impl AppState {
         Ok(entry)
     }
 
-    fn fresh_saves(&self, game: &ScannedGame) -> checkpoint_core::detect::SaveSet {
+    pub fn fresh_saves(&self, game: &ScannedGame) -> checkpoint_core::detect::SaveSet {
         let m = self.manifest();
         let ctx = self.platform.base_context();
         let mut saves = match m.manifest.games.get(&game.info.key) {
@@ -237,7 +252,7 @@ impl AppState {
         saves
     }
 
-    fn export_registry(&self, keys: &[String]) -> Option<serde_json::Value> {
+    pub fn export_registry(&self, keys: &[String]) -> Option<serde_json::Value> {
         let mut out = serde_json::Map::new();
         for k in keys {
             if let Some(serde_json::Value::Object(v)) = self.platform.reg_export(k) {
@@ -254,9 +269,33 @@ impl AppState {
             .games
             .into_iter()
             .filter(|g| matches!(g.status, GameStatus::Changed | GameStatus::NeverBackedUp))
+            // A running game may be writing its saves; the next check picks them up.
+            .filter(|g| self.running_program(g.install_dir.as_deref()).is_none())
             .map(|g| g.key)
             .collect();
         keys.iter().filter_map(|k| self.backup_game(app, k, None, kind).ok()).collect()
+    }
+
+    /// Name of the game's program if it is running.
+    pub fn running_program(&self, install_dir: Option<&Path>) -> Option<String> {
+        install_dir.and_then(|d| checkpoint_core::switch::running_program(self.platform.as_ref(), d))
+    }
+
+    /// Scan and back up changed games, at most once a minute. Runs when the app
+    /// starts, when its window comes back to the front, and on the schedule.
+    pub fn check_now(&self, app: &AppHandle) {
+        {
+            let mut last = self.last_check.lock().unwrap();
+            if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(60)) {
+                return;
+            }
+            *last = Some(std::time::Instant::now());
+        }
+        self.scan(app);
+        if self.settings().schedule_hours.is_some() {
+            self.backup_changed(app, BackupKind::Scheduled);
+        }
+        let _ = app.emit("library-updated", ());
     }
 
     pub fn save_custom(&self, games: &[CustomGame]) -> Result<(), String> {

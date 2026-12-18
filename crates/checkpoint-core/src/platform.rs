@@ -187,6 +187,16 @@ mod windows {
     }
 
     impl Platform for WindowsPlatform {
+        fn running_programs(&self) -> Vec<PathBuf> {
+            use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+            let Ok(mut sys) = System::new() else { return Vec::new() };
+            sys.refresh_processes_specifics(
+                ProcessesToUpdate::All,
+                true,
+                ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+            );
+            sys.processes().values().filter_map(|p| p.exe().map(|e| e.to_path_buf())).collect()
+        }
         fn base_context(&self) -> PathContext {
             let home = env_path("USERPROFILE");
             let documents = self

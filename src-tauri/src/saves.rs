@@ -1,0 +1,251 @@
+//! A game's named saves: list, add, rename, delete and switch.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use checkpoint_core::archive::{ArchiveGame, ArchiveReader};
+use checkpoint_core::library::{self, ActivityKind};
+use checkpoint_core::switch::{self, SwitchOutcome, SwitchRequest};
+use checkpoint_core::vault::{BackupKind, BackupRequest, Slot};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, State};
+
+use crate::state::{emit_progress, AppState};
+
+type S<'a> = State<'a, Arc<AppState>>;
+type R<T> = Result<T, String>;
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+fn e2s(e: impl ToString) -> String {
+    e.to_string()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveView {
+    pub id: String,
+    pub name: String,
+    pub created: DateTime<Utc>,
+    /// The save that is in the game's folder now.
+    pub active: bool,
+    /// When its newest backup was made.
+    pub updated: Option<DateTime<Utc>>,
+    pub size: u64,
+    pub versions: usize,
+    pub latest_id: Option<String>,
+}
+
+/// Where a new save's files come from.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SaveSource {
+    /// A copy of what is in the game's save folder now.
+    Current,
+    /// Files or folders on this PC.
+    Files { paths: Vec<PathBuf> },
+    /// A `.checkpoint` archive.
+    Archive { path: PathBuf },
+}
+
+fn game_of(st: &AppState, key: &str) -> R<library::ScannedGame> {
+    st.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())
+}
+
+fn archive_game(g: &library::ScannedGame) -> ArchiveGame {
+    ArchiveGame {
+        key: g.info.key.clone(),
+        title: g.info.title.clone(),
+        steam: g.steam_id,
+        gog: (g.info.store == library::Store::Gog).then(|| g.info.store_id.as_deref().and_then(|s| s.parse().ok())).flatten(),
+    }
+}
+
+impl AppState {
+    pub fn saves_of(&self, key: &str) -> R<Vec<SaveView>> {
+        let vault = self.vault()?;
+        let state = vault.slots(key).map_err(e2s)?;
+        let entries: Vec<_> = vault.list().map_err(e2s)?.into_iter().filter(|e| e.game_key == key).collect();
+        let mut out: Vec<SaveView> = state
+            .slots
+            .iter()
+            .map(|s| {
+                let mine: Vec<_> = entries.iter().filter(|e| e.slot == s.id && e.kind != BackupKind::Safety).collect();
+                SaveView {
+                    id: s.id.clone(),
+                    name: s.name.clone(),
+                    created: s.created,
+                    active: s.id == state.active,
+                    updated: mine.first().map(|e| e.created),
+                    size: mine.first().map(|e| e.size).unwrap_or(0),
+                    versions: mine.len(),
+                    latest_id: mine.first().map(|e| e.id.clone()),
+                }
+            })
+            .collect();
+        out.sort_by_key(|s| !s.active);
+        Ok(out)
+    }
+
+    pub fn create_save(&self, app: &AppHandle, key: &str, name: &str, source: SaveSource) -> R<Slot> {
+        let vault = self.vault()?;
+        // Check the source before creating anything.
+        enum Plan {
+            Current,
+            Files(checkpoint_core::detect::SaveSet, library::ScannedGame),
+            Archive(PathBuf),
+        }
+        let plan = match source {
+            SaveSource::Current => Plan::Current,
+            SaveSource::Files { paths } => {
+                let game = game_of(self, key)?;
+                let live = self.fresh_saves(&game);
+                let set = checkpoint_core::import_files::saves_from_files(&live, &paths).map_err(e2s)?;
+                Plan::Files(set, game)
+            }
+            SaveSource::Archive { path } => {
+                let m = ArchiveReader::open(&path).map_err(e2s)?.manifest;
+                if m.game.key != key {
+                    return Err(format!("This archive holds saves for {}, not this game.", m.game.title));
+                }
+                Plan::Archive(path)
+            }
+        };
+        let slot = vault.create_slot(key, name).map_err(e2s)?;
+        let result = match plan {
+            Plan::Current => self.backup_into(app, key, None, BackupKind::Manual, Some(slot.id.clone())).map(|_| ()),
+            Plan::Files(set, game) => {
+                let _w = self.work.lock().unwrap();
+                vault
+                    .backup(
+                        BackupRequest {
+                            game: archive_game(&game),
+                            saves: &set,
+                            label: Some("Added from files".into()),
+                            kind: BackupKind::Imported,
+                            machine: self.platform.machine_name(),
+                            store: game.info.store.as_str().into(),
+                            registry: None,
+                            slot: Some(slot.id.clone()),
+                        },
+                        &mut |done, total| emit_progress(app, "backup", done, total.max(1), &slot.name),
+                    )
+                    .map(|_| ())
+                    .map_err(e2s)
+            }
+            Plan::Archive(path) => vault
+                .import(&path)
+                .and_then(|e| vault.assign_slot(&e.id, &slot.id))
+                .map(|_| ())
+                .map_err(e2s),
+        };
+        if let Err(e) = result {
+            let _ = vault.delete_slot(key, &slot.id);
+            return Err(e);
+        }
+        Ok(slot)
+    }
+
+    pub fn switch_save(&self, app: &AppHandle, key: &str, to: &str) -> R<SwitchOutcome> {
+        let vault = self.vault()?;
+        let scanned = self.find_scanned(key);
+        let title = scanned.as_ref().map(|g| g.info.title.clone()).unwrap_or_else(|| key.to_string());
+        if let Some(g) = &scanned {
+            let dir = (!g.info.install_dir.as_os_str().is_empty()).then(|| g.info.install_dir.as_path());
+            if let Some(exe) = self.running_program(dir) {
+                return Err(format!("{title} is running ({exe}). Close the game, then switch."));
+            }
+        }
+        let live = scanned.as_ref().map(|g| self.fresh_saves(g)).unwrap_or_default();
+        let registry = self.export_registry(&live.registry_keys);
+        let ctx = self.restore_context(key);
+        let game = match &scanned {
+            Some(g) => archive_game(g),
+            None => ArchiveGame { key: key.into(), title: title.clone(), steam: self.steam_id(key), gog: None },
+        };
+        let _w = self.work.lock().unwrap();
+        let result = switch::switch(
+            &vault,
+            self.platform.as_ref(),
+            SwitchRequest {
+                game,
+                live: &live,
+                ctx: &ctx,
+                store: scanned.as_ref().map(|g| g.info.store.as_str().to_string()).unwrap_or_else(|| "local".into()),
+                machine: self.platform.machine_name(),
+                registry,
+                to: to.into(),
+            },
+            &mut |done, total| emit_progress(app, "switch", done, total.max(1), &title),
+        );
+        drop(_w);
+        let names = vault.slots(key).map(|s| s.slots).unwrap_or_default();
+        let name = |id: &str| names.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default();
+        match &result {
+            Ok(out) => {
+                let _ = vault.apply_retention(key, self.settings().retention);
+                if let Some(g) = &scanned {
+                    let fresh = self.fresh_saves(g);
+                    if let Some(c) = self.scanned.lock().unwrap().iter_mut().find(|x| x.info.key == key) {
+                        c.saves = fresh;
+                    }
+                }
+                self.activity(
+                    ActivityKind::Restore,
+                    &format!("{title} switched to {}", name(&out.to)),
+                    &format!("Progress in {} kept · {} files written", name(&out.from), out.written),
+                    true,
+                );
+            }
+            Err(e) => self.activity(ActivityKind::Error, &format!("Switching {title} failed"), &e.to_string(), false),
+        }
+        result.map_err(e2s)
+    }
+}
+
+fn changed(app: &AppHandle) {
+    let _ = app.emit("library-updated", ());
+}
+
+#[tauri::command]
+pub async fn list_saves(state: S<'_>, game_key: String) -> R<Vec<SaveView>> {
+    let st = state.inner().clone();
+    blocking(move || st.saves_of(&game_key)).await
+}
+
+#[tauri::command]
+pub async fn create_save(app: AppHandle, state: S<'_>, game_key: String, name: String, source: SaveSource) -> R<Slot> {
+    let st = state.inner().clone();
+    let a = app.clone();
+    let r = blocking(move || st.create_save(&a, &game_key, &name, source)).await;
+    changed(&app);
+    r
+}
+
+#[tauri::command]
+pub async fn rename_save(app: AppHandle, state: S<'_>, game_key: String, save_id: String, name: String) -> R<()> {
+    let st = state.inner().clone();
+    let r = blocking(move || st.vault()?.rename_slot(&game_key, &save_id, &name).map_err(e2s)).await;
+    changed(&app);
+    r
+}
+
+#[tauri::command]
+pub async fn delete_save(app: AppHandle, state: S<'_>, game_key: String, save_id: String) -> R<()> {
+    let st = state.inner().clone();
+    let r = blocking(move || st.vault()?.delete_slot(&game_key, &save_id).map_err(e2s)).await;
+    changed(&app);
+    r
+}
+
+#[tauri::command]
+pub async fn switch_save(app: AppHandle, state: S<'_>, game_key: String, save_id: String) -> R<SwitchOutcome> {
+    let st = state.inner().clone();
+    let a = app.clone();
+    let r = blocking(move || st.switch_save(&a, &game_key, &save_id)).await;
+    changed(&app);
+    r
+}
