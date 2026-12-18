@@ -30,7 +30,7 @@ pub fn detect(p: &dyn Platform, idx: &ManifestIndex) -> Vec<InstalledGame> {
         let Some(item) = std::fs::read_to_string(entry.path()).ok().and_then(|s| serde_json::from_str::<Item>(&s).ok()) else {
             continue;
         };
-        if item.b_is_incomplete_install || !item.install_location.is_dir() {
+        if item.b_is_incomplete_install || !super::has_program(&item.install_location) {
             continue;
         }
         let folder = item.install_location.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();

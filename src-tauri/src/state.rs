@@ -149,6 +149,7 @@ impl AppState {
         });
         emit_progress(app, "scan", 3, 3, "Done");
         let _ = self.store.save_scan_cache(&result);
+        let _ = self.store.write_text("scan-report.txt", &library::scan_report(self.platform.as_ref(), &settings, &result));
         let count = result.iter().filter(|g| !g.saves.is_empty()).count();
         *self.scanned.lock().unwrap() = result;
         *self.scanned_at.lock().unwrap() = Some(chrono::Utc::now());

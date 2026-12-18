@@ -103,7 +103,17 @@ pub fn detect(p: &dyn Platform, idx: &ManifestIndex) -> Vec<InstalledGame> {
             if NOT_GAMES.iter().any(|n| lower.contains(n)) {
                 continue;
             }
+            // StateFlags bit 4 = fully installed (6 = installed, update queued). Older
+            // manifests without the field are judged by the folder alone.
+            if let Some(flags) = field("StateFlags").and_then(|f| f.parse::<u32>().ok()) {
+                if flags & 4 == 0 {
+                    continue;
+                }
+            }
             let install_dir = lib.join("steamapps").join("common").join(&dir);
+            if !super::has_program(&install_dir) {
+                continue;
+            }
             let key = appid
                 .parse::<u32>()
                 .ok()

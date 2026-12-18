@@ -49,6 +49,12 @@ Weird Install:
       tags: [save]
   installDir:
     Weird Install: {}
+Assassin's Creed Odyssey:
+  files:
+    "<root>/savegames/<storeUserId>/5059":
+      tags: [save]
+  installDir:
+    Assassins Creed Odyssey: {}
 "#;
 
 struct Fixture {
@@ -81,14 +87,14 @@ fn fixture() -> Fixture {
     );
     write(
         &lib2.join("steamapps/appmanifest_367520.acf"),
-        "\"AppState\"\n{\n\t\"appid\"\t\t\"367520\"\n\t\"name\"\t\t\"Hollow Knight\"\n\t\"installdir\"\t\t\"Hollow Knight\"\n}\n",
+        "\"AppState\"\n{\n\t\"appid\"\t\t\"367520\"\n\t\"name\"\t\t\"Hollow Knight\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Hollow Knight\"\n}\n",
     );
-    fs::create_dir_all(lib2.join("steamapps/common/Hollow Knight")).unwrap();
+    write(&lib2.join("steamapps/common/Hollow Knight/hollow_knight.exe"), "exe");
     write(
         &steam.join("steamapps/appmanifest_504230.acf"),
         "\"AppState\" { \"appid\" \"504230\" \"name\" \"Celeste\" \"installdir\" \"Celeste\" }",
     );
-    fs::create_dir_all(steam.join("steamapps/common/Celeste")).unwrap();
+    write(&steam.join("steamapps/common/Celeste/Celeste.exe"), "exe");
     write(
         &steam.join("steamapps/appmanifest_228980.acf"),
         "\"AppState\" { \"appid\" \"228980\" \"name\" \"Steamworks Common Redistributables\" \"installdir\" \"Steamworks Shared\" }",
@@ -97,7 +103,7 @@ fn fixture() -> Fixture {
         &steam.join("steamapps/appmanifest_999.acf"),
         "\"AppState\" { \"appid\" \"999\" \"name\" \"Unknown Indie\" \"installdir\" \"Unknown Indie\" }",
     );
-    fs::create_dir_all(steam.join("steamapps/common/Unknown Indie")).unwrap();
+    write(&steam.join("steamapps/common/Unknown Indie/bin/x64/indie.exe"), "exe");
     // Art: old flat layout for Hollow Knight, new per-app folder for Celeste
     write(&steam.join("appcache/librarycache/367520_library_600x900.jpg"), "jpg");
     write(&steam.join("appcache/librarycache/504230/abc123/library_600x900.jpg"), "jpg");
@@ -113,7 +119,7 @@ fn fixture() -> Fixture {
     // Epic
     let program_data = root.join("ProgramData");
     let hades_dir = root.join("EpicGames/Hades");
-    fs::create_dir_all(&hades_dir).unwrap();
+    write(&hades_dir.join("x64/Hades.exe"), "exe");
     write(
         &program_data.join("Epic/EpicGamesLauncher/Data/Manifests/ABC.item"),
         &serde_json::json!({"DisplayName": "Hades", "InstallLocation": hades_dir, "AppName": "Min", "CatalogNamespace": "ns"}).to_string(),
@@ -122,11 +128,12 @@ fn fixture() -> Fixture {
 
     // GOG copy of Celeste elsewhere (registry) – same manifest key as Steam copy
     let gog_dir = root.join("GOG Games/Celeste");
-    fs::create_dir_all(&gog_dir).unwrap();
+    write(&gog_dir.join("Celeste.exe"), "exe");
 
     // Non-standard install found by folder scan
     let drive = root.join("E");
     write(&drive.join("Games/Weird Install/savedata/slot.bin"), "w");
+    write(&drive.join("Games/Weird Install/Engine/Binaries/Win64/Weird-Win64-Shipping.exe"), "exe");
 
     let mut platform = FakePlatform::default();
     platform.ctx = PathContext {
@@ -270,4 +277,133 @@ fn steam_last_played_takes_newest_user() {
     assert_eq!(t.timestamp(), 1_800_000_000);
     assert!(steam::last_played(steam, "999").is_none());
     assert!(steam::last_played(&steam.join("missing"), "1245620").is_none());
+}
+
+fn idx(f: &Fixture) -> ManifestIndex {
+    ManifestIndex::new(&f.manifest)
+}
+
+#[test]
+fn leftover_folder_is_not_installed() {
+    let f = fixture();
+    // A folder that only holds saves, logs and an uninstaller is what an uninstall leaves behind.
+    let left = f.root.join("E/Games/Old Game");
+    write(&left.join("save.sav"), "s");
+    write(&left.join("unins000.exe"), "u");
+    write(&left.join("_CommonRedist/vcredist_x64.exe"), "r");
+    write(&left.join("UnityCrashHandler64.exe"), "c");
+    assert!(!has_program(&left));
+    let games = folders::detect(&f.platform, &idx(&f), &[]);
+    assert!(!games.iter().any(|g| g.key == "Old Game"));
+    // Epic entry pointing at an emptied folder.
+    let pd = f.platform.ctx.program_data.clone().unwrap();
+    let empty = f.root.join("EpicGames/OldGame");
+    fs::create_dir_all(&empty).unwrap();
+    write(
+        &pd.join("Epic/EpicGamesLauncher/Data/Manifests/OLD.item"),
+        &serde_json::json!({"DisplayName": "Old Game", "InstallLocation": empty, "AppName": "Old"}).to_string(),
+    );
+    assert!(!epic::detect(&f.platform, &idx(&f)).iter().any(|g| g.title == "Old Game"));
+}
+
+#[test]
+fn game_with_exe_in_binaries_counts_installed() {
+    let f = fixture();
+    assert!(has_program(&f.root.join("E/Games/Weird Install")));
+    assert!(has_program(&f.root.join("Steam/steamapps/common/Unknown Indie")));
+}
+
+#[test]
+fn steam_requires_fully_installed_flag() {
+    let f = fixture();
+    let steam = f.root.join("Steam");
+    write(
+        &steam.join("steamapps/appmanifest_1145360.acf"),
+        "\"AppState\" { \"appid\" \"1145360\" \"name\" \"Hades\" \"StateFlags\" \"1026\" \"installdir\" \"Hades\" }",
+    );
+    write(&steam.join("steamapps/common/Hades/Hades.exe"), "exe");
+    // Soundtrack: fully installed but no program.
+    write(
+        &steam.join("steamapps/appmanifest_5555.acf"),
+        "\"AppState\" { \"appid\" \"5555\" \"name\" \"Celeste Soundtrack\" \"StateFlags\" \"4\" \"installdir\" \"Celeste OST\" }",
+    );
+    write(&steam.join("steamapps/common/Celeste OST/01.mp3"), "mp3");
+    // Manifest whose folder is gone.
+    write(
+        &steam.join("steamapps/appmanifest_6666.acf"),
+        "\"AppState\" { \"appid\" \"6666\" \"name\" \"Gone\" \"StateFlags\" \"4\" \"installdir\" \"Gone\" }",
+    );
+    let titles: Vec<_> = steam::detect(&f.platform, &idx(&f)).into_iter().map(|g| g.title).collect();
+    assert!(!titles.contains(&"Hades".to_string()));
+    assert!(!titles.contains(&"Celeste Soundtrack".to_string()));
+    assert!(!titles.contains(&"Gone".to_string()));
+}
+
+#[test]
+fn steam_update_pending_still_installed() {
+    let f = fixture();
+    let steam = f.root.join("Steam");
+    write(
+        &steam.join("steamapps/appmanifest_1145360.acf"),
+        "\"AppState\" { \"appid\" \"1145360\" \"name\" \"Hades\" \"StateFlags\" \"6\" \"installdir\" \"Hades\" }",
+    );
+    write(&steam.join("steamapps/common/Hades/Hades.exe"), "exe");
+    assert!(steam::detect(&f.platform, &idx(&f)).iter().any(|g| g.title == "Hades"));
+}
+
+#[test]
+fn folder_scan_labels_launcher_by_path() {
+    use std::path::Path;
+    assert_eq!(store_for_path(Path::new("D:/SteamLibrary/steamapps/common/Hades")), Store::Steam);
+    assert_eq!(store_for_path(Path::new(r"C:\Program Files\Epic Games\Hades")), Store::Epic);
+    assert_eq!(store_for_path(Path::new("C:/GOG Games/Celeste")), Store::Gog);
+    assert_eq!(store_for_path(Path::new("C:/Program Files/EA Games/FIFA 23")), Store::Ea);
+    assert_eq!(store_for_path(Path::new("C:/Program Files (x86)/Origin Games/Battlefield 1")), Store::Ea);
+    assert_eq!(store_for_path(Path::new("C:/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/games/AC")), Store::Ubisoft);
+    assert_eq!(store_for_path(Path::new("E:/XboxGames/Forza/Content")), Store::Xbox);
+    assert_eq!(store_for_path(Path::new("E:/Games/Weird Install")), Store::Other);
+
+    let f = fixture();
+    let ea = f.root.join("E/Program Files/EA Games/Weird Install");
+    write(&ea.join("game.exe"), "exe");
+    // The plain Games copy is removed so the EA copy is the one found.
+    fs::remove_dir_all(f.root.join("E/Games/Weird Install")).unwrap();
+    let games = folders::detect(&f.platform, &idx(&f), &[]);
+    let w = games.iter().find(|g| g.key == "Weird Install").unwrap();
+    assert_eq!(w.store, Store::Ea);
+}
+
+#[test]
+fn uninstall_matches_by_display_name() {
+    let mut f = fixture();
+    let dir = f.root.join("E/Somewhere/OG");
+    write(&dir.join("og.exe"), "exe");
+    let key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+    f.platform.add_subkey(Hive::LocalMachine, key, "{OG}");
+    let sub = format!(r"{key}\{{OG}}");
+    f.platform.set_str(Hive::LocalMachine, &sub, "DisplayName", "Old Game™");
+    f.platform.set_str(Hive::LocalMachine, &sub, "InstallLocation", &format!("{}\\", dir.to_string_lossy()));
+    f.platform.set_str(Hive::LocalMachine, &sub, "Publisher", "Electronic Arts");
+    let games = uninstall::detect(&f.platform, &idx(&f));
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].key, "Old Game");
+    assert_eq!(games[0].store, Store::Ea);
+}
+
+#[test]
+fn ubisoft_registry_install_found() {
+    let mut f = fixture();
+    let launcher = f.root.join("Ubisoft Game Launcher");
+    let dir = launcher.join("games/Assassin's Creed Odyssey");
+    write(&dir.join("ACOdyssey.exe"), "exe");
+    let base = r"SOFTWARE\WOW6432Node\Ubisoft\Launcher";
+    f.platform.set_str(Hive::LocalMachine, base, "InstallDir", &format!("{}/", launcher.to_string_lossy()));
+    f.platform.add_subkey(Hive::LocalMachine, &format!(r"{base}\Installs"), "5059");
+    f.platform.set_str(Hive::LocalMachine, &format!(r"{base}\Installs\5059"), "InstallDir", &format!("{}/", dir.to_string_lossy()));
+    let games = ubisoft::detect(&f.platform, &idx(&f));
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].key, "Assassin's Creed Odyssey");
+    assert_eq!(games[0].store, Store::Ubisoft);
+    assert_eq!(games[0].store_id.as_deref(), Some("5059"));
+    assert_eq!(games[0].root, launcher);
 }

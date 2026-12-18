@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
+import { FileText, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { AppInfo, Settings } from '../../api';
 import { Button } from '../../components/Button';
@@ -141,9 +141,17 @@ export function SettingsScreen() {
             </div>
           ))}
         </div>
-        <Button size="sm" icon={<Plus size={14} />} onClick={addRoot}>
-          Add folder…
-        </Button>
+        <div className="button-row">
+          <Button size="sm" icon={<Plus size={14} />} onClick={addRoot}>
+            Add folder…
+          </Button>
+          {info && (
+            <Button size="sm" variant="ghost" icon={<FileText size={14} />} onClick={() => api.openPath(`${info.dataDir}\\scan-report.txt`)}>
+              Show scan report
+            </Button>
+          )}
+        </div>
+        <p className="settings-note">A game counts as installed when its folder has the game's program in it. The scan report lists every folder checked and what was found.</p>
       </Section>
 
       <Section title="Artwork" desc="Covers come from your Steam library first.">

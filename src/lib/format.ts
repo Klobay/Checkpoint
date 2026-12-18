@@ -83,7 +83,7 @@ const STORE_NAMES: Record<Store, string> = {
   ubisoft: 'Ubisoft Connect',
   battlenet: 'Battle.net',
   xbox: 'Xbox',
-  other: 'Installed',
+  other: 'Other',
   manual: 'Added by you',
   savesonly: 'Not installed',
 };

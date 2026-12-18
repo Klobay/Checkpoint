@@ -105,6 +105,14 @@ impl AppStore {
         Ok(())
     }
 
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+    pub fn write_text(&self, name: &str, text: &str) -> Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        std::fs::write(self.dir.join(name), text)?;
+        Ok(())
+    }
     pub fn load_settings(&self) -> Settings {
         self.read("settings.json")
     }
@@ -149,6 +157,51 @@ pub struct ScannedGame {
     pub saves: SaveSet,
     pub steam_id: Option<u32>,
     pub custom: bool,
+}
+
+/// A plain-text account of where the last scan looked and what it found, so a wrong
+/// "installed" / "not installed" call can be traced on the user's own PC.
+pub fn scan_report(platform: &dyn Platform, settings: &Settings, games: &[ScannedGame]) -> String {
+    use crate::detect::{folders, steam};
+    use crate::platform::Hive;
+    let mut out = String::new();
+    let mut line = |s: String| {
+        out.push_str(&s);
+        out.push('\n');
+    };
+    line(format!("Checkpoint scan report, {}", Utc::now().format("%Y-%m-%d %H:%M UTC")));
+    line(String::new());
+    line("Where Checkpoint looked".into());
+    match steam::steam_root(platform) {
+        Some(root) => {
+            line(format!("  Steam: {}", root.display()));
+            for lib in steam::libraries(&root) {
+                line(format!("    library {}", lib.display()));
+            }
+        }
+        None => line("  Steam: not found in the registry".into()),
+    }
+    let epic = platform.base_context().program_data.map(|p| p.join("Epic/EpicGamesLauncher/Data/Manifests"));
+    line(format!("  Epic: {}", epic.filter(|p| p.is_dir()).map_or("no launcher data".into(), |p| p.display().to_string())));
+    let gog = platform.reg_subkeys(Hive::LocalMachine, r"SOFTWARE\WOW6432Node\GOG.com\Games").len();
+    line(format!("  GOG: {gog} registry entries"));
+    let ubi = platform.reg_subkeys(Hive::LocalMachine, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs").len();
+    line(format!("  Ubisoft Connect: {ubi} registry entries"));
+    for r in folders::roots(platform, &settings.scan_roots) {
+        line(format!("  Folder: {}", r.display()));
+    }
+    line(String::new());
+    line("Installed (a game folder with a program in it)".into());
+    for g in games.iter().filter(|g| !matches!(g.info.store, Store::SavesOnly) && !g.info.install_dir.as_os_str().is_empty()) {
+        line(format!("  [{}] {} -> {}", g.info.store.as_str(), g.info.title, g.info.install_dir.display()));
+    }
+    line(String::new());
+    line("Not installed (saves found, no game folder)".into());
+    for g in games.iter().filter(|g| matches!(g.info.store, Store::SavesOnly)) {
+        let where_ = g.saves.roots.first().map(|r| r.path.display().to_string()).unwrap_or_default();
+        line(format!("  {} (saves in {})", g.info.title, where_));
+    }
+    out
 }
 
 /// Run detection end to end. `progress` receives short stage descriptions.

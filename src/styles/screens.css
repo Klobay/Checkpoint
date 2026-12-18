@@ -510,6 +510,7 @@ kbd {
 }
 .path-row .mono { flex: 1; min-width: 0; color: var(--text-2); }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .roots { display: grid; gap: 6px; }
 
 /* ---------- Forms ---------- */
