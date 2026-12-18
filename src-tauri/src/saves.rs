@@ -159,6 +159,7 @@ impl AppState {
                 return Err(format!("{title} is running ({exe}). Close the game, then switch."));
             }
         }
+        let _w = self.work.lock().unwrap();
         let live = scanned.as_ref().map(|g| self.fresh_saves(g)).unwrap_or_default();
         let registry = self.export_registry(&live.registry_keys);
         let ctx = self.restore_context(key);
@@ -166,7 +167,6 @@ impl AppState {
             Some(g) => archive_game(g),
             None => ArchiveGame { key: key.into(), title: title.clone(), steam: self.steam_id(key), gog: None },
         };
-        let _w = self.work.lock().unwrap();
         let result = switch::switch(
             &vault,
             self.platform.as_ref(),

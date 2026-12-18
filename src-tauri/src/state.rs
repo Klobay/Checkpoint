@@ -182,11 +182,13 @@ impl AppState {
         slot: Option<String>,
     ) -> Result<BackupEntry, String> {
         let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
+        let vault = self.vault()?;
+        // Hold the work lock while reading the files too, so a backup never sees a
+        // save folder halfway through a switch.
+        let _w = self.work.lock().unwrap();
         // Refresh file list right before backing up so the archive matches the disk.
         let saves = self.fresh_saves(&game);
         let registry = self.export_registry(&saves.registry_keys);
-        let vault = self.vault()?;
-        let _w = self.work.lock().unwrap();
         let title = game.info.title.clone();
         let entry = vault
             .backup(
