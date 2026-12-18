@@ -27,6 +27,8 @@ pub struct AppState {
     pub art_cache: PathBuf,
     /// Serializes scans and backups so two never run at once.
     pub work: Mutex<()>,
+    /// A `.checkpoint` file the app was launched with (file association).
+    pub startup_archive: Mutex<Option<PathBuf>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -67,6 +69,12 @@ impl AppState {
             art_cache: data_dir.join("art"),
             store,
             work: Mutex::new(()),
+            startup_archive: Mutex::new(
+                std::env::args_os()
+                    .skip(1)
+                    .map(PathBuf::from)
+                    .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("checkpoint")) && p.is_file()),
+            ),
         }
     }
 

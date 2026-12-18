@@ -102,6 +102,7 @@ pub fn run() {
             commands::open_path,
             commands::app_info,
             commands::update_manifest,
+            commands::startup_archive,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Checkpoint");

@@ -1,0 +1,199 @@
+// Mirrors the Rust types serialized by src-tauri (camelCase).
+
+export type Store =
+  | 'steam'
+  | 'epic'
+  | 'gog'
+  | 'ea'
+  | 'ubisoft'
+  | 'battlenet'
+  | 'xbox'
+  | 'other'
+  | 'manual'
+  | 'savesonly';
+
+export type GameStatus = 'protected' | 'changed' | 'neverBackedUp' | 'restorable' | 'noSaves';
+
+export interface RootView {
+  template: string;
+  path: string;
+}
+
+export interface GameView {
+  key: string;
+  title: string;
+  store: Store;
+  storeId: string | null;
+  steamId: number | null;
+  installed: boolean;
+  installDir: string | null;
+  hasArt: boolean;
+  roots: RootView[];
+  registryKeys: string[];
+  size: number;
+  fileCount: number;
+  lastModified: string | null;
+  lastBackup: string | null;
+  backupCount: number;
+  status: GameStatus;
+  custom: boolean;
+}
+
+export interface LibraryPayload {
+  games: GameView[];
+  scannedAt: string | null;
+  vaultDir: string;
+  vaultBytes: number;
+  vaultError: string | null;
+}
+
+export type BackupKind = 'manual' | 'scheduled' | 'safety' | 'imported';
+
+export interface BackupEntry {
+  id: string;
+  gameKey: string;
+  title: string;
+  path: string;
+  created: string;
+  size: number;
+  fileCount: number;
+  label: string | null;
+  pinned: boolean;
+  pinnedUntil: string | null;
+  kind: BackupKind;
+  fingerprint: string;
+  machine: string;
+}
+
+export interface ImportPreview {
+  path: string;
+  title: string;
+  archiveKey: string;
+  matchedKey: string | null;
+  matchedBy: 'key' | 'steam' | 'gog' | 'title' | null;
+  installed: boolean;
+  installDir: string | null;
+  steamId: number | null;
+  label: string | null;
+  created: string;
+  machine: string;
+  fileCount: number;
+  size: number;
+  roots: string[];
+  hasRegistry: boolean;
+  inVault: boolean;
+}
+
+export type FileStatus = 'new' | 'identical' | 'diskNewer' | 'diskOlder' | 'different';
+
+export interface PlannedRoot {
+  template: string;
+  original: string;
+  target: string | null;
+  overridden: boolean;
+}
+
+export interface PlanItem {
+  root: number;
+  rel: string;
+  targetRel: string;
+  status: FileStatus;
+  archiveSize: number;
+  archiveModified: string;
+  diskSize: number | null;
+  diskModified: string | null;
+}
+
+export interface RestorePlan {
+  archive: string;
+  game: { key: string; title: string; steam?: number | null; gog?: number | null };
+  label: string | null;
+  created: string;
+  sourceMachine: string;
+  roots: PlannedRoot[];
+  items: PlanItem[];
+  overwrites: number;
+  hasRegistry: boolean;
+}
+
+export interface RestoreOutcome {
+  written: number;
+  skipped: number;
+  failed: string | null;
+  safetyBackup: BackupEntry | null;
+  created: string[];
+}
+
+export interface Settings {
+  vaultDir: string | null;
+  scanRoots: string[];
+  scheduleHours: number | null;
+  retention: number;
+  downloadArt: boolean;
+  tray: boolean;
+  manifestChecked: string | null;
+  manifestEtag: string | null;
+}
+
+export type ActivityKind = 'scan' | 'backup' | 'restore' | 'import' | 'error';
+
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  kind: ActivityKind;
+  title: string;
+  detail: string;
+  ok: boolean;
+}
+
+export interface AppInfo {
+  version: string;
+  manifestGames: number;
+  manifestSource: string;
+  manifestChecked: string | null;
+  dataDir: string;
+  machine: string;
+}
+
+export interface Progress {
+  op: 'scan' | 'backup' | 'restore' | string;
+  done: number;
+  total: number;
+  label: string;
+}
+
+export interface Api {
+  getLibrary(): Promise<LibraryPayload>;
+  scan(): Promise<LibraryPayload>;
+  backupGame(key: string, label?: string | null): Promise<BackupEntry>;
+  backupAllChanged(): Promise<BackupEntry[]>;
+  listBackups(gameKey?: string | null): Promise<BackupEntry[]>;
+  setBackupLabel(id: string, label: string | null): Promise<BackupEntry>;
+  setBackupPinned(id: string, pinned: boolean): Promise<BackupEntry>;
+  deleteBackup(id: string): Promise<void>;
+  exportBackup(id: string, dest: string): Promise<string>;
+  inspectArchive(path: string): Promise<ImportPreview>;
+  importArchive(path: string): Promise<BackupEntry>;
+  planRestore(archive: string, gameKey: string | null, overrides: Record<number, string>): Promise<RestorePlan>;
+  applyRestore(plan: RestorePlan, safety: boolean): Promise<RestoreOutcome>;
+  undoRestore(outcome: RestoreOutcome): Promise<void>;
+  addCustomGame(title: string, saveDirs: string[], installDir: string | null, key: string | null): Promise<LibraryPayload>;
+  removeCustomGame(key: string): Promise<LibraryPayload>;
+  searchManifest(query: string): Promise<string[]>;
+  getSettings(): Promise<Settings>;
+  saveSettings(settings: Settings): Promise<Settings>;
+  getActivity(): Promise<ActivityEntry[]>;
+  openPath(path: string): Promise<void>;
+  appInfo(): Promise<AppInfo>;
+  updateManifest(): Promise<number>;
+  startupArchive(): Promise<string | null>;
+  /** URL for a game's cover art (may 404; callers fall back to a monogram). */
+  artUrl(key: string): string;
+  pickFolder(title: string): Promise<string | null>;
+  pickArchive(): Promise<string | null>;
+  pickSaveLocation(defaultName: string): Promise<string | null>;
+  onProgress(cb: (p: Progress) => void): () => void;
+  onLibraryUpdated(cb: () => void): () => void;
+  onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
+  window: { minimize(): void; toggleMaximize(): void; close(): void };
+}

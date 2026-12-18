@@ -1,0 +1,408 @@
+// In-memory backend for browser previews and UI tests. Never used inside the app.
+import type {
+  ActivityEntry,
+  Api,
+  BackupEntry,
+  GameStatus,
+  GameView,
+  ImportPreview,
+  LibraryPayload,
+  Progress,
+  RestorePlan,
+  Settings,
+  Store,
+} from './types';
+
+const HOUR = 3600_000;
+const now = Date.now();
+const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface Seed {
+  title: string;
+  store: Store;
+  steamId?: number;
+  status: GameStatus;
+  installDir?: string;
+  roots?: string[];
+  size?: number;
+  files?: number;
+  modified?: number;
+  backups?: number[]; // ms ago
+}
+
+const U = 'C:\\Users\\Ana';
+const seeds: Seed[] = [
+  { title: 'Hollow Knight', store: 'steam', steamId: 367520, status: 'protected', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Hollow Knight', roots: [`${U}\\AppData\\LocalLow\\Team Cherry\\Hollow Knight`], size: 1_240_000, files: 6, modified: 30 * HOUR, backups: [2 * HOUR, 26 * HOUR, 80 * HOUR] },
+  { title: 'Celeste', store: 'steam', steamId: 504230, status: 'changed', installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Celeste', roots: ['C:\\Program Files (x86)\\Steam\\steamapps\\common\\Celeste\\Saves'], size: 88_000, files: 4, modified: 0.2 * HOUR, backups: [50 * HOUR] },
+  { title: 'Hades', store: 'epic', status: 'protected', installDir: 'E:\\Epic Games\\Hades', roots: [`${U}\\Documents\\Saved Games\\Hades`], size: 3_400_000, files: 12, modified: 40 * HOUR, backups: [5 * HOUR] },
+  { title: 'Stardew Valley', store: 'steam', steamId: 413150, status: 'neverBackedUp', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Stardew Valley', roots: [`${U}\\AppData\\Roaming\\StardewValley\\Saves`], size: 2_100_000, files: 8, modified: 3 * HOUR },
+  { title: 'Elden Ring', store: 'steam', steamId: 1245620, status: 'changed', installDir: 'D:\\SteamLibrary\\steamapps\\common\\ELDEN RING', roots: [`${U}\\AppData\\Roaming\\EldenRing`], size: 28_500_000, files: 3, modified: 1 * HOUR, backups: [30 * HOUR, 200 * HOUR] },
+  { title: 'Disco Elysium', store: 'gog', status: 'protected', installDir: 'E:\\GOG Games\\Disco Elysium', roots: [`${U}\\AppData\\LocalLow\\ZAUM Studio\\Disco Elysium\\SaveGames`], size: 41_000_000, files: 22, modified: 90 * HOUR, backups: [70 * HOUR] },
+  { title: 'Outer Wilds', store: 'epic', status: 'protected', installDir: 'E:\\Epic Games\\OuterWilds', roots: [`${U}\\AppData\\LocalLow\\Mobius Digital\\Outer Wilds`], size: 120_000, files: 2, modified: 300 * HOUR, backups: [290 * HOUR] },
+  { title: "Baldur's Gate 3", store: 'steam', steamId: 1086940, status: 'changed', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Baldurs Gate 3', roots: [`${U}\\AppData\\Local\\Larian Studios\\Baldur's Gate 3\\PlayerProfiles`], size: 312_000_000, files: 64, modified: 0.5 * HOUR, backups: [20 * HOUR, 44 * HOUR, 100 * HOUR, 300 * HOUR] },
+  { title: 'Dead Cells', store: 'steam', steamId: 588650, status: 'protected', installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Dead Cells', roots: ['C:\\Program Files (x86)\\Steam\\userdata'], size: 640_000, files: 5, modified: 12 * HOUR, backups: [11 * HOUR] },
+  { title: 'Mass Effect Legendary Edition', store: 'ea', status: 'neverBackedUp', installDir: 'C:\\Program Files\\EA Games\\Mass Effect Legendary Edition', roots: [`${U}\\Documents\\BioWare\\Mass Effect Legendary Edition\\Save`], size: 54_000_000, files: 31, modified: 72 * HOUR },
+  { title: 'Halo: The Master Chief Collection', store: 'xbox', status: 'protected', installDir: 'C:\\XboxGames\\Halo The Master Chief Collection', roots: [`${U}\\AppData\\Local\\Packages\\Microsoft.Chelan_8wekyb3d8bbwe\\SystemAppData\\wgs`], size: 2_800_000, files: 9, modified: 150 * HOUR, backups: [140 * HOUR] },
+  { title: 'Portal 2', store: 'savesonly', steamId: 620, status: 'neverBackedUp', roots: [`${U}\\Documents\\Portal 2\\SAVE`], size: 9_800_000, files: 14, modified: 900 * HOUR },
+  { title: 'Signal Drift', store: 'manual', status: 'protected', installDir: 'G:\\Games\\Signal Drift', roots: ['G:\\Games\\Signal Drift\\userdata'], size: 18_000, files: 1, modified: 60 * HOUR, backups: [58 * HOUR] },
+  { title: 'Tiny Courier', store: 'steam', status: 'noSaves', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Tiny Courier' },
+  { title: 'The Elder Scrolls V: Skyrim Special Edition', store: 'savesonly', steamId: 489830, status: 'restorable', backups: [800 * HOUR] },
+];
+
+function keyOf(s: Seed) {
+  return s.store === 'manual' ? `custom:${s.title.toLowerCase().replace(/\W+/g, '-')}` : s.title;
+}
+
+let backups: BackupEntry[] = [];
+const games: GameView[] = seeds.map((s) => {
+  const key = keyOf(s);
+  (s.backups ?? []).forEach((ago, i) =>
+    backups.push({
+      id: `${key}-${i}`,
+      gameKey: key,
+      title: s.title,
+      path: `${U}\\Documents\\Checkpoint\\Vault\\${key}\\backup-${i}.checkpoint`,
+      created: iso(ago),
+      size: Math.round((s.size ?? 4_000_000) * 0.42),
+      fileCount: s.files ?? 4,
+      label: i === 1 && s.title === "Baldur's Gate 3" ? 'Before Act 3' : null,
+      pinned: i === 2 && s.title === "Baldur's Gate 3",
+      pinnedUntil: null,
+      kind: i === 0 && ago < 6 * HOUR ? 'scheduled' : 'manual',
+      fingerprint: 'fp',
+      machine: 'DESKTOP-ANA',
+    }),
+  );
+  return {
+    key,
+    title: s.title,
+    store: s.store,
+    storeId: s.steamId ? String(s.steamId) : null,
+    steamId: s.steamId ?? null,
+    installed: !!s.installDir,
+    installDir: s.installDir ?? null,
+    hasArt: s.store !== 'manual',
+    roots: (s.roots ?? []).map((p) => ({ template: p.replace(U, '<home>'), path: p })),
+    registryKeys: [],
+    size: s.status === 'restorable' || s.status === 'noSaves' ? 0 : (s.size ?? 0),
+    fileCount: s.status === 'restorable' || s.status === 'noSaves' ? 0 : (s.files ?? 0),
+    lastModified: s.modified ? iso(s.modified) : null,
+    lastBackup: s.backups?.length ? iso(Math.min(...s.backups)) : null,
+    backupCount: s.backups?.length ?? 0,
+    status: s.status,
+    custom: s.store === 'manual',
+  };
+});
+backups.sort((a, b) => b.created.localeCompare(a.created));
+
+let settings: Settings = {
+  vaultDir: null,
+  scanRoots: ['G:\\Games'],
+  scheduleHours: 6,
+  retention: 10,
+  downloadArt: true,
+  tray: false,
+  manifestChecked: iso(40 * HOUR),
+  manifestEtag: null,
+};
+
+let activity: ActivityEntry[] = [
+  { id: 'a1', at: iso(0.1 * HOUR), kind: 'scan', title: 'Library scanned', detail: '15 games found, 13 with saves', ok: true },
+  { id: 'a2', at: iso(2 * HOUR), kind: 'backup', title: 'Hollow Knight backed up', detail: '6 files · 520.8 KB', ok: true },
+  { id: 'a3', at: iso(5 * HOUR), kind: 'backup', title: 'Hades backed up', detail: '12 files · 1.4 MB', ok: true },
+  { id: 'a4', at: iso(9 * HOUR), kind: 'error', title: 'Backup of Elden Ring failed', detail: 'Could not read ER0000.sl2: the file is in use by another program.', ok: false },
+  { id: 'a5', at: iso(11 * HOUR), kind: 'backup', title: 'Dead Cells backed up', detail: '5 files · 268.8 KB', ok: true },
+  { id: 'a6', at: iso(30 * HOUR), kind: 'restore', title: 'Celeste restored', detail: '4 files written, 0 unchanged', ok: true },
+  { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste archive imported', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
+];
+
+const progressSubs = new Set<(p: Progress) => void>();
+const librarySubs = new Set<() => void>();
+const emit = (p: Progress) => progressSubs.forEach((cb) => cb(p));
+const libraryChanged = () => librarySubs.forEach((cb) => cb());
+const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
+  activity = [{ ...e, id: Math.random().toString(36).slice(2), at: new Date().toISOString() }, ...activity];
+};
+
+function payload(): LibraryPayload {
+  for (const g of games) {
+    const list = backups.filter((b) => b.gameKey === g.key);
+    g.backupCount = list.length;
+    g.lastBackup = list[0]?.created ?? null;
+    if (g.status === 'noSaves' && list.length) g.status = 'restorable';
+  }
+  return {
+    games: [...games].sort((a, b) => a.title.localeCompare(b.title)),
+    scannedAt: new Date(now - 5 * 60_000).toISOString(),
+    vaultDir: settings.vaultDir ?? `${U}\\Documents\\Checkpoint\\Vault`,
+    vaultBytes: backups.reduce((n, b) => n + b.size, 0),
+    vaultError: null,
+  };
+}
+
+// ---- Procedural cover art (stand-in for real game art in previews) ----
+function hash(s: string) {
+  let h = 2166136261;
+  for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;');
+
+export function mockCover(title: string): string {
+  const h = hash(title);
+  const hue = h % 360;
+  const hue2 = (hue + 30 + (h % 90)) % 360;
+  const sun = 180 + (h % 240);
+  const words = title.split(' ');
+  const lines: string[] = [];
+  for (const w of words) {
+    const last = lines[lines.length - 1];
+    if (last && (last + ' ' + w).length <= 14) lines[lines.length - 1] = last + ' ' + w;
+    else lines.push(w);
+  }
+  const text = lines
+    .slice(0, 3)
+    .map((l, i) => `<text x='48' y='${780 - (Math.min(lines.length, 3) - 1 - i) * 64}' font-family='Inter,sans-serif' font-weight='800' font-size='56' fill='#f5f5f5' letter-spacing='-1'>${esc(l)}</text>`)
+    .join('');
+  const ridge = (y: number, amp: number, seed: number) => {
+    let d = `M0 ${y}`;
+    for (let x = 0; x <= 600; x += 60) d += ` L${x} ${y - ((hash(title + seed + x) % amp) as number)}`;
+    return d + ' L600 900 L0 900 Z';
+  };
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 900'>
+<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='hsl(${hue} 35% 22%)'/><stop offset='1' stop-color='hsl(${hue2} 30% 8%)'/></linearGradient>
+<linearGradient id='f' x1='0' y1='0' x2='0' y2='1'><stop offset='0.55' stop-color='#000' stop-opacity='0'/><stop offset='1' stop-color='#000' stop-opacity='.75'/></linearGradient></defs>
+<rect width='600' height='900' fill='url(#g)'/>
+<circle cx='${sun + 40}' cy='${220 + (h % 140)}' r='${90 + (h % 70)}' fill='hsl(${hue2} 55% 62%)' opacity='.55'/>
+<path d='${ridge(560, 120, 1)}' fill='hsl(${hue} 25% 16%)'/>
+<path d='${ridge(650, 90, 2)}' fill='hsl(${hue2} 20% 11%)'/>
+<path d='${ridge(740, 60, 3)}' fill='hsl(${hue} 18% 7%)'/>
+<rect width='600' height='900' fill='url(#f)'/>${text}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function createMockApi(): Api {
+  const api: Api = {
+    async getLibrary() {
+      await wait(150);
+      return payload();
+    },
+    async scan() {
+      const stages = ['Looking for installed games', 'Finding save files', 'Checking for saves of uninstalled games'];
+      for (let i = 0; i < stages.length; i++) {
+        emit({ op: 'scan', done: i + 1, total: 3, label: stages[i] });
+        await wait(450);
+      }
+      emit({ op: 'scan', done: 3, total: 3, label: 'Done' });
+      log({ kind: 'scan', title: 'Library scanned', detail: `${games.length} games found`, ok: true });
+      return payload();
+    },
+    async backupGame(key, label = null) {
+      const g = games.find((x) => x.key === key)!;
+      for (let i = 1; i <= 5; i++) {
+        emit({ op: 'backup', done: i, total: 5, label: g.title });
+        await wait(140);
+      }
+      const e: BackupEntry = {
+        id: Math.random().toString(36).slice(2),
+        gameKey: key,
+        title: g.title,
+        path: `${U}\\Documents\\Checkpoint\\Vault\\${key}\\new.checkpoint`,
+        created: new Date().toISOString(),
+        size: Math.round(g.size * 0.42),
+        fileCount: g.fileCount,
+        label,
+        pinned: false,
+        pinnedUntil: null,
+        kind: 'manual',
+        fingerprint: 'fp',
+        machine: 'DESKTOP-ANA',
+      };
+      backups = [e, ...backups];
+      g.status = 'protected';
+      log({ kind: 'backup', title: `${g.title} backed up`, detail: `${g.fileCount} files`, ok: true });
+      libraryChanged();
+      return e;
+    },
+    async backupAllChanged() {
+      const out: BackupEntry[] = [];
+      for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await api.backupGame(g.key));
+      return out;
+    },
+    async listBackups(gameKey = null) {
+      await wait(60);
+      return backups.filter((b) => !gameKey || b.gameKey === gameKey);
+    },
+    async setBackupLabel(id, label) {
+      const b = backups.find((x) => x.id === id)!;
+      b.label = label?.trim() || null;
+      libraryChanged();
+      return { ...b };
+    },
+    async setBackupPinned(id, pinned) {
+      const b = backups.find((x) => x.id === id)!;
+      b.pinned = pinned;
+      libraryChanged();
+      return { ...b };
+    },
+    async deleteBackup(id) {
+      backups = backups.filter((b) => b.id !== id);
+      libraryChanged();
+    },
+    async exportBackup(_id, dest) {
+      await wait(300);
+      return dest;
+    },
+    async inspectArchive(path) {
+      await wait(500);
+      if (!path.endsWith('.checkpoint')) throw new Error(`${path} is not a valid Checkpoint archive (not a zip file).`);
+      const fromVault = backups.find((b) => b.path === path);
+      const g = games.find((x) => x.key === (fromVault?.gameKey ?? 'Hollow Knight'))!;
+      const p: ImportPreview = {
+        path,
+        title: g.title,
+        archiveKey: g.key,
+        matchedKey: g.key,
+        matchedBy: g.steamId ? 'steam' : 'key',
+        installed: g.installed,
+        installDir: g.installDir,
+        steamId: g.steamId,
+        label: fromVault?.label ?? 'Before the final boss',
+        created: fromVault?.created ?? iso(400 * HOUR),
+        machine: 'OLD-LAPTOP',
+        fileCount: 6,
+        size: 1_240_000,
+        roots: g.roots.map((r) => r.template),
+        hasRegistry: false,
+        inVault: !!fromVault,
+      };
+      return p;
+    },
+    async importArchive(path) {
+      await wait(300);
+      const p = await api.inspectArchive(path);
+      const e: BackupEntry = { ...backups[0], id: Math.random().toString(36).slice(2), gameKey: p.matchedKey ?? p.archiveKey, title: p.title, path, created: p.created, kind: 'imported', label: p.label, pinned: false, machine: p.machine };
+      backups = [...backups, e].sort((a, b) => b.created.localeCompare(a.created));
+      libraryChanged();
+      return e;
+    },
+    async planRestore(archive, gameKey, overrides) {
+      await wait(400);
+      const fromVault = backups.find((b) => b.path === archive);
+      const key = gameKey ?? fromVault?.gameKey ?? 'Hollow Knight';
+      const g = games.find((x) => x.key === key)!;
+      const base = g.roots[0]?.path ?? null;
+      const target = overrides[0] ?? (g.title.startsWith('The Elder Scrolls') ? null : (base ?? `${U}\\AppData\\LocalLow\\Team Cherry\\Hollow Knight`));
+      const mk = (rel: string, status: RestorePlan['items'][number]['status'], size: number, diskAgo: number | null) => ({
+        root: 0,
+        rel,
+        targetRel: rel,
+        status,
+        archiveSize: size,
+        archiveModified: iso(400 * HOUR),
+        diskSize: diskAgo === null ? null : size + 120,
+        diskModified: diskAgo === null ? null : iso(diskAgo),
+      });
+      const items = target
+        ? [mk('user1.dat', 'diskNewer', 402_112, 3 * HOUR), mk('user2.dat', 'diskOlder', 210_000, 900 * HOUR), mk('user1.dat.bak', 'identical', 402_000, 400 * HOUR), mk('user3.dat', 'new', 188_400, null), mk('shared.dat', 'identical', 1_024, 400 * HOUR), mk('user4.dat', 'new', 37_888, null)]
+        : [mk('Saves/quicksave.ess', 'new', 9_000_000, null), mk('Saves/autosave1.ess', 'new', 8_800_000, null)];
+      return {
+        archive,
+        game: { key: g.key, title: g.title, steam: g.steamId },
+        label: fromVault?.label ?? 'Before the final boss',
+        created: fromVault?.created ?? iso(400 * HOUR),
+        sourceMachine: 'OLD-LAPTOP',
+        roots: [{ template: g.roots[0]?.template ?? '<winDocuments>/My Games/Skyrim Special Edition', original: 'C:\\Users\\old\\...', target, overridden: !!overrides[0] }],
+        items,
+        overwrites: items.filter((i) => ['diskNewer', 'diskOlder', 'different'].includes(i.status)).length,
+        hasRegistry: false,
+      };
+    },
+    async applyRestore(plan, safety) {
+      const todo = plan.items.length;
+      for (let i = 1; i <= todo; i++) {
+        emit({ op: 'restore', done: i, total: todo, label: plan.game.title });
+        await wait(180);
+      }
+      const written = plan.items.filter((i) => i.status !== 'identical').length;
+      log({ kind: 'restore', title: `${plan.game.title} restored`, detail: `${written} files written`, ok: true });
+      const g = games.find((x) => x.key === plan.game.key);
+      if (g) g.status = 'protected';
+      const safetyBackup: BackupEntry | null =
+        safety || plan.overwrites > 0
+          ? { ...backups[0], id: 'safety-' + Date.now(), gameKey: plan.game.key, title: plan.game.title, kind: 'safety', label: 'Before restoring', created: new Date().toISOString(), pinnedUntil: iso(-30 * 24 * HOUR) }
+          : null;
+      if (safetyBackup) backups = [safetyBackup, ...backups];
+      libraryChanged();
+      return { written, skipped: plan.items.length - written, failed: null, safetyBackup, created: [] };
+    },
+    async undoRestore() {
+      await wait(500);
+      log({ kind: 'restore', title: 'Restore undone', detail: 'Your previous saves are back.', ok: true });
+      libraryChanged();
+    },
+    async addCustomGame(title, saveDirs, installDir) {
+      await wait(300);
+      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true });
+      return payload();
+    },
+    async removeCustomGame(key) {
+      const i = games.findIndex((g) => g.key === key);
+      if (i >= 0) games.splice(i, 1);
+      return payload();
+    },
+    async searchManifest(q) {
+      const all = ['Hollow Knight', 'Hollow Knight: Silksong', 'Hades', 'Hades II', 'Half-Life 2', 'Halo Infinite', 'Celeste', 'Cuphead', 'Control', 'Cult of the Lamb'];
+      return all.filter((t) => t.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+    },
+    async getSettings() {
+      return { ...settings };
+    },
+    async saveSettings(s) {
+      settings = { ...s };
+      return { ...settings };
+    },
+    async getActivity() {
+      return activity;
+    },
+    async openPath() {},
+    async appInfo() {
+      return { version: '0.1.0', manifestGames: 21383, manifestSource: 'bundled', manifestChecked: settings.manifestChecked, dataDir: `${U}\\AppData\\Roaming\\app.checkpoint.desktop`, machine: 'DESKTOP-ANA' };
+    },
+    async updateManifest() {
+      await wait(1200);
+      settings.manifestChecked = new Date().toISOString();
+      return 21402;
+    },
+    async startupArchive() {
+      return null;
+    },
+    artUrl(key) {
+      const g = games.find((x) => x.key === key);
+      return g && g.hasArt ? mockCover(g.title) : 'data:,missing';
+    },
+    async pickFolder() {
+      return 'G:\\Games\\Signal Drift\\userdata';
+    },
+    async pickArchive() {
+      return `${U}\\Downloads\\hollow-knight-20261118.checkpoint`;
+    },
+    async pickSaveLocation(name) {
+      return `${U}\\Desktop\\${name}`;
+    },
+    onProgress(cb) {
+      progressSubs.add(cb);
+      return () => progressSubs.delete(cb);
+    },
+    onLibraryUpdated(cb) {
+      librarySubs.add(cb);
+      return () => librarySubs.delete(cb);
+    },
+    onFileDrop() {
+      return () => {};
+    },
+    window: { minimize() {}, toggleMaximize() {}, close() {} },
+  };
+  return api;
+}

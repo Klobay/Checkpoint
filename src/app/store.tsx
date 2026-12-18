@@ -1,0 +1,191 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Api, GameView, LibraryPayload, Progress } from '../api';
+
+export type Route = 'library' | 'vault' | 'import' | 'activity' | 'settings';
+
+export interface ToastInput {
+  tone?: 'success' | 'danger' | 'info';
+  title: string;
+  detail?: string;
+  action?: { label: string; run: () => void };
+}
+export interface Toast extends ToastInput {
+  id: number;
+}
+
+export interface RestoreRequest {
+  archive: string;
+  /** Start at identification (imports) or go straight to the destination (vault). */
+  mode: 'import' | 'vault';
+  gameKey?: string | null;
+}
+
+export interface AddGamePrefill {
+  key?: string;
+  title?: string;
+}
+
+export interface ConfirmOptions {
+  title: string;
+  body: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+}
+
+interface Ctx {
+  api: Api;
+  lib: LibraryPayload | null;
+  route: Route;
+  navigate(r: Route): void;
+  selectedKey: string | null;
+  select(key: string | null): void;
+  refresh(): Promise<void>;
+  scan(): Promise<void>;
+  scanning: boolean;
+  progress: Progress | null;
+  backup(game: GameView, label?: string | null): Promise<void>;
+  backingUp: Set<string>;
+  toasts: Toast[];
+  toast(t: ToastInput): void;
+  dismissToast(id: number): void;
+  restore: RestoreRequest | null;
+  openRestore(r: RestoreRequest | null): void;
+  addGame: AddGamePrefill | null;
+  openAddGame(p: AddGamePrefill | null): void;
+  confirm(o: ConfirmOptions): Promise<boolean>;
+  confirmState: (ConfirmOptions & { resolve(v: boolean): void }) | null;
+  closeConfirm(v: boolean): void;
+  /** Bumped whenever backups change, so version lists can reload. */
+  backupsVersion: number;
+}
+
+const AppContext = createContext<Ctx | null>(null);
+
+export function useApp(): Ctx {
+  const c = useContext(AppContext);
+  if (!c) throw new Error('useApp outside provider');
+  return c;
+}
+
+export function AppProvider({ api, children }: { api: Api; children: ReactNode }) {
+  const [lib, setLib] = useState<LibraryPayload | null>(null);
+  const [route, setRoute] = useState<Route>('library');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [backingUp, setBackingUp] = useState<Set<string>>(new Set());
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [restore, setRestore] = useState<RestoreRequest | null>(null);
+  const [addGame, setAddGame] = useState<AddGamePrefill | null>(null);
+  const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
+  const [backupsVersion, setBackupsVersion] = useState(0);
+  const toastId = useRef(0);
+  const progressTimer = useRef<number | undefined>(undefined);
+
+  const toast = useCallback((t: ToastInput) => {
+    const id = ++toastId.current;
+    setToasts((all) => [...all.slice(-3), { ...t, id }]);
+    window.setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), t.action ? 8000 : 4500);
+  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
+
+  const refresh = useCallback(async () => {
+    try {
+      setLib(await api.getLibrary());
+      setBackupsVersion((v) => v + 1);
+    } catch (e) {
+      toast({ tone: 'danger', title: 'Could not load your library', detail: String(e) });
+    }
+  }, [api, toast]);
+
+  const scan = useCallback(async () => {
+    if (scanning) return;
+    setScanning(true);
+    try {
+      const next = await api.scan();
+      setLib(next);
+      toast({ tone: 'success', title: 'Library up to date', detail: `${next.games.length} games` });
+    } catch (e) {
+      toast({ tone: 'danger', title: 'Scan failed', detail: String(e) });
+    } finally {
+      setScanning(false);
+    }
+  }, [api, scanning, toast]);
+
+  const backup = useCallback(
+    async (game: GameView, label: string | null = null) => {
+      setBackingUp((s) => new Set(s).add(game.key));
+      try {
+        const e = await api.backupGame(game.key, label);
+        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to the vault` });
+        await refresh();
+      } catch (err) {
+        toast({ tone: 'danger', title: `Couldn't back up ${game.title}`, detail: String(err) });
+      } finally {
+        setBackingUp((s) => {
+          const n = new Set(s);
+          n.delete(game.key);
+          return n;
+        });
+      }
+    },
+    [api, refresh, toast],
+  );
+
+  const confirm = useCallback(
+    (o: ConfirmOptions) => new Promise<boolean>((resolve) => setConfirmState({ ...o, resolve })),
+    [],
+  );
+  const closeConfirm = useCallback(
+    (v: boolean) => {
+      confirmState?.resolve(v);
+      setConfirmState(null);
+    },
+    [confirmState],
+  );
+
+  useEffect(() => {
+    refresh();
+    api.startupArchive().then((p) => p && setRestore({ archive: p, mode: 'import' }));
+    const offLib = api.onLibraryUpdated(() => refresh());
+    const offProg = api.onProgress((p) => {
+      setProgress(p);
+      window.clearTimeout(progressTimer.current);
+      if (p.done >= p.total) progressTimer.current = window.setTimeout(() => setProgress(null), 900);
+    });
+    return () => {
+      offLib();
+      offProg();
+    };
+  }, [api, refresh]);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      api,
+      lib,
+      route,
+      navigate: setRoute,
+      selectedKey,
+      select: setSelectedKey,
+      refresh,
+      scan,
+      scanning,
+      progress,
+      backup,
+      backingUp,
+      toasts,
+      toast,
+      dismissToast,
+      restore,
+      openRestore: setRestore,
+      addGame,
+      openAddGame: setAddGame,
+      confirm,
+      confirmState,
+      closeConfirm,
+      backupsVersion,
+    }),
+    [api, lib, route, selectedKey, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, addGame, confirm, confirmState, closeConfirm, backupsVersion],
+  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}

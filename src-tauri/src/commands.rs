@@ -382,3 +382,9 @@ pub fn app_info(app: AppHandle, state: S<'_>) -> AppInfo {
 pub async fn update_manifest(state: S<'_>) -> R<usize> {
     crate::manifest_update::update(state.inner().clone(), true).await
 }
+
+/// The archive the app was opened with, once (then cleared).
+#[tauri::command]
+pub fn startup_archive(state: S<'_>) -> Option<PathBuf> {
+    state.startup_archive.lock().unwrap().take()
+}
