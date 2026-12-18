@@ -18,7 +18,24 @@ shows every file it will change and saves a safety copy of your current saves.
 - **Lets you add games by hand.** If a game isn't detected, add it and choose its save folders.
   Typing a name suggests matching known games, so the backups link to the right game.
 - **Keeps versions.** Each backup is a new version. You can label versions, pin the ones you
-  want to keep, and choose how many unpinned versions to keep per game (10 by default).
+  want to keep, and choose how many unpinned versions to keep per save (10 by default).
+- **Keeps several saves per game and switches between them.** Each game has a list of named
+  saves, such as "Endgame" and "Mid-game". The one in the game's folder is marked
+  **Playing now**. Choose **Switch** on another save and Checkpoint:
+  1. checks that the game is closed;
+  2. stores your current progress in the save you are leaving;
+  3. puts the chosen save's files back exactly as they were, removing save files that belong only
+     to the other save.
+
+  **Undo** switches back. Add a save from save files you kept somewhere (for example a copied
+  `ER0000.sl2`), from a copy of your current progress, or from a `.checkpoint` file. Click a save's
+  name to rename it.
+
+  A Checkpoint save is always the game's whole set of save files. Games that keep several
+  characters in one file, like Elden Ring, switch all of those characters together.
+- **Updates the save you are playing.** Each time Checkpoint opens or its window comes back to the
+  front, it checks for new progress and backs it up into the save marked Playing now. Older states
+  stay in that save's history. Games that are running are skipped until they close.
 - **Backs up on a schedule.** While the app or its tray icon is running, games whose saves
   changed are backed up every few hours (every 6 hours by default).
 - **Moves saves between PCs.** Export a version as a `.checkpoint` file. On the other PC, open
