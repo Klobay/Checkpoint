@@ -158,6 +158,13 @@ export interface RestoreOutcome {
   created: string[];
 }
 
+export interface RemovedGame {
+  key: string;
+  title: string;
+  permanent: boolean;
+  at: string;
+}
+
 export interface Settings {
   vaultDir: string | null;
   scanRoots: string[];
@@ -246,6 +253,10 @@ export interface Api {
   undoRestore(outcome: RestoreOutcome): Promise<void>;
   addCustomGame(title: string, saveDirs: string[], installDir: string | null, key: string | null): Promise<LibraryPayload>;
   removeCustomGame(key: string): Promise<LibraryPayload>;
+  /** Take a game out of the library; saves and backups stay. */
+  removeGame(key: string, permanent: boolean): Promise<LibraryPayload>;
+  listRemoved(): Promise<RemovedGame[]>;
+  restoreRemoved(key: string): Promise<LibraryPayload>;
   searchManifest(query: string): Promise<string[]>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<Settings>;

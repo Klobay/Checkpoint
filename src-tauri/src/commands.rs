@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use checkpoint_core::archive::ArchiveReader;
-use checkpoint_core::library::{ActivityEntry, ActivityKind, CustomGame, Settings};
+use checkpoint_core::library::{self as core_library, ActivityEntry, ActivityKind, CustomGame, RemovedGame, Settings};
 use checkpoint_core::restore::{self, RestoreOutcome, RestorePlan};
 use checkpoint_core::vault::{slug, BackupEntry, BackupKind};
 use serde::Serialize;
@@ -285,6 +285,10 @@ pub async fn add_custom_game(
         });
         let mut all = st.store.load_custom();
         all.retain(|c| c.key != key);
+        // Adding a game by hand is the one way back from a permanent removal.
+        let mut removed = st.store.load_removed();
+        removed.retain(|r| r.key != key);
+        st.store.save_removed(&removed).map_err(|e| e.to_string())?;
         all.push(CustomGame { key, title: title.clone(), save_dirs, install_dir });
         st.save_custom(&all)?;
         st.activity(ActivityKind::Scan, &format!("{title} added"), "Save folders added manually", true);
@@ -303,6 +307,64 @@ pub async fn remove_custom_game(app: AppHandle, state: S<'_>, key: String) -> R<
         let mut all = st.store.load_custom();
         all.retain(|c| c.key != key);
         st.save_custom(&all)?;
+        Ok(st.scan(&a))
+    })
+    .await;
+    library_changed(&app);
+    r
+}
+
+/// Take a game out of the library. Saves and backups are never touched.
+#[tauri::command]
+pub async fn remove_game(app: AppHandle, state: S<'_>, key: String, permanent: bool) -> R<LibraryPayload> {
+    let st = state.inner().clone();
+    let r = blocking(move || {
+        let game = st.find_scanned(&key);
+        let title = game
+            .as_ref()
+            .map(|g| g.info.title.clone())
+            .or_else(|| st.library().games.into_iter().find(|g| g.key == key).map(|g| g.title))
+            .unwrap_or_else(|| key.clone());
+        let mut removed = st.store.load_removed();
+        removed.retain(|r| r.key != key);
+        removed.push(RemovedGame {
+            key: key.clone(),
+            title: title.clone(),
+            permanent,
+            at: chrono::Utc::now(),
+            signature: game.as_ref().map(core_library::removal_signature).unwrap_or_default(),
+        });
+        st.store.save_removed(&removed).map_err(|e| e.to_string())?;
+        let mut custom = st.store.load_custom();
+        if custom.iter().any(|c| c.key == key) {
+            custom.retain(|c| c.key != key);
+            st.save_custom(&custom)?;
+        }
+        let how = if permanent { "Removed permanently" } else { "Removed" };
+        st.activity(ActivityKind::Scan, &format!("{title} removed"), &format!("{how}. Saves and backups kept."), true);
+        Ok(st.library())
+    })
+    .await;
+    library_changed(&app);
+    r
+}
+
+#[tauri::command]
+pub fn list_removed(state: S<'_>) -> Vec<RemovedGame> {
+    let mut all = state.store.load_removed();
+    all.sort_by(|a, b| b.at.cmp(&a.at));
+    all
+}
+
+/// Undo a removal; the next scan shows the game again if it is still on this PC.
+#[tauri::command]
+pub async fn restore_removed(app: AppHandle, state: S<'_>, key: String) -> R<LibraryPayload> {
+    let st = state.inner().clone();
+    let a = app.clone();
+    let r = blocking(move || {
+        let mut removed = st.store.load_removed();
+        removed.retain(|r| r.key != key);
+        st.store.save_removed(&removed).map_err(|e| e.to_string())?;
         Ok(st.scan(&a))
     })
     .await;

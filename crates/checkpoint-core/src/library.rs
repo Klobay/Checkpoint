@@ -61,6 +61,40 @@ pub struct CustomGame {
     pub install_dir: Option<PathBuf>,
 }
 
+/// A game the user took out of the library. Plain removals last until the game's
+/// install or saves change; permanent ones until the user adds the game by hand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedGame {
+    pub key: String,
+    pub title: String,
+    pub permanent: bool,
+    pub at: DateTime<Utc>,
+    /// Install folder and save fingerprint when removed (see [`removal_signature`]).
+    #[serde(default)]
+    pub signature: String,
+}
+
+/// What a plain removal is tied to: where the game is installed and its saves.
+pub fn removal_signature(g: &ScannedGame) -> String {
+    format!("{}|{}", g.info.install_dir.display(), fingerprint(&g.saves))
+}
+
+/// Drop plain removals whose game has changed since (reinstalled, new saves).
+pub fn refresh_removed(records: Vec<RemovedGame>, scanned: &[ScannedGame]) -> Vec<RemovedGame> {
+    records
+        .into_iter()
+        .filter(|r| {
+            r.permanent || scanned.iter().find(|g| g.info.key == r.key).map_or(String::new(), removal_signature) == r.signature
+        })
+        .collect()
+}
+
+/// The library without removed games. Their backups stay in the vault.
+pub fn hide_removed(views: Vec<GameView>, removed: &[RemovedGame]) -> Vec<GameView> {
+    views.into_iter().filter(|v| !removed.iter().any(|r| r.key == v.key)).collect()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ActivityKind {
@@ -124,6 +158,12 @@ impl AppStore {
     }
     pub fn save_custom(&self, games: &[CustomGame]) -> Result<()> {
         self.write("custom-games.json", games)
+    }
+    pub fn load_removed(&self) -> Vec<RemovedGame> {
+        self.read("removed.json")
+    }
+    pub fn save_removed(&self, games: &[RemovedGame]) -> Result<()> {
+        self.write("removed.json", games)
     }
     pub fn activity(&self) -> Vec<ActivityEntry> {
         self.read("activity.json")

@@ -129,7 +129,7 @@ impl AppState {
             Err(e) => (vec![], Default::default(), Some(e), 0),
         };
         LibraryPayload {
-            games: library::build_views(&scanned, &backups, &slots),
+            games: library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed()),
             scanned_at: *self.scanned_at.lock().unwrap(),
             vault_dir: self.vault_dir(),
             vault_bytes,
@@ -149,6 +149,11 @@ impl AppState {
         });
         emit_progress(app, "scan", 3, 3, "Done");
         let _ = self.store.save_scan_cache(&result);
+        let removed = self.store.load_removed();
+        let still = library::refresh_removed(removed.clone(), &result);
+        if still.len() != removed.len() {
+            let _ = self.store.save_removed(&still);
+        }
         let _ = self.store.write_text("scan-report.txt", &library::scan_report(self.platform.as_ref(), &settings, &result));
         let count = result.iter().filter(|g| !g.saves.is_empty()).count();
         *self.scanned.lock().unwrap() = result;

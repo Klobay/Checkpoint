@@ -1,5 +1,6 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
+  RemovedGame,
   ActivityEntry,
   AppBackupInfo,
   BatchResult,
@@ -170,6 +171,8 @@ const libraryChanged = () => librarySubs.forEach((cb) => cb());
 const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
   activity = [{ ...e, id: Math.random().toString(36).slice(2), at: new Date().toISOString() }, ...activity];
 };
+
+const removed: (RemovedGame & { game: GameView })[] = [];
 
 function payload(): LibraryPayload {
   for (const g of games) {
@@ -439,6 +442,29 @@ export function createMockApi(): Api {
     async removeCustomGame(key) {
       const i = games.findIndex((g) => g.key === key);
       if (i >= 0) games.splice(i, 1);
+      return payload();
+    },
+    async removeGame(key, permanent) {
+      await wait(250);
+      const i = games.findIndex((g) => g.key === key);
+      if (i >= 0) {
+        const [g] = games.splice(i, 1);
+        removed.unshift({ key, title: g.title, permanent, at: new Date().toISOString(), game: g });
+        log({ kind: 'scan', title: `${g.title} removed`, detail: permanent ? 'Removed permanently. Saves and backups kept.' : 'Removed. Saves and backups kept.', ok: true });
+      }
+      return payload();
+    },
+    async listRemoved() {
+      return removed.map(({ game: _g, ...r }) => r);
+    },
+    async restoreRemoved(key) {
+      await wait(300);
+      const i = removed.findIndex((r) => r.key === key);
+      if (i >= 0) {
+        games.push(removed[i].game);
+        games.sort((a, b) => a.title.localeCompare(b.title));
+        removed.splice(i, 1);
+      }
       return payload();
     },
     async searchManifest(q) {

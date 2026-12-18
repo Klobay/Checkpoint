@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FileText, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../../app/store';
-import type { AppInfo, Settings } from '../../api';
+import type { AppInfo, RemovedGame, Settings } from '../../api';
 import { Button } from '../../components/Button';
 import { Switch } from '../../components/Switch';
 import { Select } from '../../components/Select';
@@ -33,10 +33,24 @@ export function SettingsScreen() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [removed, setRemoved] = useState<RemovedGame[]>([]);
+
   useEffect(() => {
     api.getSettings().then(setS);
     api.appInfo().then(setInfo);
+    api.listRemoved().then(setRemoved);
   }, [api]);
+
+  const bringBack = async (r: RemovedGame) => {
+    try {
+      await api.restoreRemoved(r.key);
+      setRemoved(await api.listRemoved());
+      toast({ tone: 'success', title: `${r.title} is back`, detail: 'It shows in the library again if it is still on this PC.' });
+      refresh();
+    } catch (e) {
+      toast({ tone: 'danger', title: 'Could not bring the game back', detail: errorText(e) });
+    }
+  };
 
   const save = async (next: Settings, message?: string) => {
     const prev = s;
@@ -152,6 +166,23 @@ export function SettingsScreen() {
           )}
         </div>
         <p className="settings-note">A game counts as installed when its folder has the game's program in it. The scan report lists every folder checked and what was found.</p>
+      </Section>
+
+      <Section title="Removed games" desc="Games you took out of the library. Their saves and backups were never touched.">
+        <div className="roots">
+          {removed.length === 0 && <span className="faint">No removed games.</span>}
+          {removed.map((r) => (
+            <div className="path-row" key={r.key}>
+              <span className="truncate removed-title">
+                {r.title}
+                <span className="faint"> · {r.permanent ? 'Removed permanently' : 'Removed'} {formatRelative(r.at)}</span>
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => bringBack(r)}>
+                Bring back
+              </Button>
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section title="Artwork" desc="Covers come from your Steam library first.">

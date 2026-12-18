@@ -211,3 +211,57 @@ fn review_and_xbox_flags() {
     let v = &build_views(&scanned, &backups, &slots)[0];
     assert!(!v.can_switch, "Xbox app saves can't be swapped safely");
 }
+
+fn removed(key: &str, permanent: bool, signature: &str) -> RemovedGame {
+    RemovedGame { key: key.into(), title: key.into(), permanent, at: Utc::now(), signature: signature.into() }
+}
+
+#[test]
+fn removed_permanent_is_filtered_from_views() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    let views = build_views(&scanned, &vault.list().unwrap(), &HashMap::new());
+    let kept = hide_removed(views, &[removed("Old Game", true, "")]);
+    assert!(kept.is_empty());
+}
+
+#[test]
+fn removed_permanent_hides_vault_only() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    backup(&vault, &scanned[0]);
+    let views = build_views(&[], &vault.list().unwrap(), &HashMap::new());
+    assert_eq!(views.len(), 1);
+    assert!(hide_removed(views, &[removed("Old Game", true, "")]).is_empty());
+    // The backup itself is untouched.
+    assert_eq!(vault.list().unwrap().len(), 1);
+}
+
+#[test]
+fn plain_removal_lasts_until_the_game_changes() {
+    let (_dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    let sig = removal_signature(&scanned[0]);
+    let records = vec![removed("Old Game", false, &sig), removed("Gone", true, "x")];
+    // Same saves: the record stays.
+    assert_eq!(refresh_removed(records.clone(), &scanned).len(), 2);
+    // New progress: the plain removal ends, the permanent one stays.
+    fs::write(p.ctx.app_data.clone().unwrap().join("OldStudio/Old Game/save.sav"), "v2 newer").unwrap();
+    let rescanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    let left = refresh_removed(records, &rescanned);
+    assert_eq!(left.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), vec!["Gone"]);
+}
+
+#[test]
+fn store_round_trips_removed_games() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = AppStore::new(dir.path().to_path_buf());
+    assert!(store.load_removed().is_empty());
+    store.save_removed(&[removed("Old Game", true, "")]).unwrap();
+    assert_eq!(store.load_removed()[0].key, "Old Game");
+}

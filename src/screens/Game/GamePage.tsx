@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animate, motion } from 'motion/react';
-import { ArrowLeft, FolderOpen, FolderPlus, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, FolderOpen, FolderPlus, Info, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
@@ -11,7 +11,7 @@ import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName 
 import { Cover } from '../../components/Cover';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
-import { errorText } from '../../lib/errors';
+import { RemoveGame } from './RemoveGame';
 import { EXPAND } from '../../lib/motion';
 import { flip, getExpandOrigin, type ScreenTransition } from '../../lib/expand';
 
@@ -46,7 +46,7 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { backup, backingUp, openRestore, openAddGame, api, confirm, toast, refresh, navigate, launcher, lib, progress } = useApp();
+  const { backup, backingUp, openRestore, openAddGame, api, navigate, launcher, lib, progress } = useApp();
   const [flash, showFlash] = useDoneFlash();
   const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
@@ -71,22 +71,6 @@ function GameBody({ game }: { game: GameView }) {
 
   const restoreLatest = () => latest && openRestore({ archive: latest.path, mode: 'vault', gameKey: game.key });
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
-  const removeCustom = async () => {
-    const ok = await confirm({
-      title: `Remove ${game.title}?`,
-      body: 'Checkpoint will stop tracking the folders you added. Backups in the vault and the save files on disk stay where they are.',
-      confirmLabel: 'Remove from library',
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await api.removeCustomGame(game.key);
-      refresh();
-    } catch (e) {
-      toast({ tone: 'danger', title: 'Could not remove game', detail: errorText(e) });
-    }
-  };
-
   const primary =
     game.status === 'restorable' ? (
       <Button variant="primary" icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest}>
@@ -148,9 +132,7 @@ function GameBody({ game }: { game: GameView }) {
                 Add folder
               </Button>
             )}
-            {game.custom && game.store === 'manual' && (
-              <Button variant="ghost" label="Remove from library" icon={<Trash2 size={16} />} onClick={removeCustom} />
-            )}
+            <RemoveGame game={game} />
           </div>
         </div>
       </header>
