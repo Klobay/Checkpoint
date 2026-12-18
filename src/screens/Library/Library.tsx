@@ -6,8 +6,8 @@ import type { GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
 import { StatusDot } from '../../components/StatusDot';
-import { plural, statusLine, statusTone, storeName } from '../../lib/format';
-import { filterGames } from '../../lib/library';
+import { plural, statusLine, statusTone } from '../../lib/format';
+import { filterGames, launcherCounts } from '../../lib/library';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 
@@ -21,7 +21,7 @@ export function Library() {
 
   const games = lib?.games ?? [];
   const visible = useMemo(() => filterGames(games, launcher, query), [games, launcher, query]);
-  const title = launcher === 'all' ? 'All games' : storeName(launcher);
+  const title = 'Library';
   const backedUp = visible.filter((g) => g.status === 'protected').length;
 
   // A launcher with no games left (e.g. after a scan) falls back to every game.
@@ -133,6 +133,22 @@ export function Library() {
           <Button size="sm" onClick={() => navigate('settings')}>
             Open settings
           </Button>
+        </div>
+      )}
+
+      {lib && games.length > 0 && (
+        <div className="launcher-tags" role="group" aria-label="Launchers">
+          {launcherCounts(games).map((l) => (
+            <button
+              key={l.value}
+              className={`launcher-tag${launcher === l.value ? ' is-active' : ''}`}
+              aria-pressed={launcher === l.value}
+              onClick={() => showLauncher(l.value)}
+            >
+              {l.label}
+              <span className="launcher-tag-count">{l.count}</span>
+            </button>
+          ))}
         </div>
       )}
 

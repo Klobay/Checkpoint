@@ -1,39 +1,41 @@
 import { motion } from 'motion/react';
-import { useApp } from './store';
+import { Archive, FileDown, Gamepad2, History, Settings as SettingsIcon } from 'lucide-react';
+import { useApp, type Route } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
-import { launcherCounts } from '../lib/library';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
+import logo from '../assets/logo.svg';
+
+const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
+  { route: 'library', label: 'Library', icon: Gamepad2 },
+  { route: 'vault', label: 'Vault', icon: Archive },
+  { route: 'import', label: 'Import', icon: FileDown },
+  { route: 'activity', label: 'Activity', icon: History },
+];
 
 const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
 
-/** Launchers and the games added by hand. Picking one shows its games in the Library. */
 export function Sidebar() {
-  const { route, lib, progress, launcher, showLauncher } = useApp();
-  const entries = launcherCounts(lib?.games ?? []);
-  const inLibrary = route === 'library';
+  const { route, navigate, lib, progress } = useApp();
+  // A game's page belongs to the Library.
+  const current = route === 'game' ? 'library' : route;
+
+  const item = (r: Route, label: string, Icon: typeof Gamepad2) => (
+    <button key={r} className={`nav-item${current === r ? ' is-active' : ''}`} onClick={() => navigate(r)} aria-current={current === r ? 'page' : undefined}>
+      {current === r && <motion.span className="nav-indicator" layoutId="nav-indicator" transition={{ duration: dur.slow, ease }} />}
+      <Icon size={17} strokeWidth={1.8} />
+      <span>{label}</span>
+    </button>
+  );
 
   return (
     <aside className="sidebar">
-      <div className="sidebar-label">Games</div>
-      <nav className="nav" aria-label="Launchers">
-        {lib
-          ? entries.map((l) => {
-              const active = inLibrary && launcher === l.value;
-              return (
-                <button
-                  key={l.value}
-                  className={`nav-item${active ? ' is-active' : ''}`}
-                  onClick={() => showLauncher(l.value)}
-                  aria-current={active ? 'page' : undefined}
-                >
-                  {active && <motion.span className="nav-indicator" layoutId="nav-indicator" transition={{ duration: dur.slow, ease }} />}
-                  <span className="truncate">{l.label}</span>
-                  <span className="nav-count">{l.count}</span>
-                </button>
-              );
-            })
-          : [0, 1, 2].map((i) => <div key={i} className="nav-skeleton" aria-hidden="true" />)}
+      <div className="brand" data-tauri-drag-region>
+        <img src={logo} alt="" width={22} height={22} draggable={false} />
+        <span className="wordmark">CHECKPOINT</span>
+      </div>
+      <nav className="nav" aria-label="Main">
+        {NAV.map((n) => item(n.route, n.label, n.icon))}
       </nav>
       <div className="sidebar-spacer" />
       <div className="sidebar-foot">
@@ -52,12 +54,11 @@ export function Sidebar() {
                 <span className={`dot ${lib.vaultError ? 'dot-danger' : 'dot-success'}`} />
                 <span>{lib.vaultError ? 'Vault unavailable' : `Vault ${formatBytes(lib.vaultBytes)}`}</span>
               </div>
-              <div className="faint">
-                {lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : plural(lib.games.length, 'game')}
-              </div>
+              <div className="faint">{lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : plural(lib.games.length, 'game')}</div>
             </div>
           )
         )}
+        {item('settings', 'Settings', SettingsIcon)}
       </div>
     </aside>
   );

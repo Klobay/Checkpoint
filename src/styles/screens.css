@@ -34,6 +34,25 @@ kbd {
 .input-sm { height: 30px; font-size: 13px; padding: 0 10px; }
 
 /* ---------- Library ---------- */
+.launcher-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 24px; }
+.launcher-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.launcher-tag:hover { background: var(--surface); color: var(--text); }
+.launcher-tag.is-active { background: var(--orange-subtle); border-color: color-mix(in srgb, var(--orange) 45%, transparent); color: var(--text); }
+.launcher-tag-count { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.launcher-tag.is-active .launcher-tag-count { color: var(--orange); }
 .library-toolbar {
   display: flex;
   justify-content: space-between;
@@ -566,12 +585,12 @@ kbd {
   z-index: 0;
   left: -36px;
   right: -40px;
-  top: calc(-1 * (var(--navbar-h) + 28px));
+  top: -4px;
   height: 520px;
   overflow: hidden;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 30%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 35%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 35%, transparent 100%);
 }
 .game-backdrop .cover {
   position: absolute;

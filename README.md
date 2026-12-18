@@ -9,10 +9,10 @@ shows every file it will change and saves a safety copy of your current saves.
 
 ## What it does
 
-A thin strip at the top holds only the app name and the window buttons. Above each page sits a
-bar with the sections (Library, Vault, Import, Activity), a notification bell and Settings. The sidebar lists your launchers and the games you added. The Library shows every game
-as a cover; click one to open its page with its saves, launcher and save locations. Games that
-need a backup, a restore or an answer from you appear under the bell.
+The sidebar holds the sections (Library, Vault, Import, Activity) and Settings. The Library shows
+every game as a cover, with your launchers as tags above them (Steam, Epic Games, Added by you…);
+click a cover to open the game's page with its saves, launcher and save locations. Games that need
+a backup, a restore or an answer from you appear under the bell at the top right.
 
 - **Finds your games.** It reads the Steam, Epic Games and GOG Galaxy libraries, the Windows
   list of installed programs, and common game folders on every drive. You can add your own
