@@ -1,0 +1,311 @@
+//! Shared app state and the operations commands, the scheduler and the tray use.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+use checkpoint_core::archive::ArchiveGame;
+use checkpoint_core::library::{self, ActivityKind, AppStore, CustomGame, GameStatus, GameView, ScannedGame, Settings};
+use checkpoint_core::manifest::{Manifest, ManifestIndex};
+use checkpoint_core::platform::{self, Platform};
+use checkpoint_core::vault::{BackupEntry, BackupKind, BackupRequest, Vault};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
+
+pub struct ManifestData {
+    pub manifest: Manifest,
+    pub index: ManifestIndex,
+    pub source: String,
+}
+
+pub struct AppState {
+    pub platform: Box<dyn Platform>,
+    pub store: AppStore,
+    pub manifest: RwLock<Arc<ManifestData>>,
+    pub scanned: Mutex<Vec<ScannedGame>>,
+    pub scanned_at: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
+    pub settings: Mutex<Settings>,
+    pub art_cache: PathBuf,
+    /// Serializes scans and backups so two never run at once.
+    pub work: Mutex<()>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub op: String,
+    pub done: u64,
+    pub total: u64,
+    pub label: String,
+}
+
+pub fn emit_progress(app: &AppHandle, op: &str, done: u64, total: u64, label: &str) {
+    let _ = app.emit("progress", Progress { op: op.into(), done, total, label: label.into() });
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryPayload {
+    pub games: Vec<GameView>,
+    pub scanned_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub vault_dir: PathBuf,
+    pub vault_bytes: u64,
+    pub vault_error: Option<String>,
+}
+
+impl AppState {
+    pub fn new(data_dir: PathBuf) -> AppState {
+        let store = AppStore::new(data_dir.clone());
+        let settings = store.load_settings();
+        let manifest = load_manifest(&data_dir);
+        let scanned = store.load_scan_cache();
+        AppState {
+            platform: platform::current(),
+            manifest: RwLock::new(Arc::new(manifest)),
+            scanned: Mutex::new(scanned),
+            scanned_at: Mutex::new(None),
+            settings: Mutex::new(settings),
+            art_cache: data_dir.join("art"),
+            store,
+            work: Mutex::new(()),
+        }
+    }
+
+    pub fn manifest(&self) -> Arc<ManifestData> {
+        self.manifest.read().unwrap().clone()
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    pub fn vault_dir(&self) -> PathBuf {
+        self.settings().vault_dir.unwrap_or_else(|| {
+            self.platform
+                .base_context()
+                .documents
+                .unwrap_or_else(|| self.store.dir.clone())
+                .join("Checkpoint")
+                .join("Vault")
+        })
+    }
+
+    pub fn vault(&self) -> Result<Vault, String> {
+        let dir = self.vault_dir();
+        if let Some(parent) = dir.parent() {
+            // Create <Documents>\Checkpoint for the default location.
+            if self.settings().vault_dir.is_none() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+        }
+        Vault::open(&dir).map_err(|e| e.to_string())
+    }
+
+    pub fn activity(&self, kind: ActivityKind, title: &str, detail: &str, ok: bool) {
+        let _ = self.store.push_activity(kind, title, detail, ok);
+    }
+
+    pub fn library(&self) -> LibraryPayload {
+        let scanned = self.scanned.lock().unwrap().clone();
+        let (backups, vault_error, vault_bytes) = match self.vault() {
+            Ok(v) => match v.list() {
+                Ok(list) => {
+                    let bytes = list.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
+                    (list, None, bytes)
+                }
+                Err(e) => (vec![], Some(e.to_string()), 0),
+            },
+            Err(e) => (vec![], Some(e), 0),
+        };
+        LibraryPayload {
+            games: library::build_views(&scanned, &backups),
+            scanned_at: *self.scanned_at.lock().unwrap(),
+            vault_dir: self.vault_dir(),
+            vault_bytes,
+            vault_error,
+        }
+    }
+
+    pub fn scan(&self, app: &AppHandle) -> LibraryPayload {
+        let _w = self.work.lock().unwrap();
+        let m = self.manifest();
+        let settings = self.settings();
+        let custom = self.store.load_custom();
+        let mut stage = 0u64;
+        let result = library::scan(self.platform.as_ref(), &m.manifest, &m.index, &settings, &custom, &mut |label| {
+            stage += 1;
+            emit_progress(app, "scan", stage, 3, label);
+        });
+        emit_progress(app, "scan", 3, 3, "Done");
+        let _ = self.store.save_scan_cache(&result);
+        let count = result.iter().filter(|g| !g.saves.is_empty()).count();
+        *self.scanned.lock().unwrap() = result;
+        *self.scanned_at.lock().unwrap() = Some(chrono::Utc::now());
+        drop(_w);
+        let lib = self.library();
+        self.activity(
+            ActivityKind::Scan,
+            "Library scanned",
+            &format!("{} games found, {} with saves", lib.games.len(), count),
+            true,
+        );
+        lib
+    }
+
+    fn find_scanned(&self, key: &str) -> Option<ScannedGame> {
+        self.scanned.lock().unwrap().iter().find(|g| g.info.key == key).cloned()
+    }
+
+    /// Back up one game. `kind` is Manual or Scheduled.
+    pub fn backup_game(&self, app: &AppHandle, key: &str, label: Option<String>, kind: BackupKind) -> Result<BackupEntry, String> {
+        let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
+        // Refresh file list right before backing up so the archive matches the disk.
+        let saves = self.fresh_saves(&game);
+        let registry = self.export_registry(&saves.registry_keys);
+        let vault = self.vault()?;
+        let _w = self.work.lock().unwrap();
+        let title = game.info.title.clone();
+        let entry = vault
+            .backup(
+                BackupRequest {
+                    game: ArchiveGame {
+                        key: game.info.key.clone(),
+                        title: title.clone(),
+                        steam: game.steam_id,
+                        gog: (game.info.store == library::Store::Gog).then(|| game.info.store_id.as_deref().and_then(|s| s.parse().ok())).flatten(),
+                    },
+                    saves: &saves,
+                    label,
+                    kind,
+                    machine: self.platform.machine_name(),
+                    store: game.info.store.as_str().into(),
+                    registry,
+                },
+                &mut |done, total| emit_progress(app, "backup", done, total.max(1), &title),
+            )
+            .map_err(|e| {
+                self.activity(ActivityKind::Error, &format!("Backup of {title} failed"), &e.to_string(), false);
+                e.to_string()
+            })?;
+        let _ = vault.apply_retention(key, self.settings().retention);
+        // Keep the cached scan in step with what was archived.
+        if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
+            g.saves = saves;
+        }
+        self.activity(
+            ActivityKind::Backup,
+            &format!("{title} backed up"),
+            &format!("{} files · {}", entry.file_count, human_size(entry.size)),
+            true,
+        );
+        Ok(entry)
+    }
+
+    fn fresh_saves(&self, game: &ScannedGame) -> checkpoint_core::detect::SaveSet {
+        let m = self.manifest();
+        let ctx = self.platform.base_context();
+        let mut saves = match m.manifest.games.get(&game.info.key) {
+            Some(entry) if game.info.store == library::Store::SavesOnly => {
+                checkpoint_core::detect::find_saves(entry, &ctx)
+            }
+            Some(entry) => checkpoint_core::detect::find_saves(
+                entry,
+                &ctx.for_game(Some(game.info.root.clone()), Some(game.info.install_dir.clone())),
+            ),
+            None => checkpoint_core::detect::SaveSet::default(),
+        };
+        saves.registry_keys.retain(|k| self.platform.reg_export(k).is_some());
+        if game.custom {
+            for c in self.store.load_custom().iter().filter(|c| c.key == game.info.key) {
+                let gctx = ctx.for_game(None, c.install_dir.clone());
+                for d in &c.save_dirs {
+                    if d.is_dir() {
+                        saves.add_dir(&checkpoint_core::paths::templatize(d, &gctx), d);
+                    }
+                }
+            }
+        }
+        saves
+    }
+
+    fn export_registry(&self, keys: &[String]) -> Option<serde_json::Value> {
+        let mut out = serde_json::Map::new();
+        for k in keys {
+            if let Some(serde_json::Value::Object(v)) = self.platform.reg_export(k) {
+                out.extend(v);
+            }
+        }
+        (!out.is_empty()).then_some(serde_json::Value::Object(out))
+    }
+
+    /// Back up every game whose saves changed or were never backed up.
+    pub fn backup_changed(&self, app: &AppHandle, kind: BackupKind) -> Vec<BackupEntry> {
+        let keys: Vec<String> = self
+            .library()
+            .games
+            .into_iter()
+            .filter(|g| matches!(g.status, GameStatus::Changed | GameStatus::NeverBackedUp))
+            .map(|g| g.key)
+            .collect();
+        keys.iter().filter_map(|k| self.backup_game(app, k, None, kind).ok()).collect()
+    }
+
+    pub fn save_custom(&self, games: &[CustomGame]) -> Result<(), String> {
+        self.store.save_custom(games).map_err(|e| e.to_string())
+    }
+
+    /// Path context for restoring `key`: bound to its install when detected.
+    pub fn restore_context(&self, key: &str) -> checkpoint_core::paths::PathContext {
+        let ctx = self.platform.base_context();
+        match self.find_scanned(key) {
+            Some(g) if !g.info.install_dir.as_os_str().is_empty() => {
+                ctx.for_game(Some(g.info.root.clone()), Some(g.info.install_dir.clone()))
+            }
+            _ => {
+                // Not installed: Steam userdata can still resolve against the Steam root.
+                match checkpoint_core::detect::steam::steam_root(self.platform.as_ref()) {
+                    Some(root) => ctx.for_game(Some(root), None),
+                    None => ctx,
+                }
+            }
+        }
+    }
+
+    pub fn art_path(&self, key: &str) -> Option<PathBuf> {
+        self.scanned.lock().unwrap().iter().find(|g| g.info.key == key).and_then(|g| g.info.art.clone())
+    }
+
+    pub fn steam_id(&self, key: &str) -> Option<u32> {
+        self.find_scanned(key)
+            .and_then(|g| g.steam_id)
+            .or_else(|| self.manifest().manifest.games.get(key).and_then(|g| g.steam.first().copied()))
+    }
+}
+
+/// The bundled save database (Ludusavi manifest, slimmed). Replaced at runtime by
+/// a newer copy in the data folder once the weekly update has run.
+pub const BUNDLED_MANIFEST: &[u8] = include_bytes!("../resources/manifest.slim.json.gz");
+
+fn load_manifest(data_dir: &Path) -> ManifestData {
+    let cached = data_dir.join("manifest.slim.json.gz");
+    let (manifest, source) = match Manifest::load_gz(&cached) {
+        Ok(m) if !m.games.is_empty() => (m, "updated".to_string()),
+        _ => (Manifest::from_gz_bytes(BUNDLED_MANIFEST).unwrap_or_default(), "bundled".to_string()),
+    };
+    let index = ManifestIndex::new(&manifest);
+    ManifestData { manifest, index, source }
+}
+
+pub fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = bytes as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < UNITS.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{v:.1} {}", UNITS[i])
+    }
+}
