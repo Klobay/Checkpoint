@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api, GameView, LibraryPayload, Progress } from '../api';
 import { errorText } from '../lib/errors';
+import type { Launcher } from '../lib/library';
 
-export type Route = 'library' | 'vault' | 'import' | 'activity' | 'settings';
+export type Route = 'library' | 'game' | 'vault' | 'import' | 'activity' | 'settings';
 
 export interface ToastInput {
   tone?: 'success' | 'danger' | 'info';
@@ -40,6 +41,11 @@ interface Ctx {
   navigate(r: Route): void;
   selectedKey: string | null;
   select(key: string | null): void;
+  /** Open a game's own page. */
+  openGame(key: string): void;
+  /** Launcher picked in the sidebar; the Library shows its games. */
+  launcher: Launcher;
+  showLauncher(l: Launcher): void;
   refresh(): Promise<void>;
   scan(): Promise<void>;
   scanning: boolean;
@@ -72,6 +78,15 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
   const [lib, setLib] = useState<LibraryPayload | null>(null);
   const [route, setRoute] = useState<Route>('library');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [launcher, setLauncher] = useState<Launcher>('all');
+  const openGame = useCallback((key: string) => {
+    setSelectedKey(key);
+    setRoute('game');
+  }, []);
+  const showLauncher = useCallback((l: Launcher) => {
+    setLauncher(l);
+    setRoute('library');
+  }, []);
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [backingUp, setBackingUp] = useState<Set<string>>(new Set());
@@ -168,6 +183,9 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       navigate: setRoute,
       selectedKey,
       select: setSelectedKey,
+      openGame,
+      launcher,
+      showLauncher,
       refresh,
       scan,
       scanning,
@@ -186,7 +204,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       closeConfirm,
       backupsVersion,
     }),
-    [api, lib, route, selectedKey, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, addGame, confirm, confirmState, closeConfirm, backupsVersion],
+    [api, lib, route, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, addGame, confirm, confirmState, closeConfirm, backupsVersion],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

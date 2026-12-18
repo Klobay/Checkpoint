@@ -80,7 +80,6 @@ export function SettingsScreen() {
     <div className="settings">
       <header className="page-head">
         <div>
-          <div className="marker">SETTINGS</div>
           <h1>Settings</h1>
         </div>
       </header>
@@ -118,7 +117,7 @@ export function SettingsScreen() {
             </select>
           </label>
           <label className="field">
-            <span className="field-label">Versions kept per game</span>
+            <span className="field-label">Versions kept per save</span>
             <input
               className="input"
               type="number"

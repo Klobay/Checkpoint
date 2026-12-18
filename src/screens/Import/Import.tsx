@@ -50,7 +50,6 @@ export function Import() {
     <div className="import">
       <header className="page-head">
         <div>
-          <div className="marker">IMPORT</div>
           <h1>Restore from an archive</h1>
           <div className="page-sub">Bring saves over from another PC, a USB drive or an old installation.</div>
         </div>

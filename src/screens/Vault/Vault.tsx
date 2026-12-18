@@ -39,7 +39,6 @@ export function Vault() {
     <div className="vault">
       <header className="page-head">
         <div>
-          <div className="marker">VAULT</div>
           <h1>{plural(total, 'backup')}</h1>
           <div className="page-sub">
             {lib && (

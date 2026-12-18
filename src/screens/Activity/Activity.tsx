@@ -51,7 +51,6 @@ export function Activity() {
     <div className="activity">
       <header className="page-head">
         <div>
-          <div className="marker">ACTIVITY</div>
           <h1>Activity</h1>
           <div className="page-sub">Scans, backups and restores, newest first.</div>
         </div>

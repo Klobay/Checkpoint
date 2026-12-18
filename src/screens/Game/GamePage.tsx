@@ -1,11 +1,12 @@
-import { AnimatePresence, motion } from 'motion/react';
-import { FolderOpen, FolderPlus, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { ArrowLeft, FolderOpen, FolderPlus, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
+import { launcherCounts } from '../../lib/library';
 import { Button } from '../../components/Button';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
-import { dur, ease } from '../../lib/motion';
+import { Cover } from '../../components/Cover';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { errorText } from '../../lib/errors';
@@ -27,8 +28,37 @@ function explain(g: GameView): string {
   }
 }
 
-export function GameDetail({ game }: { game: GameView }) {
-  const { backup, backingUp, openRestore, openAddGame, api, confirm, toast, refresh } = useApp();
+/** The page for one game: what it is, where its saves are, and its saves. */
+export function GamePage() {
+  const { lib, selectedKey, navigate } = useApp();
+  const game = lib?.games.find((g) => g.key === selectedKey) ?? null;
+
+  // The game left the library (e.g. after a scan): go back to the list.
+  useEffect(() => {
+    if (lib && !game) navigate('library');
+  }, [lib, game, navigate]);
+
+  return game ? <GameBody game={game} /> : null;
+}
+
+function GameBody({ game }: { game: GameView }) {
+  const { backup, backingUp, openRestore, openAddGame, api, confirm, toast, refresh, navigate, launcher, lib } = useApp();
+  const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
+
+  // Escape or Backspace (outside text fields and dialogs) goes back to the list.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.defaultPrevented) return;
+      if (t?.closest('input, textarea, [contenteditable], [role="dialog"]') || document.querySelector('.dialog')) return;
+      if (e.key === 'Escape' || (e.key === 'Backspace' && !e.ctrlKey)) {
+        e.preventDefault();
+        navigate('library');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navigate]);
   const { list } = useBackups(game.key);
   const busy = backingUp.has(game.key);
   const latest = list?.[0];
@@ -68,21 +98,19 @@ export function GameDetail({ game }: { game: GameView }) {
     );
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.section
-        key={game.key}
-        className="detail"
-        aria-label={`${game.title} details`}
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0, transition: { duration: dur.slow, ease } }}
-        exit={{ opacity: 0, transition: { duration: dur.fast, ease } }}
-      >
-        <div className="detail-info">
+    <div className="game-page">
+      <button className="back-link" onClick={() => navigate('library')}>
+        <ArrowLeft size={15} />
+        {backTo}
+      </button>
+      <header className="game-hero">
+        <Cover game={game} className="game-hero-cover" eager />
+        <div className="game-hero-info">
           <div className="detail-source">
             <span>{storeName(game.store)}</span>
             {game.installed && game.store !== 'manual' && <span className="faint">· Installed</span>}
           </div>
-          <h2 className="detail-title">{game.title}</h2>
+          <h1 className="detail-title">{game.title}</h1>
           {game.saveCount > 1 && (
             <div className="playing-line">
               Playing <strong>{game.activeSave}</strong> · {plural(game.saveCount, 'save')}
@@ -107,7 +135,11 @@ export function GameDetail({ game }: { game: GameView }) {
               <Button variant="ghost" label="Remove from library" icon={<Trash2 size={16} />} onClick={removeCustom} />
             )}
           </div>
-
+        </div>
+      </header>
+      <div className="game-columns">
+        <SavesPanel game={game} />
+        <aside className="game-facts">
           {hasSaves && (
             <dl className="facts">
               <div>
@@ -152,10 +184,8 @@ export function GameDetail({ game }: { game: GameView }) {
               </span>
             </div>
           )}
-        </div>
-
-        <SavesPanel game={game} />
-      </motion.section>
-    </AnimatePresence>
+        </aside>
+      </div>
+    </div>
   );
 }

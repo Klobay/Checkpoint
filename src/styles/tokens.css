@@ -44,7 +44,7 @@
 
   /* Layout */
   --sidebar-w: 232px;
-  --titlebar-h: 40px;
+  --topbar-h: 52px;
 }
 
 @media (prefers-reduced-motion: reduce) {
