@@ -9,6 +9,11 @@ shows every file it will change and saves a safety copy of your current saves.
 
 ## What it does
 
+The top bar holds the sections (Library, Vault, Import, Activity), a notification bell and
+Settings. The sidebar lists your launchers and the games you added. The Library shows every game
+as a cover; click one to open its page with its saves, launcher and save locations. Games that
+need a backup, a restore or an answer from you appear under the bell.
+
 - **Finds your games.** It reads the Steam, Epic Games and GOG Galaxy libraries, the Windows
   list of installed programs, and common game folders on every drive. You can add your own
   game folders in Settings.
@@ -92,8 +97,9 @@ rebuilds it from the archives.
 | Keys | Action |
 | --- | --- |
 | `Ctrl+1` to `Ctrl+5` | Library, Vault, Import, Activity, Settings |
-| `←` `→`, `Home` `End`, `PgUp` `PgDn` | Move through the game carousel |
-| `Enter` | Back up the selected game |
+| Arrow keys, `Home` `End` | Move between games in the Library |
+| `Enter` | Open the selected game |
+| `Esc` or `Backspace` | Leave a game's page |
 | `/` or `Ctrl+K` | Search games |
 
 ## Building

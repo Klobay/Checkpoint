@@ -56,11 +56,11 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 
 ## Signature game library
 
-- A polished horizontal game carousel/library is a key visual feature.
-- Use game artwork as the main visual element, with title and concise backup status.
-- Provide smooth horizontal navigation, keyboard support, and clear selected/hover states.
-- Do not auto-advance.
-- Keep the carousel integrated into the modern app layout; do not style it like a retro arcade cabinet.
+- The Library shows every game as a grid of covers: artwork is the main visual element, with the title and a concise backup status underneath.
+- Clicking a cover opens the game's own page (saves, launcher, save locations, actions).
+- Provide keyboard support (arrow keys, Enter, Esc to go back) and clear hover and focus states.
+- Sections live in the top bar; the sidebar filters the Library by launcher. Items that need attention (backup, restore, a question) go under the notification bell, not on the page.
+- Keep the grid integrated into the modern app layout; do not style it like a retro arcade cabinet.
 
 ## Motion and interaction
 
