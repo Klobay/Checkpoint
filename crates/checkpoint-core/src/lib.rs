@@ -31,3 +31,4 @@ pub mod vault;
 pub mod restore;
 pub mod library;
 pub mod switch;
+pub mod import_files;
