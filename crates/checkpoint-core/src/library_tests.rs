@@ -192,3 +192,22 @@ fn status_uses_active_slot() {
     let v = &build_views(&scanned, &backups, &slots)[0];
     assert_eq!(v.last_backup, Some(main_latest.created));
 }
+
+#[test]
+fn review_and_xbox_flags() {
+    let (dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let mut scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    let key = scanned[0].info.key.clone();
+    backup(&vault, &scanned[0]);
+    vault.set_review(&key, true).unwrap();
+    let backups = vault.list().unwrap();
+    let slots = vault.all_slots(&backups);
+    let v = &build_views(&scanned, &backups, &slots)[0];
+    assert_eq!(v.status, GameStatus::NeedsReview);
+    assert!(v.can_switch);
+    scanned[0].info.store = Store::Xbox;
+    let v = &build_views(&scanned, &backups, &slots)[0];
+    assert!(!v.can_switch, "Xbox app saves can't be swapped safely");
+}

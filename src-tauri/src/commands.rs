@@ -110,7 +110,7 @@ pub async fn export_backup(state: S<'_>, id: String, dest: PathBuf) -> R<PathBuf
         } else {
             dest
         };
-        std::fs::copy(&e.path, &target).map_err(|err| format!("Could not export: {err}"))?;
+        std::fs::copy(&e.path, &target).map_err(|err| format!("Couldn't export the backup. {}", checkpoint_core::explain::io(&err)))?;
         st.activity(ActivityKind::Backup, &format!("{} exported", e.title), &target.to_string_lossy(), true);
         Ok(target)
     })

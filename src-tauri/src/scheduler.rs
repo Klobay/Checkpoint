@@ -22,6 +22,8 @@ pub fn start(app: AppHandle, state: Arc<AppState>) {
         let mut last_run = Instant::now();
         loop {
             tokio::time::sleep(TICK).await;
+            let st = state.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || st.watch_played()).await;
             let Some(hours) = state.settings().schedule_hours else { continue };
             if last_run.elapsed() < Duration::from_secs(hours as u64 * 3600) {
                 continue;

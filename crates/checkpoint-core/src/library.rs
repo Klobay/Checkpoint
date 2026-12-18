@@ -245,6 +245,8 @@ pub enum GameStatus {
     Restorable,
     /// No saves found and no backups.
     NoSaves,
+    /// The save folder changed in a way Checkpoint can't place; the user decides.
+    NeedsReview,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -277,6 +279,8 @@ pub struct GameView {
     /// Name of the save that is in the game's folder now.
     pub active_save: String,
     pub save_count: usize,
+    /// False for Xbox app games: their saves live in a store that can't be swapped safely.
+    pub can_switch: bool,
 }
 
 /// Combine scan results with the vault's backups into one entry per game,
@@ -306,7 +310,10 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             let active = active_of(&g.info.key);
             let latest = list.iter().find(|b| b.kind != crate::vault::BackupKind::Safety && b.slot == active);
             let has_saves = !g.saves.is_empty();
-            let status = if !has_saves {
+            let review = slots.get(&g.info.key).is_some_and(|s| s.review);
+            let status = if review && has_saves {
+                GameStatus::NeedsReview
+            } else if !has_saves {
                 if list.is_empty() {
                     GameStatus::NoSaves
                 } else {
@@ -340,6 +347,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 custom: g.custom,
                 active_save: save_info(&g.info.key).0,
                 save_count: save_info(&g.info.key).1,
+                can_switch: g.info.store != Store::Xbox,
             }
         })
         .collect();
@@ -369,6 +377,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             custom: false,
             active_save: save_info(key).0,
             save_count: save_info(key).1,
+            can_switch: true,
         });
     }
     views.sort_by_key(|v| v.title.to_lowercase());

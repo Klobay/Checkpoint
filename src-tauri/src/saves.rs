@@ -154,6 +154,12 @@ impl AppState {
         let scanned = self.find_scanned(key);
         let title = scanned.as_ref().map(|g| g.info.title.clone()).unwrap_or_else(|| key.to_string());
         if let Some(g) = &scanned {
+            if g.info.store == library::Store::Xbox {
+                return Err(format!(
+                    "Switching saves isn't available for {title}. Xbox app games keep their saves in a protected \
+                     place that Checkpoint can't swap safely. Backups still work."
+                ));
+            }
             let dir = (!g.info.install_dir.as_os_str().is_empty()).then(|| g.info.install_dir.as_path());
             if let Some(exe) = self.running_program(dir) {
                 return Err(format!("{title} is running ({exe}). Close the game, then switch."));
@@ -161,6 +167,12 @@ impl AppState {
         }
         let _w = self.work.lock().unwrap();
         let live = scanned.as_ref().map(|g| self.fresh_saves(g)).unwrap_or_default();
+        // Know which save the folder holds before keeping its progress.
+        if let Some(g) = &scanned {
+            if self.reconcile(&vault, g, &live) == crate::autocheck::Reconciled::Review {
+                return Err(crate::autocheck::review_message(&title));
+            }
+        }
         let registry = self.export_registry(&live.registry_keys);
         let ctx = self.restore_context(key);
         let game = match &scanned {

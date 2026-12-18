@@ -3,6 +3,7 @@
 mod art;
 mod commands;
 mod manifest_update;
+mod autocheck;
 mod saves;
 mod scheduler;
 mod state;
@@ -113,6 +114,7 @@ pub fn run() {
             saves::rename_save,
             saves::delete_save,
             saves::switch_save,
+            autocheck::resolve_review,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Checkpoint");

@@ -188,8 +188,13 @@ impl AppState {
         let _w = self.work.lock().unwrap();
         // Refresh file list right before backing up so the archive matches the disk.
         let saves = self.fresh_saves(&game);
-        let registry = self.export_registry(&saves.registry_keys);
         let title = game.info.title.clone();
+        // Backing up into the save being played: make sure the files belong to it.
+        let into_active = slot.is_none();
+        if into_active && self.reconcile(&vault, &game, &saves) == crate::autocheck::Reconciled::Review {
+            return Err(crate::autocheck::review_message(&title));
+        }
+        let registry = self.export_registry(&saves.registry_keys);
         let entry = vault
             .backup(
                 BackupRequest {
@@ -213,6 +218,10 @@ impl AppState {
                 self.activity(ActivityKind::Error, &format!("Backup of {title} failed"), &e.to_string(), false);
                 e.to_string()
             })?;
+        if into_active {
+            // The switch's files are now stored as progress in the save being played.
+            let _ = vault.clear_switch(key);
+        }
         let _ = vault.apply_retention(key, self.settings().retention);
         // Keep the cached scan in step with what was archived.
         if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
@@ -275,7 +284,26 @@ impl AppState {
             .filter(|g| self.running_program(g.install_dir.as_deref()).is_none())
             .map(|g| g.key)
             .collect();
-        keys.iter().filter_map(|k| self.backup_game(app, k, None, kind).ok()).collect()
+        keys.iter()
+            .filter(|k| self.reconcile_key(k) == Some(crate::autocheck::Reconciled::Ready))
+            .filter_map(|k| self.backup_game(app, k, None, kind).ok())
+            .collect()
+    }
+
+    /// Without scheduled backups, still recognise saves put back by a launcher and
+    /// flag files that need a look, so the next backup goes to the right save.
+    fn reconcile_changed(&self) {
+        let keys: Vec<String> = self
+            .library()
+            .games
+            .into_iter()
+            .filter(|g| g.status == GameStatus::Changed)
+            .filter(|g| self.running_program(g.install_dir.as_deref()).is_none())
+            .map(|g| g.key)
+            .collect();
+        for k in keys {
+            self.reconcile_key(&k);
+        }
     }
 
     /// Name of the game's program if it is running.
@@ -296,6 +324,8 @@ impl AppState {
         self.scan(app);
         if self.settings().schedule_hours.is_some() {
             self.backup_changed(app, BackupKind::Scheduled);
+        } else {
+            self.reconcile_changed();
         }
         let _ = app.emit("library-updated", ());
     }
