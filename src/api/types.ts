@@ -158,6 +158,18 @@ export interface RestoreOutcome {
   created: string[];
 }
 
+/** A newer version of Checkpoint, ready to install. */
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+  date: string | null;
+}
+
+export interface UpdateProgress {
+  done: number;
+  total: number | null;
+}
+
 export interface RemovedGame {
   key: string;
   title: string;
@@ -174,6 +186,8 @@ export interface Settings {
   /** Folder the Backup page last saved a backup file to. */
   backupDir: string | null;
   tray: boolean;
+  /** Look for a new version of Checkpoint at startup and once a day. */
+  autoUpdateCheck: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -296,6 +310,14 @@ export interface Api {
   openPath(path: string): Promise<void>;
   appInfo(): Promise<AppInfo>;
   updateManifest(): Promise<number>;
+  /** Ask for a newer version of Checkpoint; null when up to date. */
+  checkUpdate(): Promise<UpdateInfo | null>;
+  /** The update found earlier this session, if any. */
+  pendingUpdate(): Promise<UpdateInfo | null>;
+  /** Download, install and restart into the pending update. */
+  installUpdate(): Promise<void>;
+  onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
+  onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
   listSaves(gameKey: string): Promise<SaveView[]>;
   createSave(gameKey: string, name: string, source: SaveSource): Promise<{ id: string; name: string; created: string }>;

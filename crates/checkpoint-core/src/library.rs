@@ -34,6 +34,8 @@ pub struct Settings {
     pub backup_dir: Option<PathBuf>,
     /// Keep running in the system tray when the window closes.
     pub tray: bool,
+    /// Look for a new version of Checkpoint at startup and once a day.
+    pub auto_update_check: bool,
     pub manifest_checked: Option<DateTime<Utc>>,
     pub manifest_etag: Option<String>,
 }
@@ -48,6 +50,7 @@ impl Default for Settings {
             download_art: true,
             backup_dir: None,
             tray: false,
+            auto_update_check: true,
             manifest_checked: None,
             manifest_etag: None,
         }

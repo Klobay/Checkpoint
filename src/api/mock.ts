@@ -1,6 +1,8 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
   RemovedGame,
+  UpdateInfo,
+  UpdateProgress,
   BundleInfo,
   ActivityEntry,
   AppBackupInfo,
@@ -147,6 +149,7 @@ let settings: Settings = {
   retention: 10,
   downloadArt: true,
   backupDir: null,
+  autoUpdateCheck: true,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -176,6 +179,17 @@ const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
 
 const removed: (RemovedGame & { game: GameView })[] = [];
 const bundles = new Map<string, BundleInfo>();
+const MOCK_UPDATE: UpdateInfo = { version: '0.2.0', notes: 'Covers for more games, a clearer Installed tab, and backup files.', date: new Date().toISOString() };
+let mockUpdate: UpdateInfo | null = null;
+const updateSubs = new Set<(u: UpdateInfo) => void>();
+const updateProgressSubs = new Set<(p: UpdateProgress) => void>();
+// Like the app: look for an update a few seconds after starting.
+setTimeout(() => {
+  if (settings.autoUpdateCheck) {
+    mockUpdate = MOCK_UPDATE;
+    updateSubs.forEach((cb) => cb(MOCK_UPDATE));
+  }
+}, 2500);
 
 function payload(): LibraryPayload {
   for (const g of games) {
@@ -674,6 +688,32 @@ export function createMockApi(): Api {
     async pickSaveLocation(name) {
       if (name.includes('\\')) return name;
       return `${U}\\Desktop\\${name}`;
+    },
+    async checkUpdate() {
+      await wait(900);
+      mockUpdate = MOCK_UPDATE;
+      updateSubs.forEach((cb) => cb(MOCK_UPDATE));
+      return MOCK_UPDATE;
+    },
+    async pendingUpdate() {
+      return mockUpdate;
+    },
+    async installUpdate() {
+      const total = 9_400_000;
+      for (let done = 0; done <= total; done += 940_000) {
+        await wait(120);
+        updateProgressSubs.forEach((cb) => cb({ done, total }));
+      }
+      await wait(400);
+      throw new Error('This is the browser preview, so nothing was installed. In the app, Checkpoint restarts into the new version.');
+    },
+    onUpdateAvailable(cb) {
+      updateSubs.add(cb);
+      return () => updateSubs.delete(cb);
+    },
+    onUpdateProgress(cb) {
+      updateProgressSubs.add(cb);
+      return () => updateProgressSubs.delete(cb);
     },
     onProgress(cb) {
       progressSubs.add(cb);

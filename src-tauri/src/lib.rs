@@ -8,6 +8,7 @@ mod batch;
 mod saves;
 mod scheduler;
 mod state;
+mod updates;
 
 use std::sync::Arc;
 
@@ -30,6 +31,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Pending::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let state = Arc::new(AppState::new(data_dir));
@@ -65,6 +68,7 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            updates::start(app.handle().clone(), state.clone());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })
@@ -103,6 +107,9 @@ pub fn run() {
             commands::add_custom_game,
             commands::remove_custom_game,
             commands::remove_game,
+            updates::check_update,
+            updates::pending_update,
+            updates::install_update,
             batch::default_backup_file,
             batch::inspect_bundle,
             batch::extract_bundle_game,

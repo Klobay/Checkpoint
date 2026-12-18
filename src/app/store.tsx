@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Api, GameView, LibraryPayload, Progress } from '../api';
+import type { Api, GameView, LibraryPayload, Progress, UpdateInfo } from '../api';
 import { errorText } from '../lib/errors';
 import type { Launcher } from '../lib/library';
 
@@ -66,6 +66,9 @@ interface Ctx {
   /** The multi-game backup file shown on the Import page. */
   bundlePath: string | null;
   setBundlePath(p: string | null): void;
+  /** A newer version of Checkpoint waiting to be installed. */
+  update: UpdateInfo | null;
+  setUpdate(u: UpdateInfo | null): void;
   addGame: AddGamePrefill | null;
   openAddGame(p: AddGamePrefill | null): void;
   confirm(o: ConfirmOptions): Promise<boolean>;
@@ -110,6 +113,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [restore, setRestore] = useState<RestoreRequest | null>(null);
   const [bundlePath, setBundlePath] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [addGame, setAddGame] = useState<AddGamePrefill | null>(null);
   const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
   const [backupsVersion, setBackupsVersion] = useState(0);
@@ -200,6 +204,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     api.startupArchive().then((p) => {
       if (p) openFileRef.current(p);
     });
+    api.pendingUpdate().then((u) => u && setUpdate(u));
+    const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
     const offProg = api.onProgress((p) => {
       setProgress(p);
@@ -208,6 +214,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     });
     return () => {
       offLib();
+      offUpdate();
       offProg();
     };
   }, [api, refresh]);
@@ -238,6 +245,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       openFile,
       bundlePath,
       setBundlePath,
+      update,
+      setUpdate,
       addGame,
       openAddGame: setAddGame,
       confirm,
@@ -245,7 +254,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       closeConfirm,
       backupsVersion,
     }),
-    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, addGame, confirm, confirmState, closeConfirm, backupsVersion],
+    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, update, addGame, confirm, confirmState, closeConfirm, backupsVersion],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

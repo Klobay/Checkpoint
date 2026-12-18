@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { FileText, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Download, FileText, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { AppInfo, RemovedGame, Settings } from '../../api';
 import { Button } from '../../components/Button';
@@ -7,6 +8,9 @@ import { Switch } from '../../components/Switch';
 import { Select } from '../../components/Select';
 import { formatRelative } from '../../lib/format';
 import { errorText } from '../../lib/errors';
+import { dur, ease } from '../../lib/motion';
+import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
+import { UpdateDot } from '../../components/UpdateDot';
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -34,6 +38,39 @@ export function SettingsScreen() {
   const [checking, setChecking] = useState(false);
 
   const [removed, setRemoved] = useState<RemovedGame[]>([]);
+  const { update, setUpdate } = useApp();
+  const [checkingApp, setCheckingApp] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [installProgress, setInstallProgress] = useState<number | null>(null);
+  const [flash, showFlash] = useDoneFlash();
+
+  const checkApp = async () => {
+    setCheckingApp(true);
+    try {
+      const u = await api.checkUpdate();
+      setUpdate(u);
+      if (!u) toast({ tone: 'success', title: 'Checkpoint is up to date', detail: info ? `Version ${info.version}` : undefined });
+    } catch (e) {
+      toast({ tone: 'danger', title: 'Could not check for updates', detail: errorText(e) });
+    } finally {
+      setCheckingApp(false);
+    }
+  };
+  const install = async () => {
+    setInstalling(true);
+    setInstallProgress(null);
+    const off = api.onUpdateProgress((p) => setInstallProgress(p.total ? p.done / p.total : null));
+    try {
+      await api.installUpdate();
+      showFlash('success');
+    } catch (e) {
+      showFlash('error');
+      toast({ tone: 'danger', title: 'The update was not installed', detail: errorText(e) });
+    } finally {
+      off();
+      setInstalling(false);
+    }
+  };
 
   useEffect(() => {
     api.getSettings().then(setS);
@@ -230,6 +267,48 @@ export function SettingsScreen() {
             </div>
           </dl>
         )}
+        <AnimatePresence initial={false}>
+          {update && (
+            <motion.div
+              className="update-row"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto', transition: { duration: dur.slow, ease } }}
+              exit={{ opacity: 0, height: 0, transition: { duration: dur.fast } }}
+            >
+              <div className="update-row-inner">
+                <div className="update-text">
+                  <span className="update-badge">
+                    <UpdateDot />v{update.version}
+                  </span>
+                  <strong>Version {update.version} is ready</strong>
+                  {update.notes && <span className="faint">{update.notes}</span>}
+                </div>
+                <ProgressButton
+                  phase={installing ? 'running' : (flash ?? 'idle')}
+                  progress={installProgress}
+                  icon={<Download size={16} />}
+                  runningLabel={`Downloading version ${update.version}`}
+                  doneLabel="Restarting"
+                  onClick={install}
+                >
+                  Install and restart
+                </ProgressButton>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="button-row">
+          <Button size="sm" icon={<RefreshCw size={14} className={checkingApp ? 'spin' : ''} />} onClick={checkApp} disabled={checkingApp || installing}>
+            {checkingApp ? 'Checking…' : 'Check for updates'}
+          </Button>
+        </div>
+        <Switch
+          id="auto-update"
+          checked={s.autoUpdateCheck}
+          onChange={(v) => save({ ...s, autoUpdateCheck: v })}
+          label="Check for updates automatically"
+          hint="When Checkpoint starts and once a day. You choose when to install."
+        />
         {info && (
           <div className="path-row">
             <span className="mono faint truncate">{info.dataDir}</span>

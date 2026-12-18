@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { DatabaseBackup, FileDown, Gamepad2, History, ScrollText, Settings as SettingsIcon } from 'lucide-react';
 import { CountUp } from '../components/CountUp';
@@ -6,6 +7,7 @@ import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
 import logo from '../assets/logo.svg';
+import { UpdateDot } from '../components/UpdateDot';
 
 const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
   { route: 'library', label: 'Library', icon: Gamepad2 },
@@ -18,15 +20,16 @@ const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
 const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
 
 export function Sidebar() {
-  const { route, navigate, lib, progress } = useApp();
+  const { route, navigate, lib, progress, update } = useApp();
   // A game's page belongs to the Library.
   const current = route === 'game' ? 'library' : route;
 
-  const item = (r: Route, label: string, Icon: typeof Gamepad2) => (
+  const item = (r: Route, label: string, Icon: typeof Gamepad2, extra?: ReactNode) => (
     <button key={r} className={`nav-item${current === r ? ' is-active' : ''}`} onClick={() => navigate(r)} aria-current={current === r ? 'page' : undefined}>
       {current === r && <motion.span className="nav-indicator" layoutId="nav-indicator" transition={{ duration: dur.slow, ease }} />}
       <Icon size={17} strokeWidth={1.8} />
       <span>{label}</span>
+      {extra}
     </button>
   );
 
@@ -60,7 +63,16 @@ export function Sidebar() {
             </div>
           )
         )}
-        {item('settings', 'Settings', SettingsIcon)}
+        {item(
+          'settings',
+          'Settings',
+          SettingsIcon,
+          update && (
+            <span className="update-badge" title={`Version ${update.version} is ready to install`}>
+              <UpdateDot />v{update.version}
+            </span>
+          ),
+        )}
       </div>
     </aside>
   );
