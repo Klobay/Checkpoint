@@ -1,0 +1,90 @@
+# Checkpoint — Design System
+
+## Design direction
+
+Checkpoint is a modern, polished Windows desktop application for managing game-save backups and restores.
+
+The visual identity comes from **black + orange color**, with a **retro display font used selectively**. The interface itself must remain contemporary: clean typography, modern spacing, refined components, subtle motion, and clear information hierarchy.
+
+**Important distinction:** retro typography, modern interface. Do not make the whole application look retro, pixelated, terminal-like, or like an old operating system.
+
+## Color palette
+
+| Token | Hex | Purpose |
+|---|---|---|
+| Background | `#090909` | Main application background |
+| Sidebar | `#0D0D0D` | Navigation background |
+| Surface | `#151515` | Cards, panels, content surfaces |
+| Elevated | `#1C1C1C` | Menus, dialogs, raised controls |
+| Hover | `#242424` | Hovered neutral surfaces |
+| Border | `#292929` | Subtle dividers and outlines |
+| Border strong | `#383838` | Emphasized boundaries |
+| Orange | `#FF6A00` | Primary accent and key actions |
+| Orange hover | `#FF8126` | Hover state |
+| Orange pressed | `#E65F00` | Pressed state |
+| Orange subtle | `#291507` | Selected backgrounds and subtle highlights |
+| Text primary | `#F5F5F5` | Main text |
+| Text secondary | `#A3A3A3` | Supporting text |
+| Text muted | `#707070` | Metadata and disabled text |
+| Success | `#62B77A` | Successful backup/restore |
+| Warning | `#E6A23C` | Warnings |
+| Danger | `#E15D55` | Errors and destructive actions |
+| Info | `#76A9D5` | Informational states |
+
+Use neutral black/charcoal surfaces. Do not introduce brown, bronze, beige, warm-grey, or additional accent palettes. Orange should be intentional, not applied to every component.
+
+## Typography
+
+Use two distinct roles:
+
+- **Retro display:** `Press Start 2P` (or a similarly restrained retro display face). Use only for the app wordmark, occasional page titles, small section markers, or tiny decorative labels. Keep it sparse; avoid long text in this font.
+- **Modern interface:** `Inter` for navigation, body copy, buttons, forms, tables, dialogs, and all functional UI.
+- Optional technical detail: `JetBrains Mono` for file paths, timestamps, hashes, and technical metadata.
+
+The retro font is an accent, not the main UI font. Never use it for paragraphs, button labels, dense navigation, or small unreadable text.
+
+## Layout and components
+
+- Build a modern desktop application, not a website dashboard template.
+- Keep a clear navigation/content hierarchy and purposeful negative space.
+- Use cards only where they group related information; avoid card grids for everything.
+- Use restrained corner radii: generally 8–12px.
+- Use thin neutral borders and subtle elevation; avoid heavy shadows and glassmorphism.
+- Buttons should be modern, clear, and consistent. Primary actions use orange; secondary actions use dark neutral surfaces.
+- Keep status indicators compact and readable.
+- Use icons consistently and avoid decorative icon clutter.
+
+## Signature game library
+
+- A polished horizontal game carousel/library is a key visual feature.
+- Use game artwork as the main visual element, with title and concise backup status.
+- Provide smooth horizontal navigation, keyboard support, and clear selected/hover states.
+- Do not auto-advance.
+- Keep the carousel integrated into the modern app layout; do not style it like a retro arcade cabinet.
+
+## Motion and interaction
+
+- Use subtle transitions and micro-interactions, generally 120–220ms.
+- Animate hover, focus, selection, dialog entry, and navigation changes with restraint.
+- Use small fades/slides where they improve spatial understanding.
+- Provide visible keyboard focus and respect reduced-motion preferences.
+- No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.
+
+## Backup and restore UX
+
+- Make backup status immediately understandable.
+- Clearly distinguish create backup, import archive, and restore actions.
+- Preview restore destination and file conflicts before applying changes.
+- Offer a safety backup before overwriting existing saves.
+- Use explicit confirmation for destructive or irreversible actions.
+- Show progress, completion, and errors in clear modern UI patterns.
+
+## Non-negotiable rules
+
+1. The palette is black and orange. No brown or warm-grey color direction.
+2. Retro applies to the display font only — not the entire interface.
+3. Keep all functional UI modern, clean, readable, and polished.
+4. Use Inter for almost all interface text.
+5. Use orange as a focused accent, not as a flood of orange surfaces.
+6. Avoid generic dashboard styling, excessive cards, heavy gradients, and glassmorphism.
+7. Prioritize clarity and trust in every backup and restore flow.
