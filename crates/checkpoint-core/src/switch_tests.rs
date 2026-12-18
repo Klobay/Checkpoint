@@ -158,7 +158,11 @@ fn switch_rolls_back_on_failure() {
     fs::write(env.folder.join("sub/c.sav/blocker/x"), "x").unwrap();
     let l = live(&env);
     let err = switch(&env.vault, &env.platform, request(&env, &l, &mid), &mut |_, _| {}).unwrap_err();
-    assert!(err.to_string().contains("Main save was put back"), "{err}");
+    let msg = err.to_string();
+    assert!(msg.contains("Main save was put back"), "{msg}");
+    // The app shows the part before "Details:"; what happened to the save must be in it.
+    let shown = msg.split(" Details: ").next().unwrap();
+    assert!(shown.contains("Main save was put back"), "{msg}");
     let state = folder_state(&env);
     assert_eq!(state.get("a.sav").map(String::as_str), Some("end, further"));
     assert_eq!(state.get("b.sav").map(String::as_str), Some("b"));

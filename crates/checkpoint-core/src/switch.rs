@@ -124,7 +124,8 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
         } else {
             format!("The progress in {from_name} is safe in the vault.")
         };
-        return Err(Error::msg(format!("Couldn't switch to {to_name}: {why}. {tail}")));
+        // What happened to the save first: an explained `why` ends with "Details: ...".
+        return Err(Error::msg(format!("Couldn't switch to {to_name}. {tail} {why}")));
     }
 
     // 3. Remove save files the chosen save doesn't have. Only files from the live save

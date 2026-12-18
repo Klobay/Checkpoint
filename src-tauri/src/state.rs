@@ -285,7 +285,14 @@ impl AppState {
             .map(|g| g.key)
             .collect();
         keys.iter()
-            .filter(|k| self.reconcile_key(k) == Some(crate::autocheck::Reconciled::Ready))
+            // Skip games waiting for the user. Same content with new timestamps (or a save
+            // just recognised) is still backed up, so the game stops showing as changed.
+            .filter(|k| {
+                matches!(
+                    self.reconcile_key(k),
+                    Some(crate::autocheck::Reconciled::Ready | crate::autocheck::Reconciled::UpToDate)
+                )
+            })
             .filter_map(|k| self.backup_game(app, k, None, kind).ok())
             .collect()
     }
