@@ -28,6 +28,9 @@ async function createTauriApi(): Promise<Api> {
     scan: () => invoke('scan'),
     backupGame: (key, label = null) => invoke('backup_game', { key, label }),
     backupAllChanged: () => invoke('backup_all_changed'),
+    backupGames: (keys, includeSettings) => invoke('backup_games', { keys, includeSettings }),
+    listAppBackups: () => invoke('list_app_backups'),
+    restoreAppBackup: (path) => invoke('restore_app_backup', { path }),
     listBackups: (gameKey = null) => invoke('list_backups', { gameKey }),
     setBackupLabel: (id, label) => invoke('set_backup_label', { id, label }),
     setBackupPinned: (id, pinned) => invoke('set_backup_pinned', { id, pinned }),
@@ -79,6 +82,7 @@ async function createTauriApi(): Promise<Api> {
       })) ?? null,
     onProgress: (cb) => sub('progress', cb),
     onLibraryUpdated: (cb) => sub('library-updated', () => cb()),
+    onBatchStep: (cb) => sub('backup-batch', cb),
     onFileDrop: (cb) => {
       let off: (() => void) | null = null;
       let cancelled = false;

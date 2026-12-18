@@ -9,7 +9,7 @@ shows every file it will change and saves a safety copy of your current saves.
 
 ## What it does
 
-The sidebar holds the sections (Library, Vault, Import, Activity) and Settings. The Library shows
+The sidebar holds the sections (Library, Vault, Backup, Import, Activity) and Settings. The Library shows
 every game as a cover, with your launchers as tags above them (Steam, Epic Games, Added by you…);
 click a cover to open the game's page with its saves, launcher and save locations. Games that need
 a backup, a restore or an answer from you appear under the bell at the top right.
@@ -22,6 +22,12 @@ a backup, a restore or an answer from you appear under the bell at the top right
   Saves are found even for games that are no longer installed.
 - **Lets you add games by hand.** If a game isn't detected, add it and choose its save folders.
   Typing a name suggests matching known games, so the backups link to the right game.
+- **Backs up many games at once.** The Backup page lists every game. Tick games one by one,
+  tick a whole launcher with its tag and **Select all**, or show only the games that changed.
+  Games that changed since their last backup start ticked. Turn on **Include Checkpoint settings**
+  to save your settings and the games you added by hand into the vault too (the last 10 are kept);
+  **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page lists
+  what went wrong and keeps that game ticked so you can try again.
 - **Keeps versions.** Each backup is a new version. You can label versions, pin the ones you
   want to keep, and choose how many unpinned versions to keep per save (10 by default).
 - **Keeps several saves per game and switches between them.** Each game has a list of named
@@ -87,6 +93,7 @@ is rejected.
 | --- | --- |
 | Vault (backups) | `Documents\Checkpoint\Vault` by default; change it in Settings |
 | Settings, added games, activity log, cached covers | `%APPDATA%\app.checkpoint.desktop` |
+| Copies of your settings and added games (Backup page) | `_checkpoint` folder in the vault |
 
 Each game's backups are in their own folder in the vault. Each backup is a normal `.checkpoint`
 file, so you can copy the vault anywhere. If the vault's `index.json` is lost, Checkpoint
@@ -96,7 +103,7 @@ rebuilds it from the archives.
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+1` to `Ctrl+5` | Library, Vault, Import, Activity, Settings |
+| `Ctrl+1` to `Ctrl+6` | Library, Vault, Backup, Import, Activity, Settings |
 | Arrow keys, `Home` `End` | Move between games in the Library |
 | `Enter` | Open the selected game |
 | `Esc` or `Backspace` | Leave a game's page |

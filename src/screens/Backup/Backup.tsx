@@ -1,0 +1,398 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { AlertTriangle, CheckCircle2, ChevronRight, DatabaseBackup, Search, X } from 'lucide-react';
+import { useApp } from '../../app/store';
+import type { AppBackupInfo, GameView } from '../../api';
+import { Button } from '../../components/Button';
+import { Cover } from '../../components/Cover';
+import { ProgressBar } from '../../components/ProgressBar';
+import { Switch } from '../../components/Switch';
+import { formatBytes, formatRelative, plural, statusLine, storeName } from '../../lib/format';
+import { filterGames, launcherCounts, type Launcher } from '../../lib/library';
+import { canBackUp, initialSelection, needsBackup, selectionState, summarize, toggleShown } from '../../lib/backupSelection';
+import { errorText } from '../../lib/errors';
+import { dur, ease } from '../../lib/motion';
+import { clearBackupResult, startBackupRun, useBackupRun } from '../../features/backupRun/run';
+
+const SETTINGS_KEY = 'checkpoint.backup.includeSettings';
+
+/** Why a game can't be ticked. */
+function blockedReason(g: GameView): string {
+  if (g.status === 'needsReview') return 'Needs a look first';
+  if (g.status === 'restorable') return 'No saves on this PC';
+  return 'No saves found';
+}
+
+/** Back up a chosen set of games, plus Checkpoint's own settings. */
+export function Backup() {
+  const { lib, api, openGame, refresh, toast, confirm } = useApp();
+  const run = useBackupRun();
+  const games = useMemo(() => lib?.games ?? [], [lib]);
+
+  const [launcher, setLauncher] = useState<Launcher>('all');
+  const [query, setQuery] = useState('');
+  const [onlyNeeded, setOnlyNeeded] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => initialSelection(games));
+  const [includeSettings, setIncludeSettings] = useState(() => localStorage.getItem(SETTINGS_KEY) !== 'false');
+  const [saved, setSaved] = useState<AppBackupInfo[] | null>(null);
+  const [showSaved, setShowSaved] = useState(false);
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const inited = useRef(games.length > 0);
+  const selectAll = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // The library may arrive after the page opens: start from the games that need a backup.
+  useEffect(() => {
+    if (!inited.current && games.length) {
+      inited.current = true;
+      setSelected(initialSelection(games));
+    }
+  }, [games]);
+
+  // A launcher with no games left falls back to every game.
+  useEffect(() => {
+    if (launcher !== 'all' && !games.some((g) => g.store === launcher)) setLauncher('all');
+  }, [games, launcher]);
+
+  const loadSaved = useMemo(
+    () => () =>
+      api
+        .listAppBackups()
+        .then(setSaved)
+        .catch(() => setSaved([])),
+    [api],
+  );
+  useEffect(() => {
+    loadSaved();
+  }, [loadSaved, run.result]);
+
+  const shown = useMemo(() => {
+    const list = filterGames(games, launcher, query);
+    return onlyNeeded ? list.filter(needsBackup) : list;
+  }, [games, launcher, query, onlyNeeded]);
+  const pickable = shown.filter(canBackUp);
+  const allState = selectionState(selected, shown);
+  const summary = useMemo(() => summarize(games, selected), [games, selected]);
+  const neededCount = games.filter(needsBackup).length;
+
+  useEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = allState === 'some';
+  }, [allState]);
+
+  const toggle = (key: string) =>
+    setSelected((s) => {
+      const out = new Set(s);
+      if (out.has(key)) out.delete(key);
+      else out.add(key);
+      return out;
+    });
+
+  const setSettings = (v: boolean) => {
+    setIncludeSettings(v);
+    localStorage.setItem(SETTINGS_KEY, String(v));
+  };
+
+  const start = async () => {
+    const result = await startBackupRun(api, summary.keys, includeSettings);
+    await refresh();
+    if (!result) return;
+    const done = new Set(result.backedUp.map((b) => b.gameKey));
+    if (mounted.current) {
+      setSelected((s) => new Set([...s].filter((k) => !done.has(k))));
+    } else {
+      // The page was left while it ran: say how it went.
+      const bad = result.failed.length + (result.settingsError ? 1 : 0);
+      toast({
+        tone: bad ? 'danger' : 'success',
+        title: bad ? `Backup finished with ${plural(bad, 'problem')}` : 'Backup finished',
+        detail: `${plural(result.backedUp.length, 'game')} backed up${result.settings ? ', settings saved' : ''}. Open Backup for details.`,
+      });
+    }
+  };
+
+  const restoreSettings = async (b: AppBackupInfo) => {
+    const ok = await confirm({
+      title: 'Restore Checkpoint settings?',
+      body: (
+        <>
+          Settings and the games you added by hand go back to how they were {formatRelative(b.created)} on <strong>{b.machine}</strong>. The vault folder stays
+          where it is, and games you added since are kept.
+        </>
+      ),
+      confirmLabel: 'Restore settings',
+    });
+    if (!ok) return;
+    setRestoring(b.path);
+    try {
+      await api.restoreAppBackup(b.path);
+      await refresh();
+      toast({
+        tone: 'success',
+        title: 'Settings restored',
+        detail: 'Checkpoint scanned your games again with them.',
+      });
+    } catch (e) {
+      toast({
+        tone: 'danger',
+        title: "Couldn't restore settings",
+        detail: errorText(e),
+      });
+    } finally {
+      setRestoring(null);
+    }
+  };
+
+  const count = summary.keys.length;
+  const nothing = count === 0 && !includeSettings;
+  const action = count ? `Back up ${plural(count, 'game')}` : 'Back up settings';
+  const latest = saved?.[0];
+
+  return (
+    <div className="backup-page">
+      <header className="page-head">
+        <div>
+          <h1>Backup</h1>
+          <div className="page-sub">
+            {lib
+              ? neededCount
+                ? `${plural(neededCount, 'game')} changed since the last backup. Each game you pick gets a new version in the vault.`
+                : 'Every game is backed up. Pick any to save a fresh version.'
+              : 'Loading your library…'}
+          </div>
+        </div>
+        <div className="page-actions">
+          <label className="search">
+            <Search size={15} />
+            <input
+              className="search-input"
+              placeholder="Search games"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+              aria-label="Search games"
+            />
+            {query && (
+              <button className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">
+                <X size={14} />
+              </button>
+            )}
+          </label>
+        </div>
+      </header>
+
+      <section className="pick-settings" aria-label="Checkpoint settings">
+        <Switch
+          id="include-settings"
+          checked={includeSettings}
+          onChange={setSettings}
+          disabled={run.running}
+          label="Include Checkpoint settings"
+          hint="Your settings and the games you added by hand, saved in the vault so they move with it."
+        />
+        <div className="pick-settings-foot">
+          <span className="faint">{latest ? `Last saved ${formatRelative(latest.created)} on ${latest.machine}` : saved ? 'Not saved yet' : ''}</span>
+          {latest && (
+            <button className="link-btn pick-saved-toggle" aria-expanded={showSaved} onClick={() => setShowSaved((v) => !v)}>
+              Restore…
+              <ChevronRight size={14} className={showSaved ? 'is-open' : ''} />
+            </button>
+          )}
+        </div>
+        <AnimatePresence initial={false}>
+          {showSaved && saved && saved.length > 0 && (
+            <motion.ul
+              className="pick-saved"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: dur.med, ease }}
+            >
+              {saved.map((b) => (
+                <li key={b.path}>
+                  <span>
+                    {new Date(b.created).toLocaleString(undefined, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                    <span className="faint">
+                      {' '}
+                      · {b.machine} · {plural(b.customCount, 'added game')}
+                    </span>
+                  </span>
+                  <Button size="sm" variant="ghost" loading={restoring === b.path} disabled={!!restoring || run.running} onClick={() => restoreSettings(b)}>
+                    Restore
+                  </Button>
+                </li>
+              ))}
+            </motion.ul>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {games.length > 0 && (
+        <div className="launcher-tags" role="group" aria-label="Launchers">
+          {launcherCounts(games).map((l) => (
+            <button
+              key={l.value}
+              className={`launcher-tag${launcher === l.value ? ' is-active' : ''}`}
+              aria-pressed={launcher === l.value}
+              onClick={() => setLauncher(l.value)}
+            >
+              {l.label}
+              <span className="launcher-tag-count">{l.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="pick-toolbar">
+        <label className={`pick-all${pickable.length ? '' : ' is-disabled'}`}>
+          <input
+            ref={selectAll}
+            type="checkbox"
+            className="check"
+            checked={allState === 'all'}
+            disabled={!pickable.length || run.running}
+            onChange={() => setSelected((s) => toggleShown(s, shown))}
+          />
+          <span>{launcher === 'all' && !query && !onlyNeeded ? 'Select all games' : `Select all ${plural(pickable.length, 'game')} shown`}</span>
+        </label>
+        <button className={`launcher-tag pick-filter${onlyNeeded ? ' is-active' : ''}`} aria-pressed={onlyNeeded} onClick={() => setOnlyNeeded((v) => !v)}>
+          Needs a backup only
+          <span className="launcher-tag-count">{neededCount}</span>
+        </button>
+        <span className="pick-count faint">{count ? `${count} selected` : 'None selected'}</span>
+      </div>
+
+      <div className="pick-list" role="group" aria-label="Games to back up">
+        {shown.map((g) => {
+          const ok = canBackUp(g);
+          const on = ok && selected.has(g.key);
+          return (
+            <label key={g.key} className={`pick-row${on ? ' is-on' : ''}${ok ? '' : ' is-disabled'}`}>
+              <input type="checkbox" className="check" checked={on} disabled={!ok || run.running} onChange={() => toggle(g.key)} />
+              <Cover game={g} className="pick-cover" />
+              <span className="pick-main">
+                <span className="pick-title truncate">{g.title}</span>
+                <span className="pick-sub truncate">
+                  {storeName(g.store)} · {ok ? statusLine(g) : blockedReason(g)}
+                </span>
+              </span>
+              {g.status === 'needsReview' ? (
+                <button
+                  className="link-btn"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openGame(g.key);
+                  }}
+                >
+                  Open
+                </button>
+              ) : (
+                <span className="pick-size">{ok ? formatBytes(g.size) : ''}</span>
+              )}
+            </label>
+          );
+        })}
+        {lib && shown.length === 0 && <div className="pick-empty faint">{onlyNeeded ? 'Nothing here needs a backup.' : 'No games match.'}</div>}
+      </div>
+
+      <div className="backup-spacer" />
+      <div className="backup-dock">
+        <AnimatePresence>
+          {(run.result || run.error) && !run.running && (
+            <motion.div
+              className="pick-result"
+              role="status"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: dur.med, ease }}
+            >
+              {run.error ? (
+                <div className="callout callout-danger">
+                  <span>
+                    <strong>The backup stopped.</strong> {run.error}
+                  </span>
+                </div>
+              ) : (
+                run.result && (
+                  <>
+                    <div className="pick-result-head">
+                      {run.result.failed.length || run.result.settingsError ? <AlertTriangle size={18} className="is-warning" /> : <CheckCircle2 size={18} />}
+                      <span>
+                        {run.result.backedUp.length > 0 && `${plural(run.result.backedUp.length, 'game')} backed up`}
+                        {run.result.backedUp.length > 0 && run.result.settings && ' · '}
+                        {run.result.settings && 'settings saved'}
+                        {run.result.failed.length > 0 && ` · ${run.result.failed.length} couldn't be backed up`}
+                      </span>
+                      <button className="link-btn" onClick={clearBackupResult}>
+                        Dismiss
+                      </button>
+                    </div>
+                    {(run.result.failed.length > 0 || run.result.settingsError) && (
+                      <ul className="pick-failures">
+                        {run.result.failed.map((f) => (
+                          <li key={f.key}>
+                            <strong>{f.title}</strong>
+                            <span>{errorText(f.error)}</span>
+                            <button className="link-btn" onClick={() => openGame(f.key)}>
+                              Open game
+                            </button>
+                          </li>
+                        ))}
+                        {run.result.settingsError && (
+                          <li>
+                            <strong>Settings</strong>
+                            <span>{errorText(run.result.settingsError)}</span>
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                  </>
+                )
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="backup-bar">
+          {run.running ? (
+            <div className="backup-bar-progress" role="status">
+              <span className="truncate">
+                {run.step ? (
+                  <>
+                    Backing up {run.step.index} of {run.step.total} · <strong>{run.step.title}</strong>
+                  </>
+                ) : (
+                  'Saving settings…'
+                )}
+              </span>
+              <ProgressBar value={run.step ? (run.step.index - 1) / run.step.total : null} label="Backup progress" />
+            </div>
+          ) : (
+            <span className="backup-bar-summary">
+              {count ? (
+                <>
+                  <strong>{plural(count, 'game')}</strong> · {formatBytes(summary.bytes)} of saves
+                </>
+              ) : (
+                'No games selected'
+              )}
+              {includeSettings && <span className="faint">{count ? ' · and settings' : ' · settings only'}</span>}
+            </span>
+          )}
+          <Button variant="primary" icon={<DatabaseBackup size={16} />} loading={run.running} disabled={nothing || !lib} onClick={start}>
+            {run.running ? 'Backing up' : action}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,9 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
   ActivityEntry,
+  AppBackupInfo,
+  BatchResult,
+  BatchStep,
   Api,
   BackupEntry,
   GameStatus,
@@ -158,6 +161,10 @@ let activity: ActivityEntry[] = [
 
 const progressSubs = new Set<(p: Progress) => void>();
 const librarySubs = new Set<() => void>();
+const batchSubs = new Set<(s: BatchStep) => void>();
+let appBackups: AppBackupInfo[] = [
+  { path: `${U}\\Documents\\Checkpoint\\Vault\\_checkpoint\\settings-old.json`, created: iso(52 * HOUR), machine: 'DESKTOP-ANA', customCount: 1 },
+];
 const emit = (p: Progress) => progressSubs.forEach((cb) => cb(p));
 const libraryChanged = () => librarySubs.forEach((cb) => cb());
 const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
@@ -273,6 +280,44 @@ export function createMockApi(): Api {
       const out: BackupEntry[] = [];
       for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await api.backupGame(g.key));
       return out;
+    },
+    async backupGames(keys, includeSettings) {
+      const out: BatchResult = { backedUp: [], failed: [], settings: null, settingsError: null };
+      for (const [i, key] of keys.entries()) {
+        const g = games.find((x) => x.key === key);
+        batchSubs.forEach((cb) => cb({ index: i + 1, total: keys.length, title: g?.title ?? key }));
+        try {
+          out.backedUp.push(await api.backupGame(key));
+        } catch (e) {
+          out.failed.push({ key, title: g?.title ?? key, error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      if (includeSettings) {
+        await wait(200);
+        const info: AppBackupInfo = {
+          path: `${U}\\Documents\\Checkpoint\\Vault\\_checkpoint\\settings-${Date.now()}.json`,
+          created: new Date().toISOString(),
+          machine: 'DESKTOP-ANA',
+          customCount: games.filter((g) => g.custom).length,
+        };
+        appBackups = [info, ...appBackups].slice(0, 10);
+        out.settings = info;
+        log({ kind: 'backup', title: 'Checkpoint settings backed up', detail: 'settings and added games', ok: true });
+      }
+      libraryChanged();
+      return out;
+    },
+    async listAppBackups() {
+      await wait(60);
+      return appBackups;
+    },
+    async restoreAppBackup(path) {
+      const b = appBackups.find((x) => x.path === path);
+      if (!b) throw new Error("That settings backup isn't in this vault. Pick one from the list.");
+      await wait(500);
+      log({ kind: 'restore', title: 'Checkpoint settings restored', detail: `From ${b.machine}`, ok: true });
+      libraryChanged();
+      return payload();
     },
     async listBackups(gameKey = null) {
       await wait(60);
@@ -565,6 +610,10 @@ export function createMockApi(): Api {
     onLibraryUpdated(cb) {
       librarySubs.add(cb);
       return () => librarySubs.delete(cb);
+    },
+    onBatchStep(cb) {
+      batchSubs.add(cb);
+      return () => batchSubs.delete(cb);
     },
     onFileDrop() {
       return () => {};

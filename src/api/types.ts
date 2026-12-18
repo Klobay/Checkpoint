@@ -196,11 +196,44 @@ export interface Progress {
   label: string;
 }
 
+/** A backup of Checkpoint's own settings and hand-added games, stored in the vault. */
+export interface AppBackupInfo {
+  path: string;
+  created: string;
+  machine: string;
+  customCount: number;
+}
+
+export interface BatchFailure {
+  key: string;
+  title: string;
+  error: string;
+}
+
+export interface BatchResult {
+  backedUp: BackupEntry[];
+  failed: BatchFailure[];
+  settings: AppBackupInfo | null;
+  settingsError: string | null;
+}
+
+/** Sent before each game of a Backup page run. */
+export interface BatchStep {
+  index: number;
+  total: number;
+  title: string;
+}
+
 export interface Api {
   getLibrary(): Promise<LibraryPayload>;
   scan(): Promise<LibraryPayload>;
   backupGame(key: string, label?: string | null): Promise<BackupEntry>;
   backupAllChanged(): Promise<BackupEntry[]>;
+  /** Back up the chosen games one after another; one failure doesn't stop the rest. */
+  backupGames(keys: string[], includeSettings: boolean): Promise<BatchResult>;
+  listAppBackups(): Promise<AppBackupInfo[]>;
+  /** Put back settings and hand-added games from a settings backup, then rescan. */
+  restoreAppBackup(path: string): Promise<LibraryPayload>;
   listBackups(gameKey?: string | null): Promise<BackupEntry[]>;
   setBackupLabel(id: string, label: string | null): Promise<BackupEntry>;
   setBackupPinned(id: string, pinned: boolean): Promise<BackupEntry>;
@@ -236,6 +269,7 @@ export interface Api {
   pickSaveLocation(defaultName: string): Promise<string | null>;
   onProgress(cb: (p: Progress) => void): () => void;
   onLibraryUpdated(cb: () => void): () => void;
+  onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void };
 }

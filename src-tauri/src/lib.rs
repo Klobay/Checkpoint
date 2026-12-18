@@ -4,6 +4,7 @@ mod art;
 mod commands;
 mod manifest_update;
 mod autocheck;
+mod batch;
 mod saves;
 mod scheduler;
 mod state;
@@ -115,6 +116,9 @@ pub fn run() {
             saves::delete_save,
             saves::switch_save,
             autocheck::resolve_review,
+            batch::backup_games,
+            batch::list_app_backups,
+            batch::restore_app_backup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Checkpoint");

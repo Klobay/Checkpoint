@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { Archive, FileDown, Gamepad2, History, Settings as SettingsIcon } from 'lucide-react';
+import { Archive, DatabaseBackup, FileDown, Gamepad2, History, Settings as SettingsIcon } from 'lucide-react';
 import { useApp, type Route } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
@@ -9,6 +9,7 @@ import logo from '../assets/logo.svg';
 const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
   { route: 'library', label: 'Library', icon: Gamepad2 },
   { route: 'vault', label: 'Vault', icon: Archive },
+  { route: 'backup', label: 'Backup', icon: DatabaseBackup },
   { route: 'import', label: 'Import', icon: FileDown },
   { route: 'activity', label: 'Activity', icon: History },
 ];
