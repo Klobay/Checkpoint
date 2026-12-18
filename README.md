@@ -36,6 +36,23 @@ shows every file it will change and saves a safety copy of your current saves.
 - **Updates the save you are playing.** Each time Checkpoint opens or its window comes back to the
   front, it checks for new progress and backs it up into the save marked Playing now. Older states
   stay in that save's history. Games that are running are skipped until they close.
+- **Works with cloud saves.** Steam Cloud and other launchers may change the save folder after a
+  switch, for example when you also play on another PC or a Steam Deck. Before storing anything in
+  the save marked Playing now, Checkpoint checks what the folder holds:
+  - if it is exactly one of your other saves, that save is marked Playing now;
+  - if the files changed but the game hasn't run since the switch, the game is marked
+    **Needs a look** and Checkpoint asks which save the files belong to (or keeps them as a new
+    save). Nothing is overwritten while it waits.
+
+  Checkpoint learns that a game ran by seeing its program while the app is open, and, for Steam
+  games, from Steam's own record. A game that isn't on Steam and was played while Checkpoint was
+  closed gets the question once after a switch. If you play on more than one device, let the
+  other one sync first; if Steam then reports a conflict, choose the local files.
+
+  Xbox app games keep their saves in a protected store, so switching isn't offered for them.
+  Backups and restores still work.
+- **Explains problems.** Every error says what happened and what to do, such as closing the game
+  or freeing space. The technical message is kept in Activity.
 - **Backs up on a schedule.** While the app or its tray icon is running, games whose saves
   changed are backed up every few hours (every 6 hours by default).
 - **Moves saves between PCs.** Export a version as a `.checkpoint` file. On the other PC, open
