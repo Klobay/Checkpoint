@@ -78,6 +78,8 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Toasts show a thin bar counting down to dismissal. Hovering pauses it; swiping right dismisses.
 - A status dot sends out one ring in its new colour when the status changes.
 - Lists that are still loading show shimmering placeholder rows shaped like the real ones.
+- Removing a game is press and hold (900ms): the button fills from left to right while held and drains if let go early. When full, the button morphs into the small window that offers Remove or Remove permanently (220ms). Enter or Space held does the same.
+- An update waiting to install shows a small orange dot that sends out a soft ring every 4 seconds, beside its version number. No ring with reduced motion.
 - Menus and popovers (notifications, dropdowns, suggestions) scale and fade out of the control that opened them, never from their own centre.
 - The notifications panel stages focus: the app behind it dims and softens, the bell stays lit, and its items arrive in a short stagger.
 - No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.

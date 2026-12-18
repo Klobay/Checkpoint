@@ -14,9 +14,15 @@ every game as a cover, with your launchers as tags above them (Steam, Epic Games
 click a cover to open the game's page with its saves, launcher and save locations. Games that need
 a backup, a restore or an answer from you appear under the bell at the top right.
 
-- **Finds your games.** It reads the Steam, Epic Games and GOG Galaxy libraries, the Windows
-  list of installed programs, and common game folders on every drive. You can add your own
-  game folders in Settings.
+- **Finds your games.** It reads the Steam, Epic Games, GOG Galaxy and Ubisoft Connect libraries,
+  the Windows list of installed programs, and common game folders on every drive. You can add your
+  own game folders in Settings. A game counts as installed only when its folder holds the game's
+  program; a folder left behind after uninstalling (settings, mods, a redistributable) doesn't
+  count, and a Steam game counts only once Steam has finished installing it. **Settings › Show scan
+  report** lists every game found, where, and why it counts as installed or not.
+- **Shows a cover for every game.** Covers come from the Steam library on your PC, then from Steam's
+  store by app ID or by name, then from GOG. Only the game's name or store ID is sent. On a game's
+  page, **Change cover…** uses an image of your own. Turn this off in Settings › Artwork.
 - **Finds the saves.** Save locations come from the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest),
   which covers about 21,000 games. A copy ships inside the app and is updated every time the app starts.
   Saves are found even for games that are no longer installed.
@@ -28,6 +34,17 @@ a backup, a restore or an answer from you appear under the bell at the top right
   to save your settings and the games you added by hand into history too (the last 10 are kept);
   **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page lists
   what went wrong and keeps that game ticked so you can try again.
+
+  Each run also writes one backup file, such as `Checkpoint backup 2026-12-18.checkpoint`, to the
+  folder shown under **Save to** (Documents\Checkpoint\Backups by default). Copy that file to another
+  PC and open it: the Import page lists the games inside and restores them one by one.
+- **History is the backup store.** Every backup, by hand, on a schedule or from the Backup page,
+  becomes a version in History. History is what you restore from; the backup file is a copy of the
+  latest versions to carry elsewhere.
+- **Removes games you don't want.** On a game's page, press and hold **Remove**. **Remove** hides
+  the game until it is reinstalled or its saves change. **Remove permanently** hides it for good:
+  scans and database updates never bring it back. Adding the game by hand brings it back, and
+  Settings › Removed games lists them all with **Bring back**. Backups are kept either way.
 - **Keeps versions.** Each backup is a new version. You can label versions, pin the ones you
   want to keep, and choose how many unpinned versions to keep per save (10 by default).
 - **Keeps several saves per game and switches between them.** Each game has a list of named
@@ -62,6 +79,10 @@ a backup, a restore or an answer from you appear under the bell at the top right
 
   Xbox app games keep their saves in a protected store, so switching isn't offered for them.
   Backups and restores still work.
+- **Updates itself.** Settings › About checks for a new version of Checkpoint (automatically once a
+  day unless you turn it off). When one is waiting, an orange dot and its version number appear on
+  Settings and in About; **Install and restart** updates the app. Publishing releases is described
+  in [docs/RELEASING.md](docs/RELEASING.md).
 - **Explains problems.** Every error says what happened and what to do, such as closing the game
   or freeing space. The technical message is kept in Activity.
 - **Backs up on a schedule.** While the app or its tray icon is running, games whose saves
@@ -75,7 +96,8 @@ a backup, a restore or an answer from you appear under the bell at the top right
 
 ## The `.checkpoint` format
 
-A `.checkpoint` file is a zip archive:
+A `.checkpoint` file holds either one game's backup or a backup file from the Backup page.
+One game's backup is a zip archive:
 
 ```
 manifest.json          game, source PC, date, label, save roots, file list with SHA-256 hashes
@@ -87,12 +109,21 @@ so an archive made on one PC restores correctly on a PC with a different user na
 layout. Paths inside an archive are validated: an entry that tries to leave its save folder
 is rejected.
 
+A backup file from the Backup page is a zip archive of those:
+
+```
+bundle.json            source PC, date, and the games inside
+games/<game>.checkpoint  one game's backup, as above
+settings.json          Checkpoint's settings and added games (when included)
+```
+
 ## Where things are kept
 
 | What | Where |
 | --- | --- |
 | History (every backup version) | `Documents\Checkpoint\Vault` by default; change it in Settings |
-| Settings, added games, activity log, cached covers | `%APPDATA%\app.checkpoint.desktop` |
+| Settings, added games, removed games, activity log, covers, scan report | `%APPDATA%\app.checkpoint.desktop` |
+| Backup files from the Backup page | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
 | Copies of your settings and added games (Backup page) | `_checkpoint` folder in the history folder |
 
 Each game's backups are in their own folder in the history folder. Each backup is a normal `.checkpoint`
