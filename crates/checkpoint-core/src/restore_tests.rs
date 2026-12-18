@@ -1,0 +1,177 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use filetime::{set_file_mtime, FileTime};
+
+use super::*;
+use crate::archive::ArchiveGame;
+use crate::detect::SaveSet;
+use crate::paths::PathContext;
+use crate::platform::FakePlatform;
+use crate::vault::{BackupKind, BackupRequest, Vault};
+
+struct Env {
+    dir: tempfile::TempDir,
+    ctx: PathContext,
+    vault: Vault,
+    archive: PathBuf,
+}
+
+fn target(env: &Env) -> PathBuf {
+    env.dir.path().join("Users/Ana/AppData/Roaming/Studio/Game")
+}
+
+/// Archive made on "PC A" with three files; the restore target is "PC B" (Ana).
+fn env() -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("pcA/Roaming/Studio/Game");
+    fs::create_dir_all(src.join("slots")).unwrap();
+    fs::write(src.join("slots/a.sav"), "archive-a").unwrap();
+    fs::write(src.join("slots/b.sav"), "archive-b").unwrap();
+    fs::write(src.join("c.sav"), "same").unwrap();
+    fs::write(src.join("new.sav"), "brand new").unwrap();
+    let t0 = FileTime::from_unix_time(1_700_000_000, 0);
+    for f in ["slots/a.sav", "slots/b.sav", "c.sav", "new.sav"] {
+        set_file_mtime(src.join(f), t0).unwrap();
+    }
+    let mut saves = SaveSet::default();
+    saves.add_dir("<winAppData>/Studio/Game", &src);
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: "Game".into(), title: "Game".into(), steam: None, gog: None },
+                saves: &saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "PC-A".into(),
+                store: "steam".into(),
+                registry: None,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let home = dir.path().join("Users/Ana");
+    let ctx = PathContext { app_data: Some(home.join("AppData/Roaming")), home: Some(home), ..Default::default() };
+    let env = Env { archive: e.path.clone(), ctx, vault, dir };
+    // Existing saves on PC B
+    let t = target(&env);
+    fs::create_dir_all(t.join("slots")).unwrap();
+    fs::write(t.join("slots/a.sav"), "disk-a-newer").unwrap();
+    set_file_mtime(t.join("slots/a.sav"), FileTime::from_unix_time(1_800_000_000, 0)).unwrap();
+    fs::write(t.join("slots/b.sav"), "disk-b-older").unwrap();
+    set_file_mtime(t.join("slots/b.sav"), FileTime::from_unix_time(1_600_000_000, 0)).unwrap();
+    fs::write(t.join("c.sav"), "same").unwrap();
+    env
+}
+
+fn status_of<'a>(p: &'a RestorePlan, rel: &str) -> &'a FileStatus {
+    &p.items.iter().find(|i| i.rel == rel).unwrap().status
+}
+
+#[test]
+fn plan_classifies_new_identical_newer_older() {
+    let e = env();
+    let p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    assert_eq!(p.roots[0].target.as_deref(), Some(target(&e).as_path()));
+    assert_eq!(*status_of(&p, "slots/a.sav"), FileStatus::DiskNewer);
+    assert_eq!(*status_of(&p, "slots/b.sav"), FileStatus::DiskOlder);
+    assert_eq!(*status_of(&p, "c.sav"), FileStatus::Identical);
+    assert_eq!(*status_of(&p, "new.sav"), FileStatus::New);
+    assert_eq!(p.overwrites, 2);
+    assert_eq!(p.game.key, "Game");
+}
+
+#[test]
+fn apply_writes_atomically_and_creates_safety_backup() {
+    let e = env();
+    let p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    // Safety cannot be turned off when files would be overwritten.
+    let out = apply(&p, &e.vault, &FakePlatform::default(), false, &mut |_, _| {}).unwrap();
+    assert!(out.failed.is_none());
+    assert_eq!(out.written, 3);
+    assert_eq!(out.skipped, 1);
+    let t = target(&e);
+    assert_eq!(fs::read_to_string(t.join("slots/a.sav")).unwrap(), "archive-a");
+    assert_eq!(fs::read_to_string(t.join("new.sav")).unwrap(), "brand new");
+    let safety = out.safety_backup.as_ref().expect("safety backup");
+    assert_eq!(safety.kind, BackupKind::Safety);
+    assert_eq!(safety.file_count, 2, "only overwritten files are copied");
+    assert!(fs::read_dir(t.join("slots")).unwrap().all(|f| !f.unwrap().file_name().to_string_lossy().contains("checkpoint-tmp")));
+}
+
+#[test]
+fn apply_stops_on_error_and_undo_restores_original() {
+    let e = env();
+    let t = target(&e);
+    // "new.sav" can't be written: a folder with that name is in the way.
+    fs::create_dir_all(t.join("new.sav/blocker")).unwrap();
+    let p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    let out = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert!(out.failed.is_some(), "error reported");
+    assert!(out.safety_backup.is_some());
+    undo(&out, &e.vault, &FakePlatform::default()).unwrap();
+    assert_eq!(fs::read_to_string(t.join("slots/a.sav")).unwrap(), "disk-a-newer");
+    assert_eq!(fs::read_to_string(t.join("slots/b.sav")).unwrap(), "disk-b-older");
+    assert_eq!(fs::read_to_string(t.join("c.sav")).unwrap(), "same");
+}
+
+#[test]
+fn undo_removes_files_the_restore_created() {
+    let e = env();
+    let t = target(&e);
+    let p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    let out = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert!(t.join("new.sav").exists());
+    undo(&out, &e.vault, &FakePlatform::default()).unwrap();
+    assert!(!t.join("new.sav").exists());
+    assert_eq!(fs::read_to_string(t.join("slots/a.sav")).unwrap(), "disk-a-newer");
+}
+
+#[test]
+fn unresolved_root_requires_override() {
+    let e = env();
+    let ctx = PathContext::default(); // no AppData known
+    let p = plan(&e.archive, &ctx, &HashMap::new()).unwrap();
+    assert!(p.roots[0].target.is_none());
+    assert!(p.items.iter().all(|i| i.status == FileStatus::New));
+    assert!(apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).is_err());
+    let chosen = e.dir.path().join("Chosen");
+    let p = plan(&e.archive, &ctx, &HashMap::from([(0usize, chosen.clone())])).unwrap();
+    let out = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert_eq!(out.written, 4);
+    assert!(chosen.join("slots/a.sav").is_file());
+}
+
+#[test]
+fn steam_user_id_remapped_to_only_local_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let steam_a = dir.path().join("SteamA");
+    fs::create_dir_all(steam_a.join("userdata/111/504230/remote")).unwrap();
+    fs::write(steam_a.join("userdata/111/504230/remote/0.celeste"), "c").unwrap();
+    let mut saves = SaveSet::default();
+    saves.add_dir("<root>/userdata", &steam_a.join("userdata"));
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: "Celeste".into(), title: "Celeste".into(), steam: Some(504230), gog: None },
+                saves: &saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "A".into(),
+                store: "steam".into(),
+                registry: None,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let steam_b = dir.path().join("SteamB");
+    fs::create_dir_all(steam_b.join("userdata/222")).unwrap();
+    let ctx = PathContext::default().for_game(Some(steam_b.clone()), None);
+    let p = plan(&e.path, &ctx, &HashMap::new()).unwrap();
+    assert_eq!(p.items[0].target_rel, "222/504230/remote/0.celeste");
+    apply(&p, &vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert!(Path::new(&steam_b.join("userdata/222/504230/remote/0.celeste")).is_file());
+}

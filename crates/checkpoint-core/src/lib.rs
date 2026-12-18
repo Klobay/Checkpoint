@@ -28,3 +28,4 @@ pub mod detect;
 pub mod platform;
 pub mod archive;
 pub mod vault;
+pub mod restore;
