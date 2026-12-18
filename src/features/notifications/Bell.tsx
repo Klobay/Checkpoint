@@ -20,7 +20,7 @@ export function Bell() {
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // The panel lives on <body>: a blur inside the (blurred) top bar would only see the bar.
-  const [right, setRight] = useState(12);
+  const [pos, setPos] = useState({ top: 100, right: 12 });
   const n = notifications(lib?.games ?? []);
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export function Bell() {
         className={`icon-btn${open ? " is-active" : ""}`}
         onClick={() => {
           const r = button.current?.getBoundingClientRect();
-          if (r) setRight(Math.max(8, window.innerWidth - r.right - 4));
+          if (r) setPos({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right - 4) });
           setOpen((o) => !o);
         }}
         aria-label={n.count ? `Notifications, ${n.count}` : "Notifications"}
@@ -123,7 +123,7 @@ export function Bell() {
           {open && (
             <motion.div
               ref={panel}
-              style={{ right }}
+              style={pos}
               className="bell-panel"
               role="dialog"
               aria-label="Notifications"

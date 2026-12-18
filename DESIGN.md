@@ -50,7 +50,7 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Use cards only where they group related information; avoid card grids for everything.
 - Use restrained corner radii: generally 8–12px.
 - Use thin neutral borders and subtle elevation; avoid heavy shadows.
-- Glass (translucent surface + background blur) is used for the app chrome and overlays: the top bar, the floating section pill, the sidebar, the notification panel, dialogs and toasts. A game's page shows its cover blurred behind the header. Keep glass neutral black; never tint it orange.
+- Glass (translucent surface + background blur) is used for the app chrome and overlays: the bar above each page (with the rounded section box), the notification panel, dialogs and toasts. The window strip with the window buttons stays a plain dark strip, and the sidebar stays attached to the window edge. A game's page shows its cover blurred behind the header. Keep glass neutral black; never tint it orange.
 - Buttons should be modern, clear, and consistent. Primary actions use orange; secondary actions use dark neutral surfaces.
 - Keep status indicators compact and readable.
 - Use icons consistently and avoid decorative icon clutter.
@@ -60,7 +60,7 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - The Library shows every game as a grid of covers: artwork is the main visual element, with the title and a concise backup status underneath.
 - Clicking a cover opens the game's own page (saves, launcher, save locations, actions).
 - Provide keyboard support (arrow keys, Enter, Esc to go back) and clear hover and focus states.
-- Sections live in the top bar; the sidebar filters the Library by launcher. Items that need attention (backup, restore, a question) go under the notification bell, not on the page.
+- Sections live in the bar above each page, not in the window strip; the sidebar filters the Library by launcher. Items that need attention (backup, restore, a question) go under the notification bell, not on the page.
 - Keep the grid integrated into the modern app layout; do not style it like a retro arcade cabinet.
 
 ## Motion and interaction

@@ -566,7 +566,7 @@ kbd {
   z-index: 0;
   left: -36px;
   right: -40px;
-  top: calc(-1 * (var(--topbar-h) + 28px));
+  top: calc(-1 * (var(--navbar-h) + 28px));
   height: 520px;
   overflow: hidden;
   pointer-events: none;

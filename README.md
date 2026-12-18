@@ -9,8 +9,8 @@ shows every file it will change and saves a safety copy of your current saves.
 
 ## What it does
 
-The top bar holds the sections (Library, Vault, Import, Activity), a notification bell and
-Settings. The sidebar lists your launchers and the games you added. The Library shows every game
+A thin strip at the top holds only the app name and the window buttons. Above each page sits a
+bar with the sections (Library, Vault, Import, Activity), a notification bell and Settings. The sidebar lists your launchers and the games you added. The Library shows every game
 as a cover; click one to open its page with its saves, launcher and save locations. Games that
 need a backup, a restore or an answer from you appear under the bell.
 

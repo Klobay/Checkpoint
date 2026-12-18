@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useApp, type Route } from './store';
-import { TopBar } from './TopBar';
+import { NavBar, TitleStrip } from './TopBar';
 import { Sidebar } from './Sidebar';
 import { Toasts } from './Toasts';
 import { Library } from '../screens/Library/Library';
@@ -47,14 +47,17 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <div className="shell">
         <div className="ambient" aria-hidden="true" />
-        <TopBar />
+        <TitleStrip />
         <div className="body">
           <Sidebar />
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.main key={route === 'game' ? `game-${selectedKey}` : route} className="screen" {...fadeSlide(6)}>
-              <Screen />
-            </motion.main>
-          </AnimatePresence>
+          <div className="main">
+            <NavBar />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.main key={route === 'game' ? `game-${selectedKey}` : route} className="screen" {...fadeSlide(6)}>
+                <Screen />
+              </motion.main>
+            </AnimatePresence>
+          </div>
         </div>
       </div>
       <RestoreWizard />
