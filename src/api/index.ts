@@ -28,7 +28,11 @@ async function createTauriApi(): Promise<Api> {
     scan: () => invoke('scan'),
     backupGame: (key, label = null) => invoke('backup_game', { key, label }),
     backupAllChanged: () => invoke('backup_all_changed'),
-    backupGames: (keys, includeSettings) => invoke('backup_games', { keys, includeSettings }),
+    backupGames: (keys, includeSettings, dest) => invoke('backup_games', { keys, includeSettings, dest }),
+    defaultBackupFile: () => invoke('default_backup_file'),
+    inspectBundle: (path) => invoke('inspect_bundle', { path }),
+    extractBundleGame: (path, file) => invoke('extract_bundle_game', { path, file }),
+    restoreBundleSettings: (path) => invoke('restore_bundle_settings', { path }),
     listAppBackups: () => invoke('list_app_backups'),
     restoreAppBackup: (path) => invoke('restore_app_backup', { path }),
     listBackups: (gameKey = null) => invoke('list_backups', { gameKey }),
@@ -77,9 +81,9 @@ async function createTauriApi(): Promise<Api> {
       });
       return typeof r === 'string' ? r : null;
     },
-    pickSaveLocation: async (defaultName) =>
+    pickSaveLocation: async (defaultName, title) =>
       (await dialog.save({
-        title: 'Export backup',
+        title: title ?? 'Export backup',
         defaultPath: defaultName,
         filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
       })) ?? null,

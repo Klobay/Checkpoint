@@ -901,3 +901,55 @@ kbd {
 .remove-option:disabled { opacity: 0.5; cursor: progress; }
 .remove-foot { display: flex; justify-content: flex-end; }
 .removed-title { flex: 1; min-width: 0; font-size: 13.5px; }
+
+/* Where the Backup page saves its file. Sits just above the floating bar. */
+.backup-dest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--r-md);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  font-size: 13px;
+}
+.backup-dest-label { color: var(--text-3, var(--text-2)); flex: none; }
+.backup-dest .mono { flex: 1; min-width: 0; color: var(--text); font-size: 12.5px; }
+.pick-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.pick-file .mono { flex: 1; min-width: 0; }
+
+/* A multi-game backup file opened on the Import page. */
+.bundle-panel {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--r-lg);
+  background: var(--glass);
+  display: grid;
+  gap: 12px;
+}
+.bundle-head { display: flex; align-items: flex-start; gap: 12px; }
+.bundle-title { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
+.bundle-title strong { font-size: 14.5px; font-weight: 600; }
+.bundle-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bundle-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--r-sm);
+  background: var(--elevated);
+  font-size: 13.5px;
+}
+.bundle-list li .faint { font-size: 12.5px; }

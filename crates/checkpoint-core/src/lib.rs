@@ -35,3 +35,4 @@ pub mod import_files;
 pub mod autosave;
 pub mod explain;
 pub mod app_backup;
+pub mod bundle;

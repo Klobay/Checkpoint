@@ -28,8 +28,10 @@ pub struct Settings {
     pub schedule_hours: Option<u32>,
     /// Unpinned versions kept per game.
     pub retention: usize,
-    /// Download missing cover art from Steam's CDN.
+    /// Look up missing cover art online (Steam store, GOG catalog).
     pub download_art: bool,
+    /// Folder the Backup page last saved a backup file to.
+    pub backup_dir: Option<PathBuf>,
     /// Keep running in the system tray when the window closes.
     pub tray: bool,
     pub manifest_checked: Option<DateTime<Utc>>,
@@ -44,6 +46,7 @@ impl Default for Settings {
             schedule_hours: Some(6),
             retention: 10,
             download_art: true,
+            backup_dir: None,
             tray: false,
             manifest_checked: None,
             manifest_etag: None,

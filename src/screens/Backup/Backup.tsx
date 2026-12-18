@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, ChevronRight, DatabaseBackup, Search, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
 import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
 import type { AppBackupInfo, GameView } from '../../api';
@@ -39,9 +39,19 @@ export function Backup() {
   const [saved, setSaved] = useState<AppBackupInfo[] | null>(null);
   const [showSaved, setShowSaved] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [dest, setDest] = useState<string | null>(null);
   const mounted = useRef(true);
   const inited = useRef(games.length > 0);
   const selectAll = useRef<HTMLInputElement>(null);
+
+  // Where the backup file goes: the last folder used, with today's date in the name.
+  useEffect(() => {
+    api.defaultBackupFile().then(setDest).catch(() => setDest(null));
+  }, [api, run.result]);
+  const changeDest = async () => {
+    const p = await api.pickSaveLocation(dest ?? 'Checkpoint backup.checkpoint', 'Save the backup file');
+    if (p) setDest(p.toLowerCase().endsWith('.checkpoint') ? p : `${p}.checkpoint`);
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -102,20 +112,20 @@ export function Backup() {
   };
 
   const start = async () => {
-    const result = await startBackupRun(api, summary.keys, includeSettings);
+    const result = await startBackupRun(api, summary.keys, includeSettings, dest);
     await refresh();
     if (!result) return;
     const done = new Set(result.backedUp.map((b) => b.gameKey));
     if (mounted.current) {
-      showFlash(result.failed.length || result.settingsError ? 'error' : 'success');
+      showFlash(result.failed.length || result.settingsError || result.fileError ? 'error' : 'success');
       setSelected((s) => new Set([...s].filter((k) => !done.has(k))));
     } else {
       // The page was left while it ran: say how it went.
-      const bad = result.failed.length + (result.settingsError ? 1 : 0);
+      const bad = result.failed.length + (result.settingsError ? 1 : 0) + (result.fileError ? 1 : 0);
       toast({
         tone: bad ? 'danger' : 'success',
         title: bad ? `Backup finished with ${plural(bad, 'problem')}` : 'Backup finished',
-        detail: `${plural(result.backedUp.length, 'game')} backed up${result.settings ? ', settings saved' : ''}. Open Backup for details.`,
+        detail: result.file ? `Saved to ${result.file}` : `${plural(result.backedUp.length, 'game')} backed up. Open Backup for details.`,
       });
     }
   };
@@ -346,7 +356,7 @@ export function Backup() {
                 run.result && (
                   <>
                     <div className="pick-result-head">
-                      {run.result.failed.length || run.result.settingsError ? <AlertTriangle size={18} className="is-warning" /> : <CheckCircle2 size={18} />}
+                      {run.result.failed.length || run.result.settingsError || run.result.fileError ? <AlertTriangle size={18} className="is-warning" /> : <CheckCircle2 size={18} />}
                       <span>
                         {run.result.backedUp.length > 0 && `${plural(run.result.backedUp.length, 'game')} backed up`}
                         {run.result.backedUp.length > 0 && run.result.settings && ' · '}
@@ -357,7 +367,15 @@ export function Backup() {
                         Dismiss
                       </button>
                     </div>
-                    {(run.result.failed.length > 0 || run.result.settingsError) && (
+                    {run.result.file && (
+                      <div className="pick-file">
+                        <span className="mono truncate selectable">{run.result.file}</span>
+                        <button className="link-btn" onClick={() => run.result?.file && api.openPath(run.result.file)}>
+                          Show in folder
+                        </button>
+                      </div>
+                    )}
+                    {(run.result.failed.length > 0 || run.result.settingsError || run.result.fileError) && (
                       <ul className="pick-failures">
                         {run.result.failed.map((f) => (
                           <li key={f.key}>
@@ -368,6 +386,12 @@ export function Backup() {
                             </button>
                           </li>
                         ))}
+                        {run.result.fileError && (
+                          <li>
+                            <strong>Backup file</strong>
+                            <span>{errorText(run.result.fileError)}</span>
+                          </li>
+                        )}
                         {run.result.settingsError && (
                           <li>
                             <strong>Settings</strong>
@@ -382,6 +406,15 @@ export function Backup() {
             </motion.div>
           )}
         </AnimatePresence>
+        <div className="backup-dest">
+          <span className="backup-dest-label">Save to</span>
+          <span className="mono truncate selectable" title={dest ?? ''}>
+            {dest ?? '…'}
+          </span>
+          <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={changeDest} disabled={run.running}>
+            Change…
+          </Button>
+        </div>
         <div className="backup-bar">
           {run.running ? (
             <div className="backup-bar-progress" role="status">

@@ -1,6 +1,7 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
   RemovedGame,
+  BundleInfo,
   ActivityEntry,
   AppBackupInfo,
   BatchResult,
@@ -145,6 +146,7 @@ let settings: Settings = {
   scheduleHours: 6,
   retention: 10,
   downloadArt: true,
+  backupDir: null,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -173,6 +175,7 @@ const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
 };
 
 const removed: (RemovedGame & { game: GameView })[] = [];
+const bundles = new Map<string, BundleInfo>();
 
 function payload(): LibraryPayload {
   for (const g of games) {
@@ -284,8 +287,8 @@ export function createMockApi(): Api {
       for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await api.backupGame(g.key));
       return out;
     },
-    async backupGames(keys, includeSettings) {
-      const out: BatchResult = { backedUp: [], failed: [], settings: null, settingsError: null };
+    async backupGames(keys, includeSettings, dest) {
+      const out: BatchResult = { backedUp: [], failed: [], settings: null, settingsError: null, file: null, fileError: null };
       for (const [i, key] of keys.entries()) {
         const g = games.find((x) => x.key === key);
         batchSubs.forEach((cb) => cb({ index: i + 1, total: keys.length, title: g?.title ?? key }));
@@ -307,8 +310,50 @@ export function createMockApi(): Api {
         out.settings = info;
         log({ kind: 'backup', title: 'Checkpoint settings backed up', detail: 'settings and added games', ok: true });
       }
+      if (dest) {
+        await wait(300);
+        out.file = dest;
+        settings.backupDir = dest.slice(0, dest.lastIndexOf('\\'));
+        bundles.set(dest, {
+          format: 1,
+          app: 'Checkpoint 0.1.0',
+          created: new Date().toISOString(),
+          machine: 'DESKTOP-ANA',
+          games: out.backedUp.map((b) => ({ key: b.gameKey, title: b.title, file: `games/${b.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.checkpoint`, created: b.created, size: b.size, fileCount: b.fileCount })),
+          hasSettings: includeSettings,
+        });
+        log({ kind: 'backup', title: 'Backup file saved', detail: `${out.backedUp.length} games · ${dest}`, ok: true });
+      }
       libraryChanged();
       return out;
+    },
+    async defaultBackupFile() {
+      const day = new Date().toISOString().slice(0, 10);
+      return `${settings.backupDir ?? `${U}\\Documents\\Checkpoint\\Backups`}\\Checkpoint backup ${day}.checkpoint`;
+    },
+    async inspectBundle(path) {
+      await wait(150);
+      if (bundles.has(path)) return bundles.get(path)!;
+      if (!/backup/i.test(path)) return null;
+      const picks = games.filter((g) => g.backupCount > 0).slice(0, 4);
+      return {
+        format: 1,
+        app: 'Checkpoint 0.1.0',
+        created: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+        machine: 'OLD-LAPTOP',
+        games: picks.map((g) => ({ key: g.key, title: g.title, file: `games/${g.key}.checkpoint`, created: new Date(Date.now() - 86_400_000 * 3).toISOString(), size: g.size, fileCount: g.fileCount })),
+        hasSettings: true,
+      };
+    },
+    async extractBundleGame(_path, file) {
+      await wait(200);
+      const key = file.replace(/^games\//, '').replace(/\.checkpoint$/, '');
+      return `${U}\\AppData\\Local\\Temp\\Checkpoint\\${key}.checkpoint`;
+    },
+    async restoreBundleSettings() {
+      await wait(400);
+      log({ kind: 'restore', title: 'Checkpoint settings restored', detail: 'From a backup file made on OLD-LAPTOP', ok: true });
+      return payload();
     },
     async listAppBackups() {
       await wait(60);
@@ -627,6 +672,7 @@ export function createMockApi(): Api {
       return `${U}\\Downloads\\hollow-knight-20261118.checkpoint`;
     },
     async pickSaveLocation(name) {
+      if (name.includes('\\')) return name;
       return `${U}\\Desktop\\${name}`;
     },
     onProgress(cb) {

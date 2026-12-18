@@ -32,12 +32,12 @@ export function clearBackupResult() {
   set({ result: null, error: null });
 }
 
-export async function startBackupRun(api: Api, keys: string[], includeSettings: boolean): Promise<BatchResult | null> {
+export async function startBackupRun(api: Api, keys: string[], includeSettings: boolean, dest: string | null): Promise<BatchResult | null> {
   if (state.running) return null;
   set({ running: true, step: null, result: null, error: null });
   const off = api.onBatchStep((step) => set({ step }));
   try {
-    const result = await api.backupGames(keys, includeSettings);
+    const result = await api.backupGames(keys, includeSettings, dest);
     set({ running: false, step: null, result });
     return result;
   } catch (e) {

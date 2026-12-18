@@ -61,6 +61,11 @@ interface Ctx {
   dismissToast(id: number): void;
   restore: RestoreRequest | null;
   openRestore(r: RestoreRequest | null): void;
+  /** Open a .checkpoint file: a single game goes to the restore wizard, a backup file to Import. */
+  openFile(path: string): Promise<void>;
+  /** The multi-game backup file shown on the Import page. */
+  bundlePath: string | null;
+  setBundlePath(p: string | null): void;
   addGame: AddGamePrefill | null;
   openAddGame(p: AddGamePrefill | null): void;
   confirm(o: ConfirmOptions): Promise<boolean>;
@@ -104,6 +109,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
   const [backingUp, setBackingUp] = useState<Set<string>>(new Set());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [restore, setRestore] = useState<RestoreRequest | null>(null);
+  const [bundlePath, setBundlePath] = useState<string | null>(null);
   const [addGame, setAddGame] = useState<AddGamePrefill | null>(null);
   const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
   const [backupsVersion, setBackupsVersion] = useState(0);
@@ -173,9 +179,27 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     [confirmState],
   );
 
+  const openFile = useCallback(
+    async (path: string) => {
+      try {
+        if (await api.inspectBundle(path)) {
+          setBundlePath(path);
+          setRoute('import');
+        } else setRestore({ archive: path, mode: 'import' });
+      } catch (e) {
+        toast({ tone: 'danger', title: 'Could not open that file', detail: errorText(e) });
+      }
+    },
+    [api, setRoute, toast],
+  );
+  const openFileRef = useRef(openFile);
+  openFileRef.current = openFile;
+
   useEffect(() => {
     refresh();
-    api.startupArchive().then((p) => p && setRestore({ archive: p, mode: 'import' }));
+    api.startupArchive().then((p) => {
+      if (p) openFileRef.current(p);
+    });
     const offLib = api.onLibraryUpdated(() => refresh());
     const offProg = api.onProgress((p) => {
       setProgress(p);
@@ -211,6 +235,9 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       dismissToast,
       restore,
       openRestore: setRestore,
+      openFile,
+      bundlePath,
+      setBundlePath,
       addGame,
       openAddGame: setAddGame,
       confirm,
@@ -218,7 +245,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       closeConfirm,
       backupsVersion,
     }),
-    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, addGame, confirm, confirmState, closeConfirm, backupsVersion],
+    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, addGame, confirm, confirmState, closeConfirm, backupsVersion],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

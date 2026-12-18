@@ -171,6 +171,8 @@ export interface Settings {
   scheduleHours: number | null;
   retention: number;
   downloadArt: boolean;
+  /** Folder the Backup page last saved a backup file to. */
+  backupDir: string | null;
   tray: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
@@ -222,6 +224,29 @@ export interface BatchResult {
   failed: BatchFailure[];
   settings: AppBackupInfo | null;
   settingsError: string | null;
+  /** The backup file written for this run. */
+  file: string | null;
+  fileError: string | null;
+}
+
+/** One game inside a multi-game backup file. */
+export interface BundleGame {
+  key: string;
+  title: string;
+  file: string;
+  created: string;
+  size: number;
+  fileCount: number;
+}
+
+/** A backup file made on the Backup page. */
+export interface BundleInfo {
+  format: number;
+  app: string;
+  created: string;
+  machine: string;
+  games: BundleGame[];
+  hasSettings: boolean;
 }
 
 /** Sent before each game of a Backup page run. */
@@ -237,7 +262,14 @@ export interface Api {
   backupGame(key: string, label?: string | null): Promise<BackupEntry>;
   backupAllChanged(): Promise<BackupEntry[]>;
   /** Back up the chosen games one after another; one failure doesn't stop the rest. */
-  backupGames(keys: string[], includeSettings: boolean): Promise<BatchResult>;
+  /** Back up games into History, then (with `dest`) pack them into one backup file. */
+  backupGames(keys: string[], includeSettings: boolean, dest: string | null): Promise<BatchResult>;
+  defaultBackupFile(): Promise<string>;
+  /** The games in a multi-game backup file; null for a single game's archive. */
+  inspectBundle(path: string): Promise<BundleInfo | null>;
+  /** Copy one game out of a backup file; returns the archive path for the restore wizard. */
+  extractBundleGame(path: string, file: string): Promise<string>;
+  restoreBundleSettings(path: string): Promise<LibraryPayload>;
   listAppBackups(): Promise<AppBackupInfo[]>;
   /** Put back settings and hand-added games from a settings backup, then rescan. */
   restoreAppBackup(path: string): Promise<LibraryPayload>;
@@ -277,7 +309,7 @@ export interface Api {
   pickFolder(title: string): Promise<string | null>;
   pickFiles(title: string): Promise<string[]>;
   pickArchive(): Promise<string | null>;
-  pickSaveLocation(defaultName: string): Promise<string | null>;
+  pickSaveLocation(defaultName: string, title?: string): Promise<string | null>;
   onProgress(cb: (p: Progress) => void): () => void;
   onLibraryUpdated(cb: () => void): () => void;
   onBatchStep(cb: (s: BatchStep) => void): () => void;
