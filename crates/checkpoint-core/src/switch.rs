@@ -1,0 +1,150 @@
+//! Switching a game between its saves: store the progress being left, make the save
+//! folder match the chosen save exactly, mark it active. Rolls back on failure.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::archive::{ArchiveGame, ArchiveReader};
+use crate::detect::SaveSet;
+use crate::paths::PathContext;
+use crate::platform::Platform;
+use crate::restore::{self, RestorePlan};
+use crate::vault::{fingerprint, BackupEntry, BackupKind, BackupRequest, Vault};
+use crate::{Error, Result};
+
+pub struct SwitchRequest<'a> {
+    pub game: ArchiveGame,
+    /// The game's save files as they are on disk right now.
+    pub live: &'a SaveSet,
+    /// Where the game's save locations resolve on this PC.
+    pub ctx: &'a PathContext,
+    pub store: String,
+    pub machine: String,
+    /// Current registry settings of the game, if it keeps any.
+    pub registry: Option<serde_json::Value>,
+    /// Save to switch to.
+    pub to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchOutcome {
+    pub from: String,
+    pub to: String,
+    pub written: usize,
+    pub skipped: usize,
+    /// Save files of the previous save that the chosen save doesn't have.
+    pub removed: usize,
+    /// Backup of the progress that was in the folder, when it had changed.
+    pub saved_progress: Option<BackupEntry>,
+}
+
+fn norm(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase()
+}
+
+/// File name of a running program inside `install_dir`, if any.
+pub fn running_program(platform: &dyn Platform, install_dir: &Path) -> Option<String> {
+    let dir = norm(install_dir);
+    if dir.is_empty() {
+        return None;
+    }
+    platform.running_programs().into_iter().find_map(|exe| {
+        let e = norm(&exe);
+        (e.len() > dir.len() && e.starts_with(&dir) && e.as_bytes()[dir.len()] == b'/')
+            .then(|| exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+    })
+}
+
+fn resolved_plan(archive: &Path, ctx: &PathContext) -> Result<RestorePlan> {
+    let plan = restore::plan(archive, ctx, &HashMap::new())?;
+    if let Some(r) = plan.roots.iter().find(|r| r.target.is_none()) {
+        return Err(Error::msg(format!(
+            "Checkpoint can't tell where {} goes on this PC. Use Restore to choose the folder.",
+            r.template
+        )));
+    }
+    Ok(plan)
+}
+
+pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, progress: &mut dyn FnMut(u64, u64)) -> Result<SwitchOutcome> {
+    let key = req.game.key.clone();
+    let state = vault.slots(&key)?;
+    let from = state.active.clone();
+    let name_of = |id: &str| state.slots.iter().find(|s| s.id == id).map(|s| s.name.clone());
+    let to_name = name_of(&req.to).ok_or_else(|| Error::msg("That save no longer exists."))?;
+    let from_name = name_of(&from).unwrap_or_else(|| "previous".into());
+    if req.to == from {
+        return Err(Error::msg(format!("You're already playing {to_name}.")));
+    }
+    let target = vault
+        .latest_in_slot(&key, &req.to)?
+        .ok_or_else(|| Error::msg(format!("{to_name} has no saved files yet.")))?;
+    let plan = resolved_plan(&target.path, req.ctx)?;
+
+    // 1. Keep the progress that is in the folder now.
+    let from_latest = vault.latest_in_slot(&key, &from)?;
+    let changed = from_latest.as_ref().map_or(true, |b| b.fingerprint != fingerprint(req.live));
+    let saved_progress = if !req.live.is_empty() && changed {
+        Some(vault.backup(
+            BackupRequest {
+                game: req.game.clone(),
+                saves: req.live,
+                label: None,
+                kind: BackupKind::Scheduled,
+                machine: req.machine.clone(),
+                store: req.store.clone(),
+                registry: req.registry.clone(),
+                slot: Some(from.clone()),
+            },
+            &mut |_, _| {},
+        )?)
+    } else {
+        None
+    };
+    let rollback_to = saved_progress.clone().or(from_latest);
+
+    // 2. Write the chosen save.
+    let mut reader = ArchiveReader::open(&plan.archive)?;
+    let out = restore::write_files(&plan, &mut reader, platform, progress);
+    if let Some(why) = out.failed {
+        for p in &out.created {
+            let _ = std::fs::remove_file(p);
+        }
+        let restored = rollback_to.as_ref().is_some_and(|b| {
+            resolved_plan(&b.path, req.ctx)
+                .and_then(|p| Ok((ArchiveReader::open(&p.archive)?, p)))
+                .map(|(mut r, p)| restore::write_files(&p, &mut r, platform, &mut |_, _| {}).failed.is_none())
+                .unwrap_or(false)
+        });
+        let tail = if restored {
+            format!("{from_name} was put back.")
+        } else {
+            format!("The progress in {from_name} is safe in the vault.")
+        };
+        return Err(Error::msg(format!("Couldn't switch to {to_name}: {why}. {tail}")));
+    }
+
+    // 3. Remove save files the chosen save doesn't have. Only files from the live save
+    //    set qualify, and they were backed up in step 1 (or already were).
+    let keep: HashSet<String> = plan
+        .items
+        .iter()
+        .map(|i| norm(&plan.roots[i.root].target.as_ref().unwrap().join(&i.target_rel)))
+        .collect();
+    let mut removed = 0;
+    for f in &req.live.files {
+        if !keep.contains(&norm(&f.abs)) && f.abs.is_file() && std::fs::remove_file(&f.abs).is_ok() {
+            removed += 1;
+        }
+    }
+
+    vault.set_active(&key, &req.to)?;
+    Ok(SwitchOutcome { from, to: req.to, written: out.written, skipped: out.skipped, removed, saved_progress })
+}
+
+#[cfg(test)]
+#[path = "switch_tests.rs"]
+mod tests;

@@ -266,8 +266,36 @@ pub fn apply(
         safety_backup = Some(entry);
     }
 
-    // 2. Write files.
-    let mut out = RestoreOutcome { written: 0, skipped: 0, failed: None, safety_backup, created: vec![] };
+    let mut out = write_files(plan, &mut reader, platform, progress);
+    out.safety_backup = safety_backup;
+    Ok(out)
+}
+
+/// Write a plan's files (atomically, one by one, skipping identical ones), then its
+/// registry settings. Stops at the first failure and reports it in `failed`.
+/// Every root must have a target.
+pub fn write_files(
+    plan: &RestorePlan,
+    reader: &mut ArchiveReader,
+    platform: &dyn Platform,
+    progress: &mut dyn FnMut(u64, u64),
+) -> RestoreOutcome {
+    let mut out = RestoreOutcome { written: 0, skipped: 0, failed: None, safety_backup: None, created: vec![] };
+    let Some(missing) = plan.roots.iter().find(|r| r.target.is_none()) else {
+        return write_all(plan, reader, platform, progress, out);
+    };
+    out.failed = Some(format!("No destination for {}", missing.template));
+    out
+}
+
+fn write_all(
+    plan: &RestorePlan,
+    reader: &mut ArchiveReader,
+    platform: &dyn Platform,
+    progress: &mut dyn FnMut(u64, u64),
+    mut out: RestoreOutcome,
+) -> RestoreOutcome {
+    let target = |item: &PlanItem| plan.roots[item.root].target.as_ref().unwrap().join(&item.target_rel);
     let total = plan.items.len() as u64;
     for (n, item) in plan.items.iter().enumerate() {
         if item.status == FileStatus::Identical {
@@ -279,11 +307,11 @@ pub fn apply(
         let existed = dest.exists();
         let Some(file) = reader.manifest.files.iter().find(|f| f.root == item.root && f.path == item.rel).cloned() else {
             out.failed = Some(format!("{} is missing from the archive", item.rel));
-            return Ok(out);
+            return out;
         };
         if let Err(e) = reader.extract_to(&file, &dest) {
             out.failed = Some(format!("Could not write {}: {e}", dest.display()));
-            return Ok(out);
+            return out;
         }
         if !existed {
             out.created.push(dest);
@@ -298,7 +326,7 @@ pub fn apply(
             out.failed = Some(format!("Files restored, but registry settings could not be written: {e}"));
         }
     }
-    Ok(out)
+    out
 }
 
 /// Undo a restore: remove files it created and put the safety backup's files back
