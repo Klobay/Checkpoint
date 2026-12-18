@@ -284,7 +284,7 @@ pub fn write_files(
     let Some(missing) = plan.roots.iter().find(|r| r.target.is_none()) else {
         return write_all(plan, reader, platform, progress, out);
     };
-    out.failed = Some(format!("No destination for {}", missing.template));
+    out.failed = Some(format!("Choose where to restore {} before continuing.", missing.template));
     out
 }
 
@@ -306,11 +306,14 @@ fn write_all(
         let dest = target(item);
         let existed = dest.exists();
         let Some(file) = reader.manifest.files.iter().find(|f| f.root == item.root && f.path == item.rel).cloned() else {
-            out.failed = Some(format!("{} is missing from the archive", item.rel));
+            out.failed = Some(format!(
+                "This backup is incomplete: {} is missing from it. Pick another version. Details: missing entry",
+                item.rel
+            ));
             return out;
         };
         if let Err(e) = reader.extract_to(&file, &dest) {
-            out.failed = Some(format!("Could not write {}: {e}", dest.display()));
+            out.failed = Some(format!("Couldn't write {}. {e}", dest.display()));
             return out;
         }
         if !existed {
@@ -323,7 +326,10 @@ fn write_all(
     // 3. Registry.
     if let Some(reg) = &reader.manifest.registry {
         if let Err(e) = platform.reg_import(reg) {
-            out.failed = Some(format!("Files restored, but registry settings could not be written: {e}"));
+            out.failed = Some(format!(
+                "The files were restored, but the game's settings in the Windows registry weren't. The game will \
+                 still run; some settings may be reset. Details: {e}"
+            ));
         }
     }
     out

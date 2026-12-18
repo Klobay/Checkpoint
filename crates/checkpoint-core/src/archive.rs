@@ -140,7 +140,7 @@ pub fn write_archive(dest: &Path, meta: ArchiveMeta, saves: &SaveSet, progress: 
         let mut done = 0u64;
         let mut files = Vec::with_capacity(saves.files.len());
         for f in &saves.files {
-            let mut src = File::open(&f.abs).map_err(|e| Error::msg(format!("Could not read {}: {e}", f.abs.display())))?;
+            let mut src = File::open(&f.abs).map_err(|e| Error::msg(format!("Couldn't read {}. {}", f.abs.display(), crate::explain::io(&e))))?;
             let mut entry = ArchiveFile { root: f.root, path: f.rel.clone(), size: 0, modified: f.modified, sha256: String::new() };
             zip.start_file(entry_name(&entry), opts)?;
             let mut hw = HashingWriter { inner: &mut zip, hasher: Sha256::new() };
@@ -194,7 +194,14 @@ pub struct ArchiveReader {
 
 impl ArchiveReader {
     pub fn open(path: &Path) -> Result<ArchiveReader> {
-        let bad = |why: &str| Error::msg(format!("{} is not a valid Checkpoint archive ({why}).", path.display()));
+        let bad = |why: &str| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            Error::msg(format!(
+                "{name} isn't a Checkpoint backup, or it's damaged. Pick a .checkpoint file, or check it finished \
+                 copying. Details: {} ({why})",
+                path.display()
+            ))
+        };
         let mut zip = zip::ZipArchive::new(File::open(path)?).map_err(|_| bad("not a zip file"))?;
         let manifest: ArchiveManifest = {
             let mut entry = zip.by_name(MANIFEST).map_err(|_| bad("manifest.json missing"))?;
@@ -221,11 +228,14 @@ impl ArchiveReader {
     }
 
     fn copy_verified(&mut self, f: &ArchiveFile, out: &mut dyn Write) -> Result<()> {
-        let mut entry = self.zip.by_name(&entry_name(f)).map_err(|_| Error::msg(format!("{} is missing from the archive", f.path)))?;
+        let mut entry = self.zip.by_name(&entry_name(f)).map_err(|_| Error::msg(format!("This backup is incomplete: {} is missing from it. Pick another version.", f.path)))?;
         let mut hw = HashingWriter { inner: out, hasher: Sha256::new() };
         io::copy(&mut entry, &mut hw)?;
         if hex::encode(hw.hasher.finalize()) != f.sha256.to_lowercase() {
-            return Err(Error::msg(format!("{} is damaged (checksum mismatch)", f.path)));
+            return Err(Error::msg(format!(
+                "This backup is damaged: {} doesn't match what was saved. Pick another version. Details: checksum mismatch",
+                f.path
+            )));
         }
         Ok(())
     }
