@@ -142,6 +142,7 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
     }
 
     vault.set_active(&key, &req.to)?;
+    vault.mark_switched(&key, &req.to)?;
     Ok(SwitchOutcome { from, to: req.to, written: out.written, skipped: out.skipped, removed, saved_progress })
 }
 

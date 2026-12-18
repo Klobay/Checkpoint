@@ -89,12 +89,31 @@ pub struct SlotState {
     /// The save that is in the game's folder now ("Playing now").
     pub active: String,
     pub slots: Vec<Slot>,
+    /// Set by a switch until the game has been played (or the user answered).
+    #[serde(default)]
+    pub switched: Option<SwitchMark>,
+    /// The folder changed in a way Checkpoint can't place; the user decides.
+    #[serde(default)]
+    pub review: bool,
+}
+
+/// Left on a game by a switch: when, to which save, and whether it was played since.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwitchMark {
+    pub at: DateTime<Utc>,
+    pub to: String,
+    pub played: bool,
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 struct GameSlots {
     active: Option<String>,
     slots: Vec<Slot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    switched: Option<SwitchMark>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    review: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -427,7 +446,15 @@ impl Vault {
     fn store_slots(&self, key: &str, state: &SlotState) -> Result<()> {
         let _g = self.lock.lock().unwrap();
         let mut file = self.load_slots();
-        file.games.insert(key.to_string(), GameSlots { active: Some(state.active.clone()), slots: state.slots.clone() });
+        file.games.insert(
+            key.to_string(),
+            GameSlots {
+                active: Some(state.active.clone()),
+                slots: state.slots.clone(),
+                switched: state.switched.clone(),
+                review: state.review,
+            },
+        );
         let tmp = self.root.join("slots.json.partial");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&file)?)?;
         std::fs::rename(tmp, self.root.join(SLOTS))?;
@@ -462,6 +489,7 @@ impl Vault {
 
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
+        let (switched, review) = (stored.switched, stored.review);
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -488,7 +516,38 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        SlotState { active, slots }
+        SlotState { active, slots, switched, review }
+    }
+
+    fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
+        let mut state = self.slots(game_key)?;
+        f(&mut state);
+        self.store_slots(game_key, &state)
+    }
+
+    /// Record that the game was just switched to `to` and hasn't been played since.
+    pub fn mark_switched(&self, game_key: &str, to: &str) -> Result<()> {
+        self.update_state(game_key, |s| {
+            s.switched = Some(SwitchMark { at: Utc::now(), to: to.to_string(), played: false });
+            s.review = false;
+        })
+    }
+
+    /// The game was seen running after the last switch.
+    pub fn mark_played(&self, game_key: &str) -> Result<()> {
+        self.update_state(game_key, |s| {
+            if let Some(m) = &mut s.switched {
+                m.played = true;
+            }
+        })
+    }
+
+    pub fn clear_switch(&self, game_key: &str) -> Result<()> {
+        self.update_state(game_key, |s| s.switched = None)
+    }
+
+    pub fn set_review(&self, game_key: &str, review: bool) -> Result<()> {
+        self.update_state(game_key, |s| s.review = review)
     }
 
     pub fn create_slot(&self, game_key: &str, name: &str) -> Result<Slot> {
