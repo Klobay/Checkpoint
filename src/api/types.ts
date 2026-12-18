@@ -205,7 +205,7 @@ export interface Progress {
   label: string;
 }
 
-/** A backup of Checkpoint's own settings and hand-added games, stored in the vault. */
+/** A backup of Checkpoint's own settings and hand-added games, stored in the history folder. */
 export interface AppBackupInfo {
   path: string;
   created: string;

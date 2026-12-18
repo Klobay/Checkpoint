@@ -58,7 +58,7 @@ export function SavesPanel({ game }: { game: GameView }) {
   const remove = async (s: SaveView) => {
     const ok = await confirm({
       title: `Delete ${s.name}?`,
-      body: `${s.name} and its ${plural(s.versions, 'version')} are removed from the vault. The save you are playing is not touched.`,
+      body: `${s.name} and its ${plural(s.versions, 'version')} are removed from history. The save you are playing is not touched.`,
       confirmLabel: 'Delete save',
       danger: true,
     });

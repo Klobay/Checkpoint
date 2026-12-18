@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { Archive, DatabaseBackup, FileDown, Gamepad2, History, Settings as SettingsIcon } from 'lucide-react';
+import { DatabaseBackup, FileDown, Gamepad2, History, ScrollText, Settings as SettingsIcon } from 'lucide-react';
 import { CountUp } from '../components/CountUp';
 import { useApp, type Route } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
@@ -9,10 +9,10 @@ import logo from '../assets/logo.svg';
 
 const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
   { route: 'library', label: 'Library', icon: Gamepad2 },
-  { route: 'vault', label: 'Vault', icon: Archive },
+  { route: 'vault', label: 'History', icon: History },
   { route: 'backup', label: 'Backup', icon: DatabaseBackup },
   { route: 'import', label: 'Import', icon: FileDown },
-  { route: 'activity', label: 'Activity', icon: History },
+  { route: 'activity', label: 'Activity', icon: ScrollText },
 ];
 
 const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
@@ -54,7 +54,7 @@ export function Sidebar() {
             <div className="vault-status">
               <div className="vault-line">
                 <span className={`dot ${lib.vaultError ? 'dot-danger' : 'dot-success'}`} />
-                <span>{lib.vaultError ? 'Vault unavailable' : <>Vault <CountUp value={lib.vaultBytes} format={formatBytes} /></>}</span>
+                <span>{lib.vaultError ? 'History unavailable' : <>History <CountUp value={lib.vaultBytes} format={formatBytes} /></>}</span>
               </div>
               <div className="faint">{lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : plural(lib.games.length, 'game')}</div>
             </div>

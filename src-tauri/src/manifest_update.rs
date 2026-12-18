@@ -1,4 +1,5 @@
-//! Weekly refresh of the save database from the Ludusavi manifest on GitHub.
+//! Refresh of the save database from the Ludusavi manifest on GitHub, at every launch.
+//! The stored ETag makes an unchanged list cost one small request.
 
 use std::sync::Arc;
 
@@ -7,15 +8,11 @@ use checkpoint_core::manifest::{Manifest, ManifestIndex};
 use crate::state::{AppState, ManifestData};
 
 const URL: &str = "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml";
-const EVERY_DAYS: i64 = 7;
 
 /// Returns the number of games in the database afterwards.
+/// `force` skips the ETag so the list is downloaded even if the server says it is unchanged.
 pub async fn update(state: Arc<AppState>, force: bool) -> Result<usize, String> {
     let settings = state.settings();
-    let due = settings.manifest_checked.map_or(true, |t| chrono::Utc::now() - t > chrono::Duration::days(EVERY_DAYS));
-    if !force && !due {
-        return Ok(state.manifest().manifest.games.len());
-    }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
         .build()

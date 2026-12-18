@@ -122,7 +122,7 @@ fn load_from_vault_refuses_files_elsewhere() {
     let outside = dir.path().join("settings-x.json");
     std::fs::copy(&info.path, &outside).unwrap();
     let msg = load_from_vault(dir.path(), &outside).unwrap_err().to_string();
-    assert!(msg.contains("isn't in this vault"), "{msg}");
+    assert!(msg.contains("isn't in your history folder"), "{msg}");
     let sneaky = dir.path().join(DIR).join("..").join("settings-x.json");
     assert!(load_from_vault(dir.path(), &sneaky).is_err());
 }

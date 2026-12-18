@@ -17,7 +17,13 @@ pub fn start(app: AppHandle, state: Arc<AppState>) {
         // store any progress made since the app last ran.
         let (a, st) = (app.clone(), state.clone());
         let _ = tauri::async_runtime::spawn_blocking(move || st.check_now(&a)).await;
+        // Then the save database, every launch. A new list can find more games: scan again.
+        let before = Arc::as_ptr(&state.manifest()) as usize;
         let _ = crate::manifest_update::update(state.clone(), false).await;
+        if Arc::as_ptr(&state.manifest()) as usize != before {
+            let (a, st) = (app.clone(), state.clone());
+            let _ = tauri::async_runtime::spawn_blocking(move || st.scan(&a)).await;
+        }
 
         let mut last_run = Instant::now();
         loop {

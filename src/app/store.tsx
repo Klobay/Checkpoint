@@ -150,7 +150,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setBackingUp((s) => new Set(s).add(game.key));
       try {
         const e = await api.backupGame(game.key, label);
-        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to the vault` });
+        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to history` });
         await refresh();
         return true;
       } catch (err) {

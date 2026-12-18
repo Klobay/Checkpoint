@@ -135,7 +135,7 @@ export function Backup() {
       title: 'Restore Checkpoint settings?',
       body: (
         <>
-          Settings and the games you added by hand go back to how they were {formatRelative(b.created)} on <strong>{b.machine}</strong>. The vault folder stays
+          Settings and the games you added by hand go back to how they were {formatRelative(b.created)} on <strong>{b.machine}</strong>. The history folder stays
           where it is, and games you added since are kept.
         </>
       ),
@@ -178,7 +178,7 @@ export function Backup() {
           <div className="page-sub">
             {lib
               ? neededCount
-                ? `${plural(neededCount, 'game')} changed since the last backup. Each game you pick gets a new version in the vault.`
+                ? `${plural(neededCount, 'game')} changed since the last backup. Each game you pick gets a new version in history and goes into the backup file.`
                 : 'Every game is backed up. Pick any to save a fresh version.'
               : 'Loading your library…'}
           </div>
@@ -210,7 +210,7 @@ export function Backup() {
           onChange={setSettings}
           disabled={run.running}
           label="Include Checkpoint settings"
-          hint="Your settings and the games you added by hand, saved in the vault so they move with it."
+          hint="Your settings and the games you added by hand, saved in the backup file and in history."
         />
         <div className="pick-settings-foot">
           <span className="faint">{latest ? `Last saved ${formatRelative(latest.created)} on ${latest.machine}` : saved ? 'Not saved yet' : ''}</span>

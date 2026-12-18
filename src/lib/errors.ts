@@ -21,7 +21,7 @@ const RAW: [RegExp, string][] = [
   ],
   [
     /os error (112|39|28)\)|not enough space|no space left|disk is full/i,
-    'The drive is full. Free some space, or choose a vault folder on another drive in Settings, then try again.',
+    'The drive is full. Free some space, or choose a history folder on another drive in Settings, then try again.',
   ],
   [
     /os error [23]\)|cannot find the (file|path)|no such file/i,

@@ -68,8 +68,8 @@ export function SettingsScreen() {
   if (!s) return null;
 
   const pickVault = async () => {
-    const dir = await api.pickFolder('Choose a folder for your backups');
-    if (dir) save({ ...s, vaultDir: dir }, 'Vault location changed');
+    const dir = await api.pickFolder('Choose a folder for your history');
+    if (dir) save({ ...s, vaultDir: dir }, 'History folder changed');
   };
   const addRoot = async () => {
     const dir = await api.pickFolder('Choose a folder that contains games');
@@ -99,7 +99,7 @@ export function SettingsScreen() {
         </div>
       </header>
 
-      <Section title="Vault" desc="Where backups are stored. A second drive or a synced folder keeps them safe if this drive fails.">
+      <Section title="History" desc="Where Checkpoint keeps every version of your saves: scheduled backups, backups you made, and safety copies taken before a restore. A second drive or a synced folder keeps them safe if this drive fails.">
         <div className="path-row">
           <span className="mono selectable truncate">{lib?.vaultDir ?? s.vaultDir ?? 'Documents\\Checkpoint\\Vault'}</span>
           <Button size="sm" variant="ghost" label="Open folder" icon={<FolderOpen size={14} />} onClick={() => lib && api.openPath(lib.vaultDir)} />
@@ -108,7 +108,7 @@ export function SettingsScreen() {
           </Button>
         </div>
         {s.vaultDir && (
-          <button className="link-btn" onClick={() => save({ ...s, vaultDir: null }, 'Using the default vault location')}>
+          <button className="link-btn" onClick={() => save({ ...s, vaultDir: null }, 'Using the default history folder')}>
             Use the default location
           </button>
         )}
@@ -195,7 +195,7 @@ export function SettingsScreen() {
         />
       </Section>
 
-      <Section title="Save database" desc="Save locations for known games, from the open Ludusavi project (MIT license), sourced from PCGamingWiki.">
+      <Section title="Save database" desc="Save locations for known games, from the open Ludusavi project (MIT license), sourced from PCGamingWiki. Checkpoint updates it every time it starts.">
         {info && (
           <dl className="facts facts-inline">
             <div>
@@ -213,7 +213,7 @@ export function SettingsScreen() {
           </dl>
         )}
         <Button size="sm" icon={<RefreshCw size={14} className={checking ? 'spin' : ''} />} onClick={checkManifest} disabled={checking}>
-          {checking ? 'Checking…' : 'Check for updates'}
+          {checking ? 'Checking…' : 'Check for database updates'}
         </Button>
       </Section>
 

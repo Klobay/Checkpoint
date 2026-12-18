@@ -40,21 +40,22 @@ export function Vault() {
     <div className="vault">
       <header className="page-head">
         <div>
-          <h1>
-            {list ? (
-              <>
-                <CountUp value={total} /> {total === 1 ? 'backup' : 'backups'}
-              </>
-            ) : (
-              'Backups'
-            )}
-          </h1>
+          <h1>History</h1>
           <div className="page-sub">
-            {lib && (
+            Every copy Checkpoint has kept on this PC: scheduled backups, backups you made, and safety copies taken before a restore.
+          </div>
+          <div className="page-sub">
+            {list && (
               <>
                 <strong>
-                  <CountUp value={lib.vaultBytes} format={formatBytes} />
-                </strong> in <span className="mono">{lib.vaultDir}</span>
+                  <CountUp value={total} /> {total === 1 ? 'version' : 'versions'}
+                </strong>
+                {' · '}
+              </>
+            )}
+            {lib && (
+              <>
+                <CountUp value={lib.vaultBytes} format={formatBytes} /> in <span className="mono">{lib.vaultDir}</span>
               </>
             )}
           </div>
@@ -84,7 +85,7 @@ export function Vault() {
         />
         <label className="search">
           <Search size={15} />
-          <input className="search-input" placeholder="Search backups" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search backups" />
+          <input className="search-input" placeholder="Search history" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search history" />
         </label>
       </div>
 
@@ -92,8 +93,8 @@ export function Vault() {
       {list && groups.length === 0 && (
         <div className="empty">
           <div className="marker">EMPTY</div>
-          <h3>{total ? 'No backups match' : 'The vault is empty'}</h3>
-          <p>{total ? 'Try a different filter or search.' : 'Back up a game from the library and its versions will appear here.'}</p>
+          <h3>{total ? 'No backups match' : 'Nothing in history yet'}</h3>
+          <p>{total ? 'Try a different filter or search.' : 'Back up a game, or let the schedule do it, and its versions will appear here.'}</p>
           {!total && <Button onClick={() => navigate('library')}>Go to library</Button>}
         </div>
       )}

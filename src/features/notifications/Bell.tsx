@@ -65,7 +65,7 @@ export function Bell() {
       toast({
         tone: "success",
         title: `${plural(done.length, "game")} backed up`,
-        detail: "Their saves are in the vault.",
+        detail: "Their saves are in your history.",
       });
       refresh();
     } catch (e) {
@@ -227,7 +227,7 @@ export function Bell() {
                       </h4>
                       <ul>
                         {n.restore.map((g) =>
-                          row(g, "A backup is waiting in the vault", {
+                          row(g, "A backup is waiting in your history", {
                             label: "Open",
                             run: () => go(g),
                           }),

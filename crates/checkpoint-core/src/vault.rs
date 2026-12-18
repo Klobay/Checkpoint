@@ -190,7 +190,7 @@ impl Vault {
             let parent_ok = root.parent().is_some_and(|p| p.is_dir());
             if !parent_ok {
                 return Err(Error::msg(format!(
-                    "The vault folder {} isn't available. Is the drive connected? You can pick another folder in Settings.",
+                    "The history folder {} isn't available. Is the drive connected? You can pick another folder in Settings.",
                     root.display()
                 )));
             }

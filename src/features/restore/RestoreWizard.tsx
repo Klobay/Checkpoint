@@ -148,7 +148,7 @@ export function RestoreWizard() {
       try {
         await api.importArchive(restore.archive);
       } catch (e) {
-        toast({ tone: 'danger', title: 'Could not copy the archive into the vault', detail: errorText(e) });
+        toast({ tone: 'danger', title: 'Could not add the archive to history', detail: errorText(e) });
       }
     }
     const p = await loadPlan(restore.archive, preview.matchedKey, {});
@@ -350,7 +350,7 @@ export function RestoreWizard() {
                       )}
                     </ul>
                     {!preview.inVault && (
-                      <Switch id="keep-copy" checked={keepCopy} onChange={setKeepCopy} label="Keep a copy in the vault" hint="Adds this archive to the game's versions." />
+                      <Switch id="keep-copy" checked={keepCopy} onChange={setKeepCopy} label="Keep a copy in history" hint="Adds this archive to the game's versions." />
                     )}
                   </div>
                 </div>
@@ -424,7 +424,7 @@ export function RestoreWizard() {
                   onChange={setSafety}
                   disabled={plan.overwrites > 0}
                   label="Save a safety copy first"
-                  hint={plan.overwrites > 0 ? 'Required because existing files will be replaced. Kept in the vault for 30 days.' : 'Nothing will be replaced, so this is optional.'}
+                  hint={plan.overwrites > 0 ? 'Required because existing files will be replaced. Kept in history for 30 days.' : 'Nothing will be replaced, so this is optional.'}
                 />
               </div>
             </div>
@@ -458,7 +458,7 @@ export function RestoreWizard() {
                   <h3>{plan?.game.title} restored</h3>
                   <p className="muted">
                     {plural(outcome.written, 'file')} written{outcome.skipped ? `, ${outcome.skipped} already identical` : ''}.
-                    {outcome.safetyBackup ? ' Your previous saves are kept as a safety copy in the vault.' : ''}
+                    {outcome.safetyBackup ? ' Your previous saves are kept as a safety copy in history.' : ''}
                   </p>
                 </>
               )}

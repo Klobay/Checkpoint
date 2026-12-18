@@ -19,7 +19,7 @@ pub(crate) fn classify(kind: ErrorKind, raw: Option<i32>, windows: bool, details
         "Another program has the file open, such as the game or OneDrive. Close it, wait for syncing to \
          finish, then try again"
     } else if kind == ErrorKind::StorageFull || win(&[39, 112]) {
-        "The drive is full. Free some space, or choose a vault folder on another drive in Settings, \
+        "The drive is full. Free some space, or choose a history folder on another drive in Settings, \
          then try again"
     } else if kind == ErrorKind::NotFound || win(&[2, 3]) {
         "A file or folder Checkpoint needs isn't there anymore. Scan again; if it was on a USB or network \

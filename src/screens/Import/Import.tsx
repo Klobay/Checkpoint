@@ -98,7 +98,7 @@ export function Import() {
             <strong>Review.</strong> Every file is listed as new, identical or replaced, with dates from both sides.
           </li>
           <li>
-            <strong>Restore safely.</strong> Anything replaced is copied to the vault first, and one click undoes the restore.
+            <strong>Restore safely.</strong> Anything replaced is copied to history first, and one click undoes the restore.
           </li>
         </ol>
       </section>
