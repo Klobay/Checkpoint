@@ -71,7 +71,13 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Provide visible keyboard focus and respect reduced-motion preferences.
 - Toggles: the thumb stretches when pressed and squashes as it travels. It never leaves the track.
 - Long actions (backing up, restoring): the button becomes its own progress bar, fills, folds into a circle and draws a check (a cross if it failed), then turns back into the button. The morph is 220ms; the check draws after it.
-- A game's cover is the same element in the Library and on the game's page: it grows from its grid spot into the page and shrinks back to the same spot (about 320ms, the one longer motion, because it covers distance).
+- Opening a game is a container transform: the page opens out of the card it was clicked on, the cover rides along to its spot on the page, and going back folds the page into the cover and back into its grid spot (420ms, the one longer motion, because it covers the whole window).
+- Pages slide in the direction of the sidebar: going down the list moves content up, going up moves it down.
+- Counts and sizes (vault size, backups, selected games) count up to their new value in 500ms; they never animate on first load.
+- Library covers tilt a few degrees toward the pointer with a soft highlight. Mouse only; off with reduced motion.
+- Toasts show a thin bar counting down to dismissal. Hovering pauses it; swiping right dismisses.
+- A status dot sends out one ring in its new colour when the status changes.
+- Lists that are still loading show shimmering placeholder rows shaped like the real ones.
 - Menus and popovers (notifications, dropdowns, suggestions) scale and fade out of the control that opened them, never from their own centre.
 - The notifications panel stages focus: the app behind it dims and softens, the bell stays lit, and its items arrive in a short stagger.
 - No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.

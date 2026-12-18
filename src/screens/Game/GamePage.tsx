@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { animate, motion } from 'motion/react';
 import { ArrowLeft, FolderOpen, FolderPlus, Info, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
@@ -11,6 +12,8 @@ import { Cover } from '../../components/Cover';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { errorText } from '../../lib/errors';
+import { EXPAND } from '../../lib/motion';
+import { flip, getExpandOrigin, type ScreenTransition } from '../../lib/expand';
 
 function explain(g: GameView): string {
   switch (g.status) {
@@ -109,6 +112,7 @@ function GameBody({ game }: { game: GameView }) {
   return (
     <div className="game-page">
       {/* The cover, blurred, as a soft light behind the page header. */}
+      <ExpandVeil game={game} />
       <div className="game-backdrop" aria-hidden="true">
         <Cover game={game} eager />
       </div>
@@ -117,7 +121,7 @@ function GameBody({ game }: { game: GameView }) {
         {backTo}
       </button>
       <header className="game-hero">
-        <Cover game={game} className="game-hero-cover" eager layoutId={`cover-${game.key}`} />
+        <HeroCover game={game} />
         <div className="game-hero-info">
           <div className="detail-source">
             <span>{storeName(game.store)}</span>
@@ -200,5 +204,70 @@ function GameBody({ game }: { game: GameView }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/**
+ * The page grows out of the card that was clicked; this cover travels from the
+ * card's spot to its own while that happens, and back again on the way out.
+ */
+function HeroCover({ game }: { game: GameView }) {
+  const { prevRoute } = useApp();
+  const el = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const o = getExpandOrigin();
+    const node = el.current;
+    if (!node || prevRoute !== 'library' || o?.key !== game.key || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const f = flip(o.card, node.getBoundingClientRect());
+    // Start on the card before the first paint, then travel home.
+    node.style.transform = `translate(${f.x}px, ${f.y}px) scale(${f.scaleX}, ${f.scaleY})`;
+    animate(node, { x: [f.x, 0], y: [f.y, 0], scaleX: [f.scaleX, 1], scaleY: [f.scaleY, 1] }, EXPAND);
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <motion.div
+      ref={el}
+      className="game-hero-art"
+      variants={{
+        // Leaving for the Library: land back on the card as the page shrinks into it.
+        gone: (t?: ScreenTransition) => {
+          const o = getExpandOrigin();
+          if (t?.kind !== 'collapse' || !o || !el.current) return {};
+          return { ...flip(o.card, el.current.getBoundingClientRect()), transition: EXPAND };
+        },
+      }}
+      exit="gone"
+    >
+      <Cover game={game} className="game-hero-cover" eager />
+    </motion.div>
+  );
+}
+
+/**
+ * The cover's art filling the page while it grows out of the card, dissolving
+ * into the page on the way; on the way back it gathers again as the page shrinks.
+ */
+function ExpandVeil({ game }: { game: GameView }) {
+  const { prevRoute } = useApp();
+  const [arriving] = useState(() => {
+    const o = getExpandOrigin();
+    return prevRoute === 'library' && o?.key === game.key && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  return (
+    <motion.div
+      className="expand-veil"
+      aria-hidden="true"
+      initial={{ opacity: arriving ? 1 : 0 }}
+      animate={{ opacity: 0, transition: { duration: EXPAND.duration * 0.75, ease: [0.4, 0, 0.2, 1], delay: EXPAND.duration * 0.15 } }}
+      variants={{
+        gone: (t?: ScreenTransition) => (t?.kind === 'collapse' ? { opacity: [0, 1], transition: { duration: EXPAND.duration * 0.8, ease: [0.4, 0, 0.2, 1] } } : {}),
+      }}
+      exit="gone"
+    >
+      <Cover game={game} eager />
+    </motion.div>
   );
 }

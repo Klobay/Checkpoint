@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { FolderOpen, Search } from 'lucide-react';
+import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
 import type { BackupEntry, GameView } from '../../api';
 import { Button } from '../../components/Button';
@@ -39,11 +40,21 @@ export function Vault() {
     <div className="vault">
       <header className="page-head">
         <div>
-          <h1>{plural(total, 'backup')}</h1>
+          <h1>
+            {list ? (
+              <>
+                <CountUp value={total} /> {total === 1 ? 'backup' : 'backups'}
+              </>
+            ) : (
+              'Backups'
+            )}
+          </h1>
           <div className="page-sub">
             {lib && (
               <>
-                <strong>{formatBytes(lib.vaultBytes)}</strong> in <span className="mono">{lib.vaultDir}</span>
+                <strong>
+                  <CountUp value={lib.vaultBytes} format={formatBytes} />
+                </strong> in <span className="mono">{lib.vaultDir}</span>
               </>
             )}
           </div>
@@ -84,6 +95,18 @@ export function Vault() {
           <h3>{total ? 'No backups match' : 'The vault is empty'}</h3>
           <p>{total ? 'Try a different filter or search.' : 'Back up a game from the library and its versions will appear here.'}</p>
           {!total && <Button onClick={() => navigate('library')}>Go to library</Button>}
+        </div>
+      )}
+
+      {!list && !error && (
+        <div className="vault-groups" aria-hidden="true">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="vault-group skeleton-group">
+              <div className="skeleton-line" style={{ width: 180, animationDelay: `${i * 80}ms` }} />
+              <div className="skeleton-row" style={{ animationDelay: `${i * 80 + 40}ms` }} />
+              <div className="skeleton-row" style={{ animationDelay: `${i * 80 + 80}ms` }} />
+            </div>
+          ))}
         </div>
       )}
 

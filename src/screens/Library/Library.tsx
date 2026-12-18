@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Plus, RefreshCw, Search, X } from 'lucide-react';
+import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { Button } from '../../components/Button';
@@ -10,6 +11,7 @@ import { plural, statusLine, statusTone } from '../../lib/format';
 import { filterGames, launcherCounts } from '../../lib/library';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
+import { setExpandOrigin } from '../../lib/expand';
 
 /** Library scroll position, kept while a game's page is open. */
 let savedScroll = 0;
@@ -93,7 +95,10 @@ export function Library() {
           <div className="page-sub">
             {lib ? (
               <>
-                {plural(visible.length, 'game')} · <strong>{backedUp}</strong> backed up
+                {plural(visible.length, 'game')} · <strong>
+                  <CountUp value={backedUp} />
+                </strong>{' '}
+                backed up
               </>
             ) : (
               'Loading your library…'
@@ -221,9 +226,44 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
       initial={entrance === 'rise' ? { opacity: 0, y: 6 } : entrance === 'fade' ? { opacity: 0 } : false}
       animate={{ opacity: 1, y: 0, transition: { duration: dur.slow, ease, delay: entrance === 'rise' ? Math.min(index, 12) * 0.015 : 0 } }}
     >
-      <button className="game-card" data-key={game.key} onClick={onOpen} aria-label={`${game.title}, ${statusLine(game)}`}>
+      <button
+        className="game-card"
+        data-key={game.key}
+        onClick={(e) => {
+          // Remember where the cover is: the game's page grows out of it. Measure it flat,
+          // without the hover tilt and lift, so it matches the card when the page shrinks back.
+          const el = e.currentTarget.querySelector<HTMLElement>('.game-card-art');
+          if (el) {
+            el.style.transition = 'none';
+            for (const v of ['--rx', '--ry']) el.style.removeProperty(v);
+            el.style.setProperty('--lift', '0px');
+          }
+          const art = el?.getBoundingClientRect();
+          const screen = e.currentTarget.closest('.screen')?.getBoundingClientRect();
+          setExpandOrigin(art && screen ? { key: game.key, card: art, screen } : null);
+          onOpen();
+        }}
+        aria-label={`${game.title}, ${statusLine(game)}`}
+        onPointerMove={(e) => {
+          // Tilt toward the mouse (at most 6°) and move the highlight with it.
+          if (e.pointerType !== 'mouse') return;
+          const art = e.currentTarget.querySelector<HTMLElement>('.game-card-art');
+          const r = art?.getBoundingClientRect();
+          if (!art || !r) return;
+          const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+          const py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+          art.style.setProperty('--ry', `${((px - 0.5) * 12).toFixed(2)}deg`);
+          art.style.setProperty('--rx', `${((0.5 - py) * 12).toFixed(2)}deg`);
+          art.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+          art.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+        }}
+        onPointerLeave={(e) => {
+          const art = e.currentTarget.querySelector<HTMLElement>('.game-card-art');
+          for (const v of ['--rx', '--ry', '--mx', '--my']) art?.style.removeProperty(v);
+        }}
+      >
         <div className="game-card-art">
-          <Cover game={game} eager={index < 12} layoutId={`cover-${game.key}`} />
+          <Cover game={game} eager={index < 12} />
           {!game.installed && game.status !== 'noSaves' && <span className="tile-flag">Not installed</span>}
         </div>
         <div className="game-card-title truncate">{game.title}</div>

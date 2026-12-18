@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, ChevronRight, DatabaseBackup, Search, X } from 'lucide-react';
+import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
 import type { AppBackupInfo, GameView } from '../../api';
 import { Button } from '../../components/Button';
@@ -273,10 +274,24 @@ export function Backup() {
           Needs a backup only
           <span className="launcher-tag-count">{neededCount}</span>
         </button>
-        <span className="pick-count faint">{count ? `${count} selected` : 'None selected'}</span>
+        <span className="pick-count faint">{count ? (
+            <>
+              <CountUp value={count} /> selected
+            </>
+          ) : (
+            'None selected'
+          )}</span>
       </div>
 
       <div className="pick-list" role="group" aria-label="Games to back up">
+        {!lib &&
+          Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="pick-row pick-skeleton" aria-hidden="true">
+              <span className="skeleton-line" style={{ width: 18, height: 18, animationDelay: `${i * 60}ms` }} />
+              <span className="skeleton-line" style={{ width: 36, height: 48, animationDelay: `${i * 60}ms` }} />
+              <span className="skeleton-line" style={{ width: `${40 + ((i * 17) % 30)}%`, animationDelay: `${i * 60}ms` }} />
+            </div>
+          ))}
         {shown.map((g) => {
           const ok = canBackUp(g);
           const on = ok && selected.has(g.key);
@@ -384,7 +399,10 @@ export function Backup() {
             <span className="backup-bar-summary">
               {count ? (
                 <>
-                  <strong>{plural(count, 'game')}</strong> · {formatBytes(summary.bytes)} of saves
+                  <strong>
+                    <CountUp value={count} /> {count === 1 ? 'game' : 'games'}
+                  </strong>{' '}
+                  · <CountUp value={summary.bytes} format={formatBytes} /> of saves
                 </>
               ) : (
                 'No games selected'

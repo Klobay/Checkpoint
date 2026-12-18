@@ -68,7 +68,7 @@ export function ProgressButton({ phase, progress = null, icon, children, onClick
       >
         <AnimatePresence initial={false} mode="popLayout">
           {phase === 'idle' && (
-            <motion.span key="label" className="pbtn-label" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: dur.fast } }}>
+            <motion.span key="label" className="pbtn-label" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: dur.med, delay: dur.slow * 0.8 } }} exit={{ opacity: 0, transition: { duration: dur.fast } }}>
               {icon}
               <span>{children}</span>
             </motion.span>

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { useApp, type Route } from './store';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
@@ -14,7 +14,8 @@ import { SettingsScreen } from '../screens/Settings/Settings';
 import { RestoreWizard } from '../features/restore/RestoreWizard';
 import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
-import { sharedScreen, fadeSlide } from '../lib/motion';
+import { screenVariants } from '../lib/motion';
+import { getExpandOrigin, screenTransition } from '../lib/expand';
 
 const SCREENS: Record<Route, () => React.JSX.Element | null> = {
   library: Library,
@@ -27,10 +28,13 @@ const SCREENS: Record<Route, () => React.JSX.Element | null> = {
 };
 const ORDER: Route[] = ['library', 'vault', 'backup', 'import', 'activity', 'settings'];
 
+
 export function App() {
   const { route, prevRoute, navigate, selectedKey } = useApp();
-  // Library ↔ game: both screens stay on screen for a moment so the cover can fly between them.
-  const shared = (route === 'game' && prevRoute === 'library') || (route === 'library' && prevRoute === 'game');
+  const reduced = useReducedMotion() ?? false;
+  const t = screenTransition(route, prevRoute, selectedKey, getExpandOrigin(), reduced);
+  // Growing or shrinking a game's page: both screens stay up, the page on top.
+  const layered = t.kind === 'expand' || t.kind === 'collapse';
   const Screen = SCREENS[route];
 
   // Ctrl+1..6 jumps between sections.
@@ -54,8 +58,17 @@ export function App() {
         <Sidebar />
         <div className="main">
           <TitleBar />
-          <AnimatePresence mode={shared ? 'popLayout' : 'wait'} initial={false}>
-            <motion.main key={route === 'game' ? `game-${selectedKey}` : route} className="screen" {...(shared ? sharedScreen : fadeSlide(6))}>
+          <AnimatePresence mode={layered ? 'popLayout' : 'wait'} initial={false} custom={t}>
+            <motion.main
+              key={route === 'game' ? `game-${selectedKey}` : route}
+              className="screen"
+              style={{ zIndex: route === 'game' ? 2 : 1 }}
+              custom={t}
+              variants={screenVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+            >
               <Screen />
             </motion.main>
           </AnimatePresence>

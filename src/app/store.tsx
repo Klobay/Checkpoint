@@ -13,6 +13,8 @@ export interface ToastInput {
 }
 export interface Toast extends ToastInput {
   id: number;
+  /** How long it stays, in ms; the toast runs its own timer so hovering can pause it. */
+  duration: number;
 }
 
 export interface RestoreRequest {
@@ -110,8 +112,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
 
   const toast = useCallback((t: ToastInput) => {
     const id = ++toastId.current;
-    setToasts((all) => [...all.slice(-3), { ...t, id }]);
-    window.setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), t.action ? 8000 : 4500);
+    setToasts((all) => [...all.slice(-3), { ...t, id, duration: t.action ? 8000 : 4500 }]);
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
 

@@ -121,9 +121,30 @@ kbd {
   transition: transform var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease), filter var(--t-med) var(--ease);
 }
 .game-card-art .cover { position: absolute; inset: 0; border-radius: inherit; }
-.game-card:hover .game-card-art { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--border-strong), 0 14px 30px rgba(0, 0, 0, 0.5); }
+.game-card-art {
+  /* --rx/--ry/--mx/--my follow the mouse (set by the card); --lift raises it on hover. */
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
+}
+.game-card:hover .game-card-art { --lift: -3px; box-shadow: 0 0 0 1px var(--border-strong), 0 14px 30px rgba(0, 0, 0, 0.5); }
 .game-card:focus-visible .game-card-art { box-shadow: 0 0 0 2px var(--orange), 0 14px 30px rgba(0, 0, 0, 0.5); }
-.game-card:active .game-card-art { transform: translateY(-1px); }
+.game-card:active .game-card-art { --lift: -1px; }
+/* A soft highlight where the light hits, under the "Not installed" flag. */
+.game-card-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%);
+  opacity: 0;
+  transition: opacity var(--t-med) var(--ease);
+}
+.game-card:hover .game-card-art::after { opacity: 1; }
+.game-card-art .tile-flag { z-index: 2; }
+@media (prefers-reduced-motion: reduce) {
+  .game-card-art { --rx: 0deg !important; --ry: 0deg !important; }
+}
 .tile-flag {
   position: absolute;
   left: 8px;
@@ -143,7 +164,7 @@ kbd {
 .game-card-status { display: flex; align-items: center; gap: 6px; margin-top: 3px; padding: 0 2px; font-size: 12px; }
 .game-card-status.tone-success { color: var(--text-2); }
 
-.skeleton-tile, .skeleton-row {
+.skeleton-tile, .skeleton-row, .skeleton-line {
   border-radius: var(--r-lg);
   background: linear-gradient(90deg, var(--surface) 0%, var(--elevated) 50%, var(--surface) 100%);
   background-size: 200% 100%;
@@ -151,12 +172,15 @@ kbd {
 }
 .skeleton-tile { aspect-ratio: 2 / 3; }
 .skeleton-row { height: 56px; border-radius: var(--r-md); }
+.skeleton-line { display: block; height: 14px; border-radius: 6px; }
+.skeleton-group { display: grid; gap: 8px; }
+.pick-skeleton { cursor: default; }
 @keyframes shimmer {
   from { background-position: 100% 0; }
   to { background-position: -100% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-tile, .skeleton-row { animation: none; }
+  .skeleton-tile, .skeleton-row, .skeleton-line { animation: none; }
 }
 
 /* ---------- Detail ---------- */
@@ -791,8 +815,23 @@ kbd {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.game-page > :not(.game-hero),
+.game-page > :not(.game-hero):not(.expand-veil),
 .game-hero-info,
 .library.is-returning > :not(.game-grid) {
   animation: screen-fade-in var(--t-slow) var(--ease) both;
 }
+/* Above the rest of the page while it travels to or from the card. */
+.game-hero-art { position: relative; z-index: 3; transform-origin: 0 0; }
+/* The cover's art, blurred, filling the page as it grows out of the card. */
+.game-page > .expand-veil {
+  position: absolute;
+  top: -8px;
+  left: -40px;
+  right: -40px;
+  height: 100vh;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.expand-veil .cover { position: absolute; inset: 0; border-radius: 0; }
+.expand-veil .cover img { filter: blur(18px) saturate(1.1) brightness(0.8); transform: scale(1.15); }

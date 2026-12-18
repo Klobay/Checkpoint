@@ -481,3 +481,23 @@ select.input { appearance: none; padding-right: 32px; background-image: url("dat
 .select-option.is-active { background: var(--hover); }
 .select-option[aria-selected='true'] { color: var(--text); font-weight: 500; }
 .select-option svg { color: var(--orange); }
+.count-up { font-variant-numeric: tabular-nums; }
+
+/* One pulse in the new colour when a status changes. */
+.dot { position: relative; }
+.dot-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: dot-pulse 700ms var(--ease) both;
+  pointer-events: none;
+}
+.dot-muted .dot-ring { background: var(--text-3); }
+@keyframes dot-pulse {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot-ring { animation: none; opacity: 0; }
+}

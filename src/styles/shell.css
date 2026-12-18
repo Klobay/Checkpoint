@@ -282,3 +282,19 @@
   display: grid;
 }
 .toast-close:hover { color: var(--text); }
+/* Swipe to dismiss; the thin bar runs down until the toast closes. */
+.toast { position: relative; overflow: hidden; touch-action: pan-y; cursor: grab; }
+.toast:active { cursor: grabbing; }
+.toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  transform-origin: left center;
+  background: currentColor;
+  opacity: 0.55;
+}
+.toast-success .toast-timer { color: var(--success); }
+.toast-danger .toast-timer { color: var(--danger); }
+.toast-info .toast-timer { color: var(--info); }

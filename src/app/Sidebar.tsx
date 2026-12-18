@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { Archive, DatabaseBackup, FileDown, Gamepad2, History, Settings as SettingsIcon } from 'lucide-react';
+import { CountUp } from '../components/CountUp';
 import { useApp, type Route } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
@@ -53,7 +54,7 @@ export function Sidebar() {
             <div className="vault-status">
               <div className="vault-line">
                 <span className={`dot ${lib.vaultError ? 'dot-danger' : 'dot-success'}`} />
-                <span>{lib.vaultError ? 'Vault unavailable' : `Vault ${formatBytes(lib.vaultBytes)}`}</span>
+                <span>{lib.vaultError ? 'Vault unavailable' : <>Vault <CountUp value={lib.vaultBytes} format={formatBytes} /></>}</span>
               </div>
               <div className="faint">{lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : plural(lib.games.length, 'game')}</div>
             </div>
