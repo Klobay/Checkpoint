@@ -46,6 +46,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="shell">
+        <div className="ambient" aria-hidden="true" />
         <TopBar />
         <div className="body">
           <Sidebar />

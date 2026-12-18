@@ -44,7 +44,14 @@
 
   /* Layout */
   --sidebar-w: 232px;
-  --topbar-h: 52px;
+  --topbar-h: 60px;
+  /* Glass: translucent surfaces over the blurred page. */
+  --blur: 22px;
+  --glass: rgba(28, 28, 28, 0.55);
+  --glass-strong: rgba(26, 26, 26, 0.78);
+  --glass-bar: rgba(9, 9, 9, 0.62);
+  --glass-side: rgba(13, 13, 13, 0.6);
+  --glass-line: rgba(255, 255, 255, 0.07);
 }
 
 @media (prefers-reduced-motion: reduce) {

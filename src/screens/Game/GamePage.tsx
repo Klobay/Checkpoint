@@ -99,6 +99,10 @@ function GameBody({ game }: { game: GameView }) {
 
   return (
     <div className="game-page">
+      {/* The cover, blurred, as a soft light behind the page header. */}
+      <div className="game-backdrop" aria-hidden="true">
+        <Cover game={game} eager />
+      </div>
       <button className="back-link" onClick={() => navigate('library')}>
         <ArrowLeft size={15} />
         {backTo}

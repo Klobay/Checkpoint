@@ -1,15 +1,15 @@
 import { motion } from 'motion/react';
-import { Minus, Settings as SettingsIcon, Square, X } from 'lucide-react';
+import { Archive, FileDown, Gamepad2, History, Minus, Settings as SettingsIcon, Square, X } from 'lucide-react';
 import { useApp, type Route } from './store';
 import { Bell } from '../features/notifications/Bell';
 import { dur, ease } from '../lib/motion';
 import logo from '../assets/logo.svg';
 
-export const TABS: { route: Route; label: string }[] = [
-  { route: 'library', label: 'Library' },
-  { route: 'vault', label: 'Vault' },
-  { route: 'import', label: 'Import' },
-  { route: 'activity', label: 'Activity' },
+export const TABS: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
+  { route: 'library', label: 'Library', icon: Gamepad2 },
+  { route: 'vault', label: 'Vault', icon: Archive },
+  { route: 'import', label: 'Import', icon: FileDown },
+  { route: 'activity', label: 'Activity', icon: History },
 ];
 
 /** Frameless window chrome: wordmark and sections on the left; bell, settings and window buttons on the right. */
@@ -31,8 +31,9 @@ export function TopBar() {
             aria-current={current === t.route ? 'page' : undefined}
             onClick={() => navigate(t.route)}
           >
-            {t.label}
-            {current === t.route && <motion.span className="tab-indicator" layoutId="tab-indicator" transition={{ duration: dur.slow, ease }} />}
+            {current === t.route && <motion.span className="tab-pill" layoutId="tab-pill" transition={{ duration: dur.slow, ease }} />}
+            <t.icon size={16} strokeWidth={1.9} />
+            <span>{t.label}</span>
           </button>
         ))}
       </nav>

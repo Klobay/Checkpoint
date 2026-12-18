@@ -49,7 +49,8 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Keep a clear navigation/content hierarchy and purposeful negative space.
 - Use cards only where they group related information; avoid card grids for everything.
 - Use restrained corner radii: generally 8–12px.
-- Use thin neutral borders and subtle elevation; avoid heavy shadows and glassmorphism.
+- Use thin neutral borders and subtle elevation; avoid heavy shadows.
+- Glass (translucent surface + background blur) is used for the app chrome and overlays: the top bar, the floating section pill, the sidebar, the notification panel, dialogs and toasts. A game's page shows its cover blurred behind the header. Keep glass neutral black; never tint it orange.
 - Buttons should be modern, clear, and consistent. Primary actions use orange; secondary actions use dark neutral surfaces.
 - Keep status indicators compact and readable.
 - Use icons consistently and avoid decorative icon clutter.
@@ -86,5 +87,5 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 3. Keep all functional UI modern, clean, readable, and polished.
 4. Use Inter for almost all interface text.
 5. Use orange as a focused accent, not as a flood of orange surfaces.
-6. Avoid generic dashboard styling, excessive cards, heavy gradients, and glassmorphism.
+6. Avoid generic dashboard styling, excessive cards and heavy gradients. Use glass only where listed under Layout and components.
 7. Prioritize clarity and trust in every backup and restore flow.

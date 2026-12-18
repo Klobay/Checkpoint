@@ -300,15 +300,19 @@ select.input { appearance: none; padding-right: 32px; background-image: url("dat
   display: grid;
   place-items: center;
   padding: 40px;
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .dialog {
   max-width: 100%;
   max-height: calc(100vh - 80px);
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(150%);
+  backdrop-filter: blur(var(--blur)) saturate(150%);
+  border: 1px solid var(--glass-line);
   border-radius: var(--r-lg);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
