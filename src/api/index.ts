@@ -64,7 +64,17 @@ async function createTauriApi(): Promise<Api> {
     appInfo: () => invoke('app_info'),
     updateManifest: () => invoke('update_manifest'),
     startupArchive: () => invoke('startup_archive'),
-    artUrl: (key) => convertFileSrc(key, 'art'),
+    artUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?v=${version}` : ''),
+    setCover: (key, path) => invoke('set_cover', { key, path }),
+    resetCover: (key) => invoke('reset_cover', { key }),
+    pickImage: async () => {
+      const r = await dialog.open({
+        multiple: false,
+        title: 'Choose a cover image',
+        filters: [{ name: 'Image', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+      });
+      return typeof r === 'string' ? r : null;
+    },
     pickFolder: async (title) => {
       const r = await dialog.open({ directory: true, multiple: false, title });
       return typeof r === 'string' ? r : null;

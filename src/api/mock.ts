@@ -91,6 +91,7 @@ const games: GameView[] = seeds.map((s) => {
     installed: !!s.installDir,
     installDir: s.installDir ?? null,
     hasArt: s.store !== 'manual',
+    customCover: false,
     roots: (s.roots ?? []).map((p) => ({ template: p.replace(U, '<home>'), path: p })),
     registryKeys: [],
     size: s.status === 'restorable' || s.status === 'noSaves' ? 0 : (s.size ?? 0),
@@ -495,7 +496,7 @@ export function createMockApi(): Api {
     },
     async addCustomGame(title, saveDirs, installDir) {
       await wait(300);
-      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true, activeSave: 'Main save', saveCount: 1, canSwitch: true });
+      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, customCover: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true, activeSave: 'Main save', saveCount: 1, canSwitch: true });
       return payload();
     },
     async removeCustomGame(key) {
@@ -673,7 +674,25 @@ export function createMockApi(): Api {
     },
     artUrl(key) {
       const g = games.find((x) => x.key === key);
+      if (g?.customCover) return mockCover(`${g.title} ★`);
       return g && g.hasArt ? mockCover(g.title) : 'data:,missing';
+    },
+    async setCover(key) {
+      await wait(200);
+      const g = games.find((x) => x.key === key);
+      if (g) g.customCover = true;
+      libraryChanged();
+      return payload();
+    },
+    async resetCover(key) {
+      await wait(200);
+      const g = games.find((x) => x.key === key);
+      if (g) g.customCover = false;
+      libraryChanged();
+      return payload();
+    },
+    async pickImage() {
+      return `${U}\\Pictures\\cover.png`;
     },
     async pickFiles() {
       await wait(200);

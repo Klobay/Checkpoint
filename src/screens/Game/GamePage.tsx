@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animate, motion } from 'motion/react';
-import { ArrowLeft, FolderOpen, FolderPlus, Info, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, FolderOpen, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
@@ -12,6 +12,7 @@ import { Cover } from '../../components/Cover';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { RemoveGame } from './RemoveGame';
+import { errorText } from '../../lib/errors';
 import { EXPAND } from '../../lib/motion';
 import { flip, getExpandOrigin, type ScreenTransition } from '../../lib/expand';
 
@@ -175,6 +176,8 @@ function GameBody({ game }: { game: GameView }) {
             </div>
           )}
 
+          <CoverControls game={game} />
+
           {game.store === 'xbox' && (
             <div className="callout callout-info">
               <Info size={16} />
@@ -184,6 +187,44 @@ function GameBody({ game }: { game: GameView }) {
             </div>
           )}
         </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Pick an image for the cover, or go back to the one found online. */
+function CoverControls({ game }: { game: GameView }) {
+  const { api, bumpCover, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const run = async (work: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await work();
+      bumpCover(game.key);
+      toast({ tone: 'success', title: done });
+    } catch (e) {
+      toast({ tone: 'danger', title: "Couldn't change the cover", detail: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const change = async () => {
+    const path = await api.pickImage();
+    if (path) await run(() => api.setCover(game.key, path), 'Cover changed');
+  };
+  return (
+    <div className="cover-controls">
+      <h3 className="section-label">Cover</h3>
+      <p className="faint">{game.customCover ? 'Using an image you picked.' : 'Found online by store ID or name. Pick your own if it looks wrong.'}</p>
+      <div className="button-row">
+        <Button size="sm" icon={<ImageIcon size={14} />} onClick={change} disabled={busy}>
+          Change cover…
+        </Button>
+        {game.customCover && (
+          <Button size="sm" variant="ghost" icon={<Undo2 size={14} />} onClick={() => run(() => api.resetCover(game.key), 'Using the cover found online')} disabled={busy}>
+            Use the found cover
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -349,6 +349,36 @@ pub async fn remove_game(app: AppHandle, state: S<'_>, key: String, permanent: b
     r
 }
 
+/// Use an image the user picked as the game's cover.
+#[tauri::command]
+pub async fn set_cover(app: AppHandle, state: S<'_>, key: String, path: PathBuf) -> R<LibraryPayload> {
+    let st = state.inner().clone();
+    let r = blocking(move || {
+        crate::art::set_custom(&st.art_cache, &key, &path)?;
+        Ok(st.library())
+    })
+    .await;
+    library_changed(&app);
+    r
+}
+
+/// Drop the picked cover and any cached lookup, so the cover is found again online.
+#[tauri::command]
+pub async fn reset_cover(app: AppHandle, state: S<'_>, key: String) -> R<LibraryPayload> {
+    let st = state.inner().clone();
+    let r = blocking(move || {
+        crate::art::clear_custom(&st.art_cache, &key);
+        let name = crate::art::cache_name(&key);
+        for ext in ["jpg", "none"] {
+            let _ = std::fs::remove_file(st.art_cache.join(format!("{name}.{ext}")));
+        }
+        Ok(st.library())
+    })
+    .await;
+    library_changed(&app);
+    r
+}
+
 #[tauri::command]
 pub fn list_removed(state: S<'_>) -> Vec<RemovedGame> {
     let mut all = state.store.load_removed();

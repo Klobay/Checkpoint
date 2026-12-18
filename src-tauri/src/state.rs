@@ -128,8 +128,12 @@ impl AppState {
             },
             Err(e) => (vec![], Default::default(), Some(e), 0),
         };
+        let mut games = library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed());
+        for g in &mut games {
+            g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
+        }
         LibraryPayload {
-            games: library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed()),
+            games,
             scanned_at: *self.scanned_at.lock().unwrap(),
             vault_dir: self.vault_dir(),
             vault_bytes,
@@ -366,6 +370,14 @@ impl AppState {
 
     pub fn art_path(&self, key: &str) -> Option<PathBuf> {
         self.scanned.lock().unwrap().iter().find(|g| g.info.key == key).and_then(|g| g.info.art.clone())
+    }
+
+    /// The game's name, for looking up its cover by name.
+    pub fn title_for(&self, key: &str) -> Option<String> {
+        self.find_scanned(key).map(|g| g.info.title).or_else(|| {
+            let known = self.manifest().manifest.games.contains_key(key);
+            known.then(|| key.to_string())
+        })
     }
 
     pub fn steam_id(&self, key: &str) -> Option<u32> {

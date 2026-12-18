@@ -76,6 +76,9 @@ interface Ctx {
   closeConfirm(v: boolean): void;
   /** Bumped whenever backups change, so version lists can reload. */
   backupsVersion: number;
+  /** Per-game counter bumped when a cover changes, so cached images reload. */
+  coverVersions: Record<string, number>;
+  bumpCover(key: string): void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -117,6 +120,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
   const [addGame, setAddGame] = useState<AddGamePrefill | null>(null);
   const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
   const [backupsVersion, setBackupsVersion] = useState(0);
+  const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
+  const bumpCover = useCallback((key: string) => setCoverVersions((v) => ({ ...v, [key]: (v[key] ?? 0) + 1 })), []);
   const toastId = useRef(0);
   const progressTimer = useRef<number | undefined>(undefined);
 
@@ -247,6 +252,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setBundlePath,
       update,
       setUpdate,
+      coverVersions,
+      bumpCover,
       addGame,
       openAddGame: setAddGame,
       confirm,
@@ -254,7 +261,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       closeConfirm,
       backupsVersion,
     }),
-    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, update, addGame, confirm, confirmState, closeConfirm, backupsVersion],
+    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, update, addGame, confirm, confirmState, closeConfirm, backupsVersion, coverVersions, bumpCover],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -222,13 +222,13 @@ export function SettingsScreen() {
         </div>
       </Section>
 
-      <Section title="Artwork" desc="Covers come from your Steam library first.">
+      <Section title="Artwork" desc="Checkpoint looks for each game's cover online, by its store ID or its name. To use your own image, open the game and choose Change cover.">
         <Switch
           id="art"
           checked={s.downloadArt}
           onChange={(v) => save({ ...s, downloadArt: v })}
-          label="Download missing covers from Steam"
-          hint="Sends only the game's Steam app ID. Games without one show a monogram."
+          label="Find missing covers online"
+          hint="Searches Steam and GOG. Only the game's name or store ID is sent. Games without a cover show their initials."
         />
       </Section>
 

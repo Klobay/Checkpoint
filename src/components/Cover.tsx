@@ -11,31 +11,33 @@ interface Props {
 
 /** Game cover art with a monogram fallback when no artwork is available. */
 export function Cover({ game, className = '', eager }: Props) {
-  const { api } = useApp();
-  const tryArt = game.hasArt || game.steamId !== null;
-  // Track load state per game key so switching games never shows a stale state.
+  const { api, coverVersions } = useApp();
+  const version = coverVersions[game.key] ?? 0;
+  // Every game gets a try: the app looks covers up online by store ID or name.
+  // Track load state per game and cover version so a change never shows a stale state.
+  const id = `${game.key}#${version}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
-  const failed = !tryArt || failedKey === game.key;
-  const loaded = loadedKey === game.key;
+  const failed = failedKey === id;
+  const loaded = loadedKey === id;
 
   return (
     <div className={`cover ${className}`}>
       {!failed && (
         <img
-          key={game.key}
+          key={id}
           ref={(img) => {
             // Cached images can finish before React attaches onLoad.
-            if (img?.complete && img.naturalWidth > 0 && loadedKey !== game.key) setLoadedKey(game.key);
+            if (img?.complete && img.naturalWidth > 0 && loadedKey !== id) setLoadedKey(id);
           }}
-          src={api.artUrl(game.key)}
+          src={api.artUrl(game.key, version)}
           alt=""
           draggable={false}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           className={loaded ? 'is-loaded' : ''}
-          onLoad={() => setLoadedKey(game.key)}
-          onError={() => setFailedKey(game.key)}
+          onLoad={() => setLoadedKey(id)}
+          onError={() => setFailedKey(id)}
         />
       )}
       {(failed || !loaded) && (

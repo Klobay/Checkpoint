@@ -107,6 +107,8 @@ pub fn run() {
             commands::add_custom_game,
             commands::remove_custom_game,
             commands::remove_game,
+            commands::set_cover,
+            commands::reset_cover,
             updates::check_update,
             updates::pending_update,
             updates::install_update,
