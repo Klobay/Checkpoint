@@ -1,21 +1,9 @@
 # Releasing Checkpoint
 
-Releases are built on your PC and uploaded to GitHub by hand. Installed copies of Checkpoint read
-`latest.json` from the newest release on `https://github.com/Klobay/Checkpoint/releases` and
-offer the update in Settings › About, with an orange dot on **Settings**.
-
-## Once
-
-Make the signing key. The app installs only updates signed with it, so nobody else can send your
-users a fake update.
-
-```bash
-npx tauri signer generate --ci -w "%USERPROFILE%\.tauri\checkpoint.key"
-```
-
-`--ci` makes a key without a password. Keep `checkpoint.key` safe and never upload it: anyone
-with it could sign updates as you. If you lose it, people have to reinstall by hand to get later
-updates.
+Installed copies of Checkpoint ask GitHub for the newest release of `Klobay/Checkpoint`. If its
+tag (such as `v0.2.0`) is newer than the app, they show an orange dot with the version on
+**Settings**, and **Install and restart** in Settings › About downloads the release's
+`-setup.exe` and runs it.
 
 ## Each release
 
@@ -25,17 +13,18 @@ updates.
    npm run set-version -- 0.2.0
    ```
 
-2. Build. Put what changed in quotes; users see it next to the update:
+2. Build:
 
    ```bash
-   npm run release -- "Covers for more games and a clearer Installed tab"
+   npm run release
    ```
 
-   It builds (asking for the key's password only if it has one) and puts 3 files in `release\v0.2.0`:
-   `Checkpoint_0.2.0_x64-setup.exe`, `Checkpoint_0.2.0_x64_portable.exe` and `latest.json`.
+   It puts 2 files in `release\v0.2.0`: `Checkpoint_0.2.0_x64-setup.exe` and
+   `Checkpoint_0.2.0_x64_portable.exe`.
 
-3. Upload them: open https://github.com/Klobay/Checkpoint/releases/new, type the tag
-   `v0.2.0` and choose **Create new tag**, drag in the 3 files, and click **Publish release**.
+3. Upload them: open https://github.com/Klobay/Checkpoint/releases/new, type the tag `v0.2.0`
+   and choose **Create new tag**, write what changed in the description (the app shows it next to
+   the update), drag in the 2 files, and click **Publish release**.
 
 Installed copies find the update within a day, or at once with **Check for updates**.
 Don't tick **Set as a pre-release**: the app only looks at the latest full release.
@@ -44,8 +33,10 @@ Commit the version change whenever you like (`git commit -am "Release 0.2.0"`, t
 
 ## Notes
 
-- Copies built with plain `npm run tauri build` don't contain the key, so they can't update
-  themselves. Install a copy made by `npm run release` once; it updates from then on.
+- The tag must be the version with a `v` in front, and the installer's name must end in
+  `-setup.exe`. `npm run release` names it that way.
 - The portable `.exe` can't replace itself. It shows the update with a **Download** button that
   opens the release page.
-- The repository must stay public: the app downloads updates without signing in to GitHub.
+- The repository must stay public: the app reads releases without signing in to GitHub.
+- Anyone who can publish releases on the repository can send an update to every installed copy.
+  Keep the GitHub account safe, with two-factor sign-in.

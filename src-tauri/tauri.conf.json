@@ -59,16 +59,5 @@
         "installMode": "currentUser"
       }
     }
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "",
-      "endpoints": [
-        "https://github.com/Klobay/Checkpoint/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
-      }
-    }
   }
 }

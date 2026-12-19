@@ -81,7 +81,7 @@ a backup, a restore or an answer from you appear under the bell at the top right
   Backups and restores still work.
 - **Updates itself.** Settings › About checks for a new version of Checkpoint (automatically once a
   day unless you turn it off). When one is waiting, an orange dot and its version number appear on
-  Settings and in About; **Install and restart** updates the app. Publishing releases is described
+  Settings and in About; **Install and restart** downloads the new installer from GitHub and runs it. Publishing releases is described
   in [docs/RELEASING.md](docs/RELEASING.md).
 - **Explains problems.** Every error says what happened and what to do, such as closing the game
   or freeing space. The technical message is kept in Activity.
