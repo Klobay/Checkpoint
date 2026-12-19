@@ -107,3 +107,92 @@ fn rejects_non_checkpoint_files() {
     craft(&p, &future, &[]);
     assert!(ArchiveReader::open(&p).is_err());
 }
+
+// ---------- Versions stored in the vault's object store ----------
+
+fn vault_layout(dir: &std::path::Path) -> (crate::objects::ObjectStore, std::path::PathBuf) {
+    let vault = dir.join("Vault");
+    (crate::objects::ObjectStore::new(vault.join("objects")), vault.join("game").join("v.checkpoint"))
+}
+
+#[test]
+fn stored_archive_holds_only_the_manifest_and_restores() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = sample_saves(dir.path());
+    let (objects, dest) = vault_layout(dir.path());
+    let m = write_stored_archive(&dest, meta(), &saves, &objects, &mut |_, _| {}).unwrap();
+    assert_eq!(m.format, STORED_FORMAT);
+    assert_eq!(m.store.as_deref(), Some(STORE_OBJECTS));
+    let names: Vec<String> = zip::ZipArchive::new(fs::File::open(&dest).unwrap()).unwrap().file_names().map(String::from).collect();
+    assert_eq!(names, vec!["manifest.json".to_string()]);
+
+    let mut r = ArchiveReader::open(&dest).unwrap();
+    assert!(r.is_stored());
+    let slot = r.manifest.files.iter().find(|f| f.path == "slots/slot1.sav").unwrap().clone();
+    let out = dir.path().join("restore/slot1.sav");
+    r.extract_to(&slot, &out).unwrap();
+    assert_eq!(fs::read(&out).unwrap(), b"first save");
+    r.verify().unwrap();
+}
+
+#[test]
+fn stored_archive_copied_out_alone_explains_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = sample_saves(dir.path());
+    let (objects, dest) = vault_layout(dir.path());
+    write_stored_archive(&dest, meta(), &saves, &objects, &mut |_, _| {}).unwrap();
+    let loose = dir.path().join("loose.checkpoint");
+    fs::copy(&dest, &loose).unwrap();
+    let err = ArchiveReader::open(&loose).err().unwrap().to_string();
+    assert!(err.contains("Export"), "{err}");
+}
+
+#[test]
+fn standalone_copy_of_a_stored_archive_opens_anywhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = sample_saves(dir.path());
+    let (objects, dest) = vault_layout(dir.path());
+    let stored = write_stored_archive(&dest, meta(), &saves, &objects, &mut |_, _| {}).unwrap();
+    let out = dir.path().join("usb/export.checkpoint");
+    write_standalone(&dest, &out).unwrap();
+    fs::remove_dir_all(dir.path().join("Vault")).unwrap();
+
+    let mut r = ArchiveReader::open(&out).unwrap();
+    assert!(!r.is_stored());
+    assert_eq!(r.manifest.format, FORMAT);
+    assert_eq!(r.manifest.files, stored.files);
+    assert_eq!(r.manifest.created, stored.created);
+    r.verify().unwrap();
+}
+
+#[test]
+fn converting_a_full_archive_keeps_its_contents() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = sample_saves(dir.path());
+    let (objects, dest) = vault_layout(dir.path());
+    let full = write_archive(&dest, meta(), &saves, &mut |_, _| {}).unwrap();
+    assert!(convert_to_stored(&dest, &objects).unwrap());
+    assert!(!convert_to_stored(&dest, &objects).unwrap(), "already stored");
+    let mut r = ArchiveReader::open(&dest).unwrap();
+    assert!(r.is_stored());
+    assert_eq!(r.manifest.files, full.files);
+    assert_eq!(r.manifest.created, full.created);
+    r.verify().unwrap();
+}
+
+#[test]
+fn converting_a_damaged_archive_leaves_it_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (objects, dest) = vault_layout(dir.path());
+    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+    let manifest = serde_json::json!({
+        "format": 1, "app": "t", "created": "2026-01-01T00:00:00Z",
+        "game": {"key": "G", "title": "G"}, "source": {"machine": "PC", "store": "steam"},
+        "roots": [{"template": "<base>", "original": "C:/x"}],
+        "files": [{"root": 0, "path": "a.sav", "size": 3, "modified": "2026-01-01T00:00:00Z", "sha256": "00"}]
+    });
+    craft(&dest, &manifest, &[("files/0/a.sav", b"abc")]);
+    let before = fs::read(&dest).unwrap();
+    assert!(convert_to_stored(&dest, &objects).is_err());
+    assert_eq!(fs::read(&dest).unwrap(), before);
+}
