@@ -126,9 +126,17 @@ settings.json          Checkpoint's settings and added games (when included)
 | Backup files from the Backup page | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
 | Copies of your settings and added games (Backup page) | `_checkpoint` folder in the history folder |
 
-Each game's backups are in their own folder in the history folder. Each backup is a normal `.checkpoint`
-file, so you can copy the folder anywhere. If its `index.json` is lost, Checkpoint
-rebuilds it from the archives.
+Each game's versions are in their own folder in the history folder. A file that didn't change
+between versions is kept only once, in the `objects` folder, so a version only takes the space of
+what changed. To move or copy the history, take the whole folder, `objects` included. To take a
+single version elsewhere, use **Export** on it: that makes a complete `.checkpoint` file that opens
+on any PC. If `index.json` is lost, Checkpoint rebuilds it from the versions.
+
+Each save keeps its newest versions (10 by default, set in Settings), then one a day for the last
+week and one a week for the last month. Pinned versions and safety copies are never removed.
+**Free up space** in Settings › History applies this to every game at once and shows what each game
+takes. Histories made by earlier versions of Checkpoint are converted to this layout in the
+background the first time the new version starts.
 
 ## Keyboard
 
