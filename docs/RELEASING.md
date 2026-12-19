@@ -19,7 +19,8 @@ tag (such as `v0.2.0`) is newer than the app, they show an orange dot with the v
    npm run release
    ```
 
-   It puts 2 files in `release\v0.2.0`: `Checkpoint_0.2.0_x64-setup.exe` and
+   It builds the app, then Checkpoint's own setup window with the standard installer inside it,
+   and puts 2 files in `release\v0.2.0`: `Checkpoint_0.2.0_x64-setup.exe` (the setup window) and
    `Checkpoint_0.2.0_x64_portable.exe`.
 
 3. Upload them: open https://github.com/Klobay/Checkpoint/releases/new, type the tag `v0.2.0`
@@ -40,3 +41,15 @@ Commit the version change whenever you like (`git commit -am "Release 0.2.0"`, t
 - The repository must stay public: the app reads releases without signing in to GitHub.
 - Anyone who can publish releases on the repository can send an update to every installed copy.
   Keep the GitHub account safe, with two-factor sign-in.
+
+## The setup window
+
+`Checkpoint_<version>_x64-setup.exe` is a small window in Checkpoint's design (`installer/`)
+that carries the standard Tauri installer and runs it silently. It installs to
+`%LOCALAPPDATA%\Checkpoint` unless the person picks another folder, and makes Start menu and
+desktop shortcuts. When an installed copy starts it to update (`/UPDATE`), it shows only the
+update progress, and Checkpoint opens again when it's done. Uninstalling still uses the standard
+uninstaller from Windows Settings › Apps.
+
+To work on its look in a browser, run `npm run dev:installer` and open `http://localhost:1430`
+(add `?update` or `?fail` to see those screens).

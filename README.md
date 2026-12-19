@@ -157,7 +157,7 @@ npm run tauri dev
 npm run tauri build
 ```
 
-The installers are written to `target/release/bundle/nsis` and `target/release/bundle/msi`, and the
+The standard installers are written to `target/release/bundle/nsis` and `target/release/bundle/msi`, and the
 portable app is `target/release/checkpoint.exe`. To publish a release that installed copies
 update to, use `npm run release` as described in [docs/RELEASING.md](docs/RELEASING.md).
 
@@ -193,6 +193,8 @@ the app.
 crates/checkpoint-core/   detection, save paths, archives, vault, restore (pure Rust)
 src-tauri/                Tauri shell: commands, scheduler, tray, cover art, manifest updates
 src/                      React interface
+installer/                Checkpoint's setup window (installs and updates the app)
+scripts/                  set-version and release
 docs/superpowers/         design spec and implementation plan
 DESIGN.md                 visual design reference
 ```

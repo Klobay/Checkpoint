@@ -1,7 +1,7 @@
 // Build a release on this PC and put the files to upload to GitHub in release\v<version>\.
 // Usage: npm run release
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const REPO = 'Klobay/Checkpoint';
@@ -14,16 +14,28 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!skipBuild) {
-  console.log(`\nBuilding Checkpoint ${version}. This takes a few minutes…\n`);
-  const run = spawnSync('npx', ['tauri', 'build'], { stdio: 'inherit', shell: true });
-  if (run.status !== 0) fail('The build failed. Read the messages above.');
-}
-
 const setup = `Checkpoint_${version}_x64-setup.exe`;
 const portable = `Checkpoint_${version}_x64_portable.exe`;
+// The standard installer Tauri makes; it goes inside Checkpoint's own setup window.
+const nsis = join('target', 'release', 'bundle', 'nsis', setup);
+
+function step(what, command, args, env = {}) {
+  console.log(`\n${what}\n`);
+  const run = spawnSync(command, args, { stdio: 'inherit', shell: true, env: { ...process.env, ...env } });
+  if (run.status !== 0) fail('That step failed. Read the messages above.');
+}
+
+if (!skipBuild) {
+  step(`Building Checkpoint ${version}. This takes a few minutes…`, 'npx', ['tauri', 'build']);
+  if (!existsSync(nsis)) fail(`Expected ${nsis}, but it isn't there. Run the build again.`);
+  step('Building the setup window…', 'npm', ['run', 'build:installer']);
+  step('Putting Checkpoint inside the setup window…', 'cargo', ['build', '--release', '-p', 'checkpoint-setup'], {
+    CHECKPOINT_PAYLOAD: resolve(nsis),
+  });
+}
+
 const from = {
-  [setup]: join('target', 'release', 'bundle', 'nsis', setup),
+  [setup]: join('target', 'release', 'checkpoint-setup.exe'),
   [portable]: join('target', 'release', 'checkpoint.exe'),
 };
 const out = join('release', tag);
