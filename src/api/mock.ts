@@ -402,6 +402,39 @@ export function mockCover(title: string): string {
 }
 
 export function createMockApi(): Api {
+  async function storeBackup(key: string, label: string | null = null): Promise<BackupEntry> {
+    const g = games.find((x) => x.key === key)!;
+    if (g.status === 'needsReview')
+      throw new Error(
+        `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
+      );
+    for (let i = 1; i <= 5; i++) {
+      emit({ op: 'backup', done: i, total: 5, label: g.title });
+      await wait(140);
+    }
+    const e: BackupEntry = {
+      id: Math.random().toString(36).slice(2),
+      gameKey: key,
+      title: g.title,
+      path: `${U}\\Documents\\Checkpoint\\Vault\\${key}\\new.checkpoint`,
+      created: new Date().toISOString(),
+      size: Math.round(g.size * 0.42),
+      fileCount: g.fileCount,
+      label,
+      pinned: false,
+      pinnedUntil: null,
+      kind: 'manual',
+      fingerprint: 'fp',
+      machine: 'DESKTOP-ANA',
+      slot: slotsOf(key).active,
+    };
+    backups = [e, ...backups];
+    g.status = 'protected';
+    log({ kind: 'backup', title: `${g.title} backed up`, detail: `${g.fileCount} files`, ok: true });
+    libraryChanged();
+    return e;
+  }
+
   const api: Api = {
     async getLibrary() {
       await wait(150);
@@ -418,40 +451,12 @@ export function createMockApi(): Api {
       return payload();
     },
     async backupGame(key, label = null) {
-      const g = games.find((x) => x.key === key)!;
-      if (g.status === 'needsReview')
-        throw new Error(
-          `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
-        );
-      for (let i = 1; i <= 5; i++) {
-        emit({ op: 'backup', done: i, total: 5, label: g.title });
-        await wait(140);
-      }
-      const e: BackupEntry = {
-        id: Math.random().toString(36).slice(2),
-        gameKey: key,
-        title: g.title,
-        path: `${U}\\Documents\\Checkpoint\\Vault\\${key}\\new.checkpoint`,
-        created: new Date().toISOString(),
-        size: Math.round(g.size * 0.42),
-        fileCount: g.fileCount,
-        label,
-        pinned: false,
-        pinnedUntil: null,
-        kind: 'manual',
-        fingerprint: 'fp',
-        machine: 'DESKTOP-ANA',
-        slot: slotsOf(key).active,
-      };
-      backups = [e, ...backups];
-      g.status = 'protected';
-      log({ kind: 'backup', title: `${g.title} backed up`, detail: `${g.fileCount} files`, ok: true });
-      libraryChanged();
-      return e;
+      if (games.find((x) => x.key === key)?.status === 'protected') return null;
+      return storeBackup(key, label);
     },
     async backupAllChanged() {
       const out: BackupEntry[] = [];
-      for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await api.backupGame(g.key));
+      for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await storeBackup(g.key));
       return out;
     },
     async backupGames(keys, includeSettings, dest) {
@@ -460,7 +465,7 @@ export function createMockApi(): Api {
         const g = games.find((x) => x.key === key);
         batchSubs.forEach((cb) => cb({ index: i + 1, total: keys.length, title: g?.title ?? key }));
         try {
-          out.backedUp.push(await api.backupGame(key));
+          out.backedUp.push(await storeBackup(key));
         } catch (e) {
           out.failed.push({ key, title: g?.title ?? key, error: e instanceof Error ? e.message : String(e) });
         }

@@ -54,7 +54,8 @@ interface Ctx {
   scan(): Promise<void>;
   scanning: boolean;
   progress: Progress | null;
-  backup(game: GameView, label?: string | null): Promise<boolean>;
+  /** 'unchanged': nothing new since the newest backup, so none was made. */
+  backup(game: GameView, label?: string | null): Promise<'saved' | 'unchanged' | 'failed'>;
   backingUp: Set<string>;
   toasts: Toast[];
   toast(t: ToastInput): void;
@@ -159,12 +160,16 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setBackingUp((s) => new Set(s).add(game.key));
       try {
         const e = await api.backupGame(game.key, label);
+        if (!e) {
+          toast({ tone: 'info', title: 'Nothing changed since the last backup', detail: game.title });
+          return 'unchanged';
+        }
         toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to history` });
         await refresh();
-        return true;
+        return 'saved';
       } catch (err) {
         toast({ tone: 'danger', title: `Couldn't back up ${game.title}`, detail: errorText(err) });
-        return false;
+        return 'failed';
       } finally {
         setBackingUp((s) => {
           const n = new Set(s);
@@ -176,10 +181,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     [api, refresh, toast],
   );
 
-  const confirm = useCallback(
-    (o: ConfirmOptions) => new Promise<boolean>((resolve) => setConfirmState({ ...o, resolve })),
-    [],
-  );
+  const confirm = useCallback((o: ConfirmOptions) => new Promise<boolean>((resolve) => setConfirmState({ ...o, resolve })), []);
   const closeConfirm = useCallback(
     (v: boolean) => {
       confirmState?.resolve(v);
@@ -261,7 +263,37 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       closeConfirm,
       backupsVersion,
     }),
-    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, update, addGame, confirm, confirmState, closeConfirm, backupsVersion, coverVersions, bumpCover],
+    [
+      api,
+      lib,
+      route,
+      nav.prev,
+      setRoute,
+      selectedKey,
+      openGame,
+      launcher,
+      showLauncher,
+      refresh,
+      scan,
+      scanning,
+      progress,
+      backup,
+      backingUp,
+      toasts,
+      toast,
+      dismissToast,
+      restore,
+      openFile,
+      bundlePath,
+      update,
+      addGame,
+      confirm,
+      confirmState,
+      closeConfirm,
+      backupsVersion,
+      coverVersions,
+      bumpCover,
+    ],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -183,6 +183,23 @@ impl AppState {
         self.backup_into(app, key, label, kind, None)
     }
 
+    /// "Back up now": `None` when the folder holds exactly the newest backup of the
+    /// save being played, so there is nothing new to keep.
+    pub fn backup_now(&self, app: &AppHandle, key: &str, label: Option<String>) -> Result<Option<BackupEntry>, String> {
+        let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
+        let vault = self.vault()?;
+        {
+            let _w = self.work.lock().unwrap();
+            let saves = self.fresh_saves(&game);
+            match self.reconcile(&vault, &game, &saves) {
+                crate::autocheck::Reconciled::UpToDate if !saves.is_empty() => return Ok(None),
+                crate::autocheck::Reconciled::Review => return Err(crate::autocheck::review_message(&game.info.title)),
+                _ => {}
+            }
+        }
+        self.backup_into(app, key, label, BackupKind::Manual, None).map(Some)
+    }
+
     /// Back up one game into `slot` (`None`: the save being played).
     pub fn backup_into(
         &self,

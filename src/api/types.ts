@@ -267,7 +267,8 @@ export interface BatchStep {
 export interface Api {
   getLibrary(): Promise<LibraryPayload>;
   scan(): Promise<LibraryPayload>;
-  backupGame(key: string, label?: string | null): Promise<BackupEntry>;
+  /** Back up now; null when nothing changed since the newest backup of the save being played. */
+  backupGame(key: string, label?: string | null): Promise<BackupEntry | null>;
   backupAllChanged(): Promise<BackupEntry[]>;
   /** Back up the chosen games one after another; one failure doesn't stop the rest. */
   /** Back up games into History, then (with `dest`) pack them into one backup file. */

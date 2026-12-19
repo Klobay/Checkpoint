@@ -88,7 +88,10 @@ function GameBody({ game }: { game: GameView }) {
         icon={<Save size={16} />}
         runningLabel={`Backing up ${game.title}`}
         doneLabel={`${game.title} backed up`}
-        onClick={async () => showFlash((await backup(game)) ? 'success' : 'error')}
+        onClick={async () => {
+          const r = await backup(game);
+          if (r !== 'unchanged') showFlash(r === 'saved' ? 'success' : 'error');
+        }}
       >
         Back up now
       </ProgressButton>
@@ -181,9 +184,7 @@ function GameBody({ game }: { game: GameView }) {
           {game.store === 'xbox' && (
             <div className="callout callout-info">
               <Info size={16} />
-              <span>
-                Xbox app saves live in a protected container. Restoring works reliably on this PC with the same Microsoft account.
-              </span>
+              <span>Xbox app saves live in a protected container. Restoring works reliably on this PC with the same Microsoft account.</span>
             </div>
           )}
         </aside>
@@ -221,7 +222,13 @@ function CoverControls({ game }: { game: GameView }) {
           Change cover…
         </Button>
         {game.customCover && (
-          <Button size="sm" variant="ghost" icon={<Undo2 size={14} />} onClick={() => run(() => api.resetCover(game.key), 'Using the cover found online')} disabled={busy}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Undo2 size={14} />}
+            onClick={() => run(() => api.resetCover(game.key), 'Using the cover found online')}
+            disabled={busy}
+          >
             Use the found cover
           </Button>
         )}
@@ -286,7 +293,8 @@ function ExpandVeil({ game }: { game: GameView }) {
       initial={{ opacity: arriving ? 1 : 0 }}
       animate={{ opacity: 0, transition: { duration: EXPAND.duration * 0.75, ease: [0.4, 0, 0.2, 1], delay: EXPAND.duration * 0.15 } }}
       variants={{
-        gone: (t?: ScreenTransition) => (t?.kind === 'collapse' ? { opacity: [0, 1], transition: { duration: EXPAND.duration * 0.8, ease: [0.4, 0, 0.2, 1] } } : {}),
+        gone: (t?: ScreenTransition) =>
+          t?.kind === 'collapse' ? { opacity: [0, 1], transition: { duration: EXPAND.duration * 0.8, ease: [0.4, 0, 0.2, 1] } } : {},
       }}
       exit="gone"
     >
