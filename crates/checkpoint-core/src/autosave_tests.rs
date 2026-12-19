@@ -149,3 +149,50 @@ fn pending_review_does_nothing() {
     env.vault.set_review(KEY, false).unwrap();
     assert!(!env.vault.slots(KEY).unwrap().review);
 }
+
+fn in_step_now(env: &Env) -> bool {
+    let state = env.vault.slots(KEY).unwrap();
+    let latest = env.vault.latest_in_slot(KEY, &state.active).unwrap().unwrap();
+    crate::vault::in_step(&latest, state.settled.as_ref(), &crate::vault::fingerprint(&live(env)))
+}
+
+#[test]
+fn settle_marks_same_content_with_new_dates_as_backed_up() {
+    let (env, _mid) = env();
+    // Main's files written back with today's date, as a restore does.
+    set_folder(&env, &[("a.sav", "end")]);
+    assert!(!in_step_now(&env), "new dates alone look like a change");
+    assert!(settle(&env.vault, KEY, &live(&env)).unwrap());
+    assert!(in_step_now(&env));
+}
+
+#[test]
+fn settle_only_when_content_matches_newest() {
+    let (env, _mid) = env();
+    // An older state of Main (or anything else) is not what its newest backup holds.
+    set_folder(&env, &[("a.sav", "older")]);
+    assert!(!settle(&env.vault, KEY, &live(&env)).unwrap());
+    assert!(!in_step_now(&env));
+}
+
+#[test]
+fn settled_state_ends_with_next_backup() {
+    let (env, _mid) = env();
+    set_folder(&env, &[("a.sav", "end")]);
+    assert!(settle(&env.vault, KEY, &live(&env)).unwrap());
+    let settled = env.vault.slots(KEY).unwrap().settled.unwrap();
+    set_folder(&env, &[("a.sav", "later")]);
+    backup(&env, None);
+    let latest = env.vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().unwrap();
+    assert!(!crate::vault::in_step(&latest, Some(&settled), &settled.fingerprint));
+}
+
+#[test]
+fn switching_back_after_settle_stores_no_copy() {
+    let (env, mid) = env();
+    do_switch(&env, &mid);
+    assert!(settle(&env.vault, KEY, &live(&env)).unwrap());
+    let before = env.vault.list().unwrap().len();
+    do_switch(&env, MAIN_SLOT);
+    assert_eq!(env.vault.list().unwrap().len(), before, "Mid-game was unchanged: nothing new to keep");
+}

@@ -367,8 +367,8 @@ impl ArchiveReader {
                     None => {
                         let name = path.file_name().unwrap_or_default().to_string_lossy();
                         return Err(Error::msg(format!(
-                            "{name} is part of a Checkpoint history folder and can't be opened on its own. In Checkpoint, open the \
-                             game's History and use Export to make a copy that can."
+                            "{name} is part of a Checkpoint backups folder and can't be opened on its own. In Checkpoint, open the \
+                             game's earlier backups and use Save as a file to make a copy that can."
                         )));
                     }
                 }
@@ -401,14 +401,14 @@ impl ArchiveReader {
             None => Box::new(
                 self.zip
                     .by_name(&entry_name(f))
-                    .map_err(|_| Error::msg(format!("This backup is incomplete: {} is missing from it. Pick another version.", f.path)))?,
+                    .map_err(|_| Error::msg(format!("This backup is incomplete: {} is missing from it. Pick another backup.", f.path)))?,
             ),
         };
         let mut hw = HashingWriter { inner: out, hasher: Sha256::new() };
         io::copy(&mut entry, &mut hw)?;
         if hex::encode(hw.hasher.finalize()) != f.sha256.to_lowercase() {
             return Err(Error::msg(format!(
-                "This backup is damaged: {} doesn't match what was saved. Pick another version. Details: checksum mismatch",
+                "This backup is damaged: {} doesn't match what was saved. Pick another backup. Details: checksum mismatch",
                 f.path
             )));
         }
@@ -416,6 +416,7 @@ impl ArchiveReader {
     }
 
     /// Extract one file to `dest` atomically: temp file in the same folder, verify, rename.
+    /// The file gets the current time, not the date it had when it was backed up.
     pub fn extract_to(&mut self, f: &ArchiveFile, dest: &Path) -> Result<()> {
         let parent = dest.parent().ok_or_else(|| Error::msg("invalid destination"))?;
         std::fs::create_dir_all(parent)?;
@@ -425,8 +426,8 @@ impl ArchiveReader {
             self.copy_verified(f, &mut out)?;
             out.sync_all()?;
             drop(out);
-            let mtime = filetime_from(f.modified);
-            let _ = std::fs::File::options().write(true).open(&tmp).and_then(|h| h.set_modified(mtime));
+            // The file keeps today's date: launchers' cloud sync compares dates, and an
+            // old date can make it put its own copy back over the restored one.
             std::fs::rename(&tmp, dest)?;
             Ok(())
         })();
@@ -444,10 +445,6 @@ impl ArchiveReader {
         }
         Ok(())
     }
-}
-
-fn filetime_from(t: DateTime<Utc>) -> std::time::SystemTime {
-    std::time::SystemTime::from(t)
 }
 
 #[cfg(test)]

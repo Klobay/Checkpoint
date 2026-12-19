@@ -34,6 +34,46 @@ export interface GameView {
   saveCount: number;
   /** False for Xbox app games: their saves can't be swapped safely. */
   canSwitch: boolean;
+  /** A program from the game's install folder is running. */
+  running: boolean;
+  /** How Play starts the game: a launcher link or its program; null: no Play button. */
+  launch: 'url' | 'program' | null;
+  /** Steam Cloud keeps this game's saves. */
+  steamCloud: boolean;
+  /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
+  suggestions: SaveSuggestion[];
+}
+
+/** A folder that may hold a game's saves, and why Checkpoint thinks so. */
+export interface SaveSuggestion {
+  path: string;
+  reason: 'steam' | 'played' | 'name';
+  fileCount: number;
+  size: number;
+  lastModified: string | null;
+}
+
+/** What pressing Play did. */
+export type PlayResult =
+  | { kind: 'launched' }
+  /** Several programs could be the game: pick one, then Play again. */
+  | { kind: 'pick'; candidates: string[] }
+  /** The save folder holds files Checkpoint can't place; the user answers first. */
+  | { kind: 'review'; message: string };
+
+export interface SessionSaved {
+  title: string;
+  save: string;
+}
+
+export interface SessionFailed {
+  title: string;
+  error: string;
+}
+
+/** Checkpoint found where a game saves after it closed. */
+export interface SavesSuggested {
+  title: string;
 }
 
 export interface LibraryPayload {
@@ -267,8 +307,16 @@ export interface BatchStep {
 export interface Api {
   getLibrary(): Promise<LibraryPayload>;
   scan(): Promise<LibraryPayload>;
-  backupGame(key: string, label?: string | null): Promise<BackupEntry>;
+  /** Back up now; null when nothing changed since the newest backup of the save being played. */
+  backupGame(key: string, label?: string | null): Promise<BackupEntry | null>;
   backupAllChanged(): Promise<BackupEntry[]>;
+  /** Start the game with the save being played; `program` picks (and remembers) which program. */
+  playGame(key: string, program?: string | null): Promise<PlayResult>;
+  /** Programs in the game's folder that could be the game. */
+  programCandidates(key: string): Promise<string[]>;
+  /** The program Play starts, when the user picked one. */
+  chosenProgram(key: string): Promise<string | null>;
+  setProgram(key: string, program: string): Promise<void>;
   /** Back up the chosen games one after another; one failure doesn't stop the rest. */
   /** Back up games into History, then (with `dest`) pack them into one backup file. */
   backupGames(keys: string[], includeSettings: boolean, dest: string | null): Promise<BatchResult>;
@@ -293,6 +341,10 @@ export interface Api {
   undoRestore(outcome: RestoreOutcome): Promise<void>;
   addCustomGame(title: string, saveDirs: string[], installDir: string | null, key: string | null): Promise<LibraryPayload>;
   removeCustomGame(key: string): Promise<LibraryPayload>;
+  /** "Use this folder": a suggested folder becomes one of the game's save folders. */
+  useSaveFolder(key: string, path: string): Promise<LibraryPayload>;
+  /** "Not this one": never suggest this folder for this game again. */
+  rejectSaveFolder(key: string, path: string): Promise<LibraryPayload>;
   /** Take a game out of the library; saves and backups stay. */
   removeGame(key: string, permanent: boolean): Promise<LibraryPayload>;
   listRemoved(): Promise<RemovedGame[]>;
@@ -339,6 +391,10 @@ export interface Api {
   pickSaveLocation(defaultName: string, title?: string): Promise<string | null>;
   onProgress(cb: (p: Progress) => void): () => void;
   onLibraryUpdated(cb: () => void): () => void;
+  /** A game closed and its progress was stored in the save being played. */
+  onSessionSaved(cb: (s: SessionSaved) => void): () => void;
+  onSessionFailed(cb: (s: SessionFailed) => void): () => void;
+  onSavesSuggested(cb: (s: SavesSuggested) => void): () => void;
   onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void };

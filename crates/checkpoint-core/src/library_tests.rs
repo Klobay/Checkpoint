@@ -122,7 +122,7 @@ fn store_persists_settings_custom_games_and_activity() {
     let store = AppStore::new(dir.path().to_path_buf());
     let s = store.load_settings();
     assert_eq!(s.schedule_hours, Some(6));
-    assert_eq!(s.retention, 10);
+    assert_eq!(s.retention, 5);
     assert!(s.download_art);
     let mut s2 = s.clone();
     s2.retention = 3;
@@ -264,4 +264,18 @@ fn store_round_trips_removed_games() {
     assert!(store.load_removed().is_empty());
     store.save_removed(&[removed("Old Game", true, "")]).unwrap();
     assert_eq!(store.load_removed()[0].key, "Old Game");
+}
+
+#[test]
+fn steam_games_launch_by_link_even_without_a_store_id() {
+    let (_dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let mut scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    scanned[0].info.store = Store::Steam;
+    scanned[0].info.store_id = None;
+    scanned[0].info.install_dir = std::path::PathBuf::from("C:/Steam/steamapps/common/Old Game");
+    scanned[0].steam_id = Some(42);
+    assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].launch.as_deref(), Some("url"));
+    scanned[0].steam_id = None;
+    assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].launch.as_deref(), Some("program"));
 }

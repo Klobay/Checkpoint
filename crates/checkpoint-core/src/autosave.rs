@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::archive::ArchiveReader;
 use crate::detect::SaveSet;
-use crate::vault::Vault;
+use crate::vault::{fingerprint, Settled, Vault};
 use crate::Result;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +74,23 @@ pub fn matching_slot(vault: &Vault, game_key: &str, live: &SaveSet) -> Result<Op
         }
     }
     Ok(None)
+}
+
+/// After a restore or switch: when the folder holds exactly the newest backup of the
+/// save being played (new dates, same content), remember its state so it doesn't
+/// count as new progress. Otherwise forget any earlier state. Returns whether it matched.
+pub fn settle(vault: &Vault, game_key: &str, live: &SaveSet) -> Result<bool> {
+    let active = vault.slots(game_key)?.active;
+    let latest = vault.latest_in_slot(game_key, &active)?;
+    let settled = match latest {
+        Some(b) if matching_slot(vault, game_key, live)?.as_deref() == Some(active.as_str()) => {
+            Some(Settled { backup: b.id, fingerprint: fingerprint(live) })
+        }
+        _ => None,
+    };
+    let matched = settled.is_some();
+    vault.mark_settled(game_key, settled)?;
+    Ok(matched)
 }
 
 /// Decide what to do with a game whose saves look changed. `played`: the caller

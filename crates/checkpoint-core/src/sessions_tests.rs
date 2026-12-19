@@ -1,0 +1,58 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use chrono::{Duration, Utc};
+
+use super::*;
+use crate::vault::Vault;
+
+fn set(keys: &[&str]) -> HashSet<String> {
+    keys.iter().map(|k| k.to_string()).collect()
+}
+
+#[test]
+fn tracker_starts_and_ends_after_grace() {
+    let t0 = Utc::now();
+    let at = |s: i64| t0 + Duration::seconds(s);
+    let mut t = Tracker::default();
+    assert_eq!(t.update(at(0), &set(&["Game"])), vec![SessionEvent::Started("Game".into())]);
+    assert!(t.is_open("Game") && t.any_open());
+    assert!(t.update(at(5), &set(&["Game"])).is_empty());
+    assert!(t.update(at(10), &set(&[])).is_empty(), "closed for 5 s: still the same session");
+    assert_eq!(t.update(at(16), &set(&[])), vec![SessionEvent::Ended { key: "Game".into(), start: at(0), end: at(5) }]);
+    assert!(!t.any_open());
+}
+
+#[test]
+fn tracker_keeps_session_through_short_gap() {
+    let t0 = Utc::now();
+    let at = |s: i64| t0 + Duration::seconds(s);
+    let mut t = Tracker::default();
+    t.update(at(0), &set(&["Game"]));
+    // A launcher program exits and the game itself starts a few seconds later.
+    assert!(t.update(at(6), &set(&[])).is_empty());
+    assert!(t.update(at(12), &set(&["Game"])).is_empty());
+    assert!(t.is_open("Game"));
+}
+
+#[test]
+fn running_games_matches_install_folder() {
+    let games = vec![("Game".to_string(), PathBuf::from("C:/Games/Game")), ("Other".to_string(), PathBuf::from("C:/Games/Game2"))];
+    let programs = vec![PathBuf::from("C:\\Games\\Game2\\bin\\game2.exe")];
+    assert_eq!(running_games(&programs, &games), set(&["Other"]));
+    let programs = vec![PathBuf::from("c:\\games\\game\\Game.exe")];
+    assert_eq!(running_games(&programs, &games), set(&["Game"]));
+    let none = vec![("Empty".to_string(), PathBuf::new())];
+    assert!(running_games(&programs, &none).is_empty());
+}
+
+#[test]
+fn record_session_is_kept_with_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let start = Utc::now() - Duration::minutes(30);
+    let end = Utc::now();
+    vault.record_session("Game", start, end).unwrap();
+    let s = vault.slots("Game").unwrap().last_session.unwrap();
+    assert_eq!((s.start, s.end), (start, end));
+}

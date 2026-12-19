@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BackToSettings } from '../Settings/BackToSettings';
 import { motion } from 'motion/react';
 import { AlertCircle, Archive, FileDown, RefreshCw, RotateCcw } from 'lucide-react';
 import { useApp } from '../../app/store';
@@ -49,6 +50,7 @@ export function Activity() {
 
   return (
     <div className="activity">
+      <BackToSettings />
       <header className="page-head">
         <div>
           <h1>Activity</h1>

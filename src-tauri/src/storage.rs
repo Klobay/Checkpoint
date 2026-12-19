@@ -39,7 +39,7 @@ pub async fn free_up_space(app: AppHandle, state: State<'_, Arc<AppState>>) -> R
     let r = tauri::async_runtime::spawn_blocking(move || {
         let _w = st.work.lock().unwrap();
         let freed = st.vault()?.free_up_space(st.settings().retention).map_err(|e| e.to_string())?;
-        st.activity(ActivityKind::Backup, "History cleaned up", &format!("{} freed", human_size(freed)), true);
+        st.activity(ActivityKind::Backup, "Old backups cleaned up", &format!("{} freed", human_size(freed)), true);
         Ok(freed)
     })
     .await
@@ -73,8 +73,8 @@ pub fn carry_over(app: AppHandle, state: Arc<AppState>) {
         let freed = before.saturating_sub(vault.usage().unwrap_or(before));
         state.activity(
             ActivityKind::Backup,
-            "History made smaller",
-            &format!("{converted} versions now share unchanged files · {} freed", human_size(freed)),
+            "Backups made smaller",
+            &format!("{converted} backups now share unchanged files · {} freed", human_size(freed)),
             true,
         );
         drop(_w);

@@ -8,6 +8,8 @@ mod autocheck;
 mod batch;
 mod saves;
 mod scheduler;
+mod sessions;
+mod play;
 mod state;
 mod updates;
 
@@ -70,6 +72,7 @@ pub fn run() {
 
             updates::start(app.handle().clone(), state.clone());
             storage::carry_over(app.handle().clone(), state.clone());
+            sessions::start(app.handle().clone(), state.clone());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })
@@ -109,6 +112,8 @@ pub fn run() {
             commands::undo_restore,
             commands::add_custom_game,
             commands::remove_custom_game,
+            commands::use_save_folder,
+            commands::reject_save_folder,
             commands::remove_game,
             commands::set_cover,
             commands::reset_cover,
@@ -131,6 +136,10 @@ pub fn run() {
             commands::update_manifest,
             commands::startup_archive,
             saves::list_saves,
+            play::play_game,
+            play::program_candidates_of,
+            play::chosen_program,
+            play::set_program,
             saves::create_save,
             saves::rename_save,
             saves::delete_save,

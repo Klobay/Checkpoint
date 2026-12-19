@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CLOSE_FIRST } from '../../features/play/play';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from 'motion/react';
 import { Trash2 } from 'lucide-react';
@@ -15,7 +16,7 @@ const MORPH = { duration: 0.22, ease: [0.2, 0, 0, 1] as const };
  * "Hold to remove": a long press fills the button, then the button itself grows into a
  * small window offering a plain or a permanent removal. Saves and backups stay.
  */
-export function RemoveGame({ game }: { game: GameView }) {
+export function RemoveGame({ game, disabled = false }: { game: GameView; disabled?: boolean }) {
   const { api, refresh, toast } = useApp();
   const reduced = useReducedMotion() ?? false;
   const [open, setOpen] = useState(false);
@@ -77,8 +78,10 @@ export function RemoveGame({ game }: { game: GameView }) {
             transition={MORPH}
             className="btn btn-ghost hold-btn"
             style={{ borderRadius: 10 }}
+            animate={{ opacity: disabled ? 0.45 : 1 }}
             aria-label={`Hold to remove ${game.title}`}
-            title="Hold to remove"
+            title={disabled ? CLOSE_FIRST : 'Hold to remove'}
+            disabled={disabled}
             onPointerDown={(e) => {
               if (e.button === 0) start();
             }}

@@ -132,6 +132,26 @@ mod windows {
         std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
     }
 
+    /// Where Windows says a known folder is (it follows OneDrive and moved folders).
+    fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::System::Com::CoTaskMemFree;
+        use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
+        let mut raw: windows_sys::core::PWSTR = std::ptr::null_mut();
+        // SAFETY: on success Windows hands us a NUL-terminated string that we free once.
+        unsafe {
+            let ok = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw) == 0;
+            let path = (ok && !raw.is_null()).then(|| {
+                let len = (0..).take_while(|&i| *raw.add(i) != 0).count();
+                PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(raw, len)))
+            });
+            if !raw.is_null() {
+                CoTaskMemFree(raw as *const _);
+            }
+            path.filter(|p| !p.as_os_str().is_empty())
+        }
+    }
+
     /// `HKEY_CURRENT_USER/Software/X` → `Software\X`
     fn hkcu_subpath(key: &str) -> Option<String> {
         let k = key.replace('/', "\\");
@@ -198,18 +218,22 @@ mod windows {
             sys.processes().values().filter_map(|p| p.exe().map(|e| e.to_path_buf())).collect()
         }
         fn base_context(&self) -> PathContext {
-            let home = env_path("USERPROFILE");
-            let documents = self
-                .reg_str(Hive::CurrentUser, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders", "Personal")
-                .map(PathBuf::from)
+            use windows_sys::Win32::UI::Shell::*;
+            let home = known_folder(&FOLDERID_Profile).or_else(|| env_path("USERPROFILE"));
+            let documents = known_folder(&FOLDERID_Documents)
+                .or_else(|| {
+                    self.reg_str(Hive::CurrentUser, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders", "Personal")
+                        .map(PathBuf::from)
+                })
                 .or_else(|| home.as_ref().map(|h| h.join("Documents")));
             PathContext {
-                local_app_data_low: home.as_ref().map(|h| h.join("AppData").join("LocalLow")),
-                app_data: env_path("APPDATA"),
-                local_app_data: env_path("LOCALAPPDATA"),
+                local_app_data_low: known_folder(&FOLDERID_LocalAppDataLow).or_else(|| home.as_ref().map(|h| h.join("AppData").join("LocalLow"))),
+                app_data: known_folder(&FOLDERID_RoamingAppData).or_else(|| env_path("APPDATA")),
+                local_app_data: known_folder(&FOLDERID_LocalAppData).or_else(|| env_path("LOCALAPPDATA")),
                 documents,
-                public: env_path("PUBLIC"),
-                program_data: env_path("ProgramData"),
+                saved_games: known_folder(&FOLDERID_SavedGames),
+                public: known_folder(&FOLDERID_Public).or_else(|| env_path("PUBLIC")),
+                program_data: known_folder(&FOLDERID_ProgramData).or_else(|| env_path("ProgramData")),
                 win_dir: env_path("SystemRoot").or_else(|| env_path("windir")),
                 os_user: std::env::var("USERNAME").ok(),
                 home,

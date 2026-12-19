@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BackToSettings } from '../Settings/BackToSettings';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, ChevronRight, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
 import { CountUp } from '../../components/CountUp';
@@ -19,7 +20,7 @@ const SETTINGS_KEY = 'checkpoint.backup.includeSettings';
 
 /** Why a game can't be ticked. */
 function blockedReason(g: GameView): string {
-  if (g.status === 'needsReview') return 'Needs a look first';
+  if (g.status === 'needsReview') return 'Pick which save it is first';
   if (g.status === 'restorable') return 'No saves on this PC';
   return 'No saves found';
 }
@@ -46,7 +47,10 @@ export function Backup() {
 
   // Where the backup file goes: the last folder used, with today's date in the name.
   useEffect(() => {
-    api.defaultBackupFile().then(setDest).catch(() => setDest(null));
+    api
+      .defaultBackupFile()
+      .then(setDest)
+      .catch(() => setDest(null));
   }, [api, run.result]);
   const changeDest = async () => {
     const p = await api.pickSaveLocation(dest ?? 'Checkpoint backup.checkpoint', 'Save the backup file');
@@ -135,8 +139,8 @@ export function Backup() {
       title: 'Restore Checkpoint settings?',
       body: (
         <>
-          Settings and the games you added by hand go back to how they were {formatRelative(b.created)} on <strong>{b.machine}</strong>. The history folder stays
-          where it is, and games you added since are kept.
+          Settings and the games you added by hand go back to how they were {formatRelative(b.created)} on <strong>{b.machine}</strong>. The backups folder
+          stays where it is, and games you added since are kept.
         </>
       ),
       confirmLabel: 'Restore settings',
@@ -172,14 +176,15 @@ export function Backup() {
 
   return (
     <div className="backup-page">
+      <BackToSettings />
       <header className="page-head">
         <div>
-          <h1>Backup</h1>
+          <h1>Make a backup file</h1>
           <div className="page-sub">
             {lib
               ? neededCount
-                ? `${plural(neededCount, 'game')} changed since the last backup. Each game you pick gets a new version in history and goes into the backup file.`
-                : 'Every game is backed up. Pick any to save a fresh version.'
+                ? `${plural(neededCount, 'game')} changed since the last backup. Each game you pick is backed up and goes into the backup file.`
+                : 'Every game is backed up. Pick any to back it up again.'
               : 'Loading your library…'}
           </div>
         </div>
@@ -210,7 +215,7 @@ export function Backup() {
           onChange={setSettings}
           disabled={run.running}
           label="Include Checkpoint settings"
-          hint="Your settings and the games you added by hand, saved in the backup file and in history."
+          hint="Your settings and the games you added by hand, saved in the backup file and in the backups folder."
         />
         <div className="pick-settings-foot">
           <span className="faint">{latest ? `Last saved ${formatRelative(latest.created)} on ${latest.machine}` : saved ? 'Not saved yet' : ''}</span>
@@ -284,13 +289,15 @@ export function Backup() {
           Needs a backup only
           <span className="launcher-tag-count">{neededCount}</span>
         </button>
-        <span className="pick-count faint">{count ? (
+        <span className="pick-count faint">
+          {count ? (
             <>
               <CountUp value={count} /> selected
             </>
           ) : (
             'None selected'
-          )}</span>
+          )}
+        </span>
       </div>
 
       <div className="pick-list" role="group" aria-label="Games to back up">
@@ -356,7 +363,11 @@ export function Backup() {
                 run.result && (
                   <>
                     <div className="pick-result-head">
-                      {run.result.failed.length || run.result.settingsError || run.result.fileError ? <AlertTriangle size={18} className="is-warning" /> : <CheckCircle2 size={18} />}
+                      {run.result.failed.length || run.result.settingsError || run.result.fileError ? (
+                        <AlertTriangle size={18} className="is-warning" />
+                      ) : (
+                        <CheckCircle2 size={18} />
+                      )}
                       <span>
                         {run.result.backedUp.length > 0 && `${plural(run.result.backedUp.length, 'game')} backed up`}
                         {run.result.backedUp.length > 0 && run.result.settings && ' · '}

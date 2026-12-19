@@ -31,7 +31,7 @@ describe('statusLine', () => {
     expect(statusLine({ status: 'neverBackedUp', lastBackup: null }, NOW)).toBe('Never backed up');
     expect(statusLine({ status: 'restorable', lastBackup: ago(3600_000) }, NOW)).toBe('Backup ready to restore');
     expect(statusLine({ status: 'noSaves', lastBackup: null }, NOW)).toBe('No saves found');
-    expect(statusLine({ status: 'needsReview', lastBackup: null }, NOW)).toBe('Needs a look');
+    expect(statusLine({ status: 'needsReview', lastBackup: null }, NOW)).toBe('Which save is this?');
   });
   it('marks a save folder that needs a look as a warning', () => {
     expect(statusTone('needsReview')).toBe('warning');
@@ -42,7 +42,7 @@ describe('monogram and store names', () => {
   it('builds two-letter monograms', () => {
     expect(monogram('Hollow Knight')).toBe('HK');
     expect(monogram('celeste')).toBe('CE');
-    expect(monogram("The Elder Scrolls V: Skyrim")).toBe('ES');
+    expect(monogram('The Elder Scrolls V: Skyrim')).toBe('ES');
     expect(monogram('8')).toBe('8');
   });
   it('names stores', () => {

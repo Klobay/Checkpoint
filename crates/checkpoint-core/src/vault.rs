@@ -31,10 +31,8 @@ fn main_slot() -> String {
 pub const SAFETY_PIN_DAYS: i64 = 30;
 /// Objects touched this recently are never cleaned up: a backup may be about to use them.
 const CLEANUP_GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
-/// Beyond the newest versions, one a day is kept for this many days…
+/// Beyond the newest automatic versions, one a day is kept for this many days.
 const DAILY_DAYS: i64 = 7;
-/// …then one a week until this many days.
-const WEEKLY_DAYS: i64 = 35;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,6 +104,28 @@ pub struct SlotState {
     /// The folder changed in a way Checkpoint can't place; the user decides.
     #[serde(default)]
     pub review: bool,
+    /// The folder as a restore or switch left it: same content as a backup, new dates.
+    #[serde(default)]
+    pub settled: Option<Settled>,
+    /// The newest time the game was seen being played.
+    #[serde(default)]
+    pub last_session: Option<PlaySession>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaySession {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+}
+
+/// A save folder whose files match backup `backup` but carry new dates (restored
+/// files get today's date). Its fingerprint then counts as backed up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settled {
+    pub backup: String,
+    pub fingerprint: String,
 }
 
 /// Left on a game by a switch: when, to which save, and whether it was played since.
@@ -125,6 +145,10 @@ struct GameSlots {
     switched: Option<SwitchMark>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     review: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settled: Option<Settled>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_session: Option<PlaySession>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -150,29 +174,24 @@ pub struct GameStorage {
 }
 
 /// Which of one game's versions thinning removes (ids). `entries` newest first.
-/// Per save: the newest `keep` stay; of the rest, the newest of each day stays for
-/// the last week and the newest of each week until five weeks; others go.
-/// Pinned versions and safety copies still within their 30 days are never removed.
+/// Never removed: backups made by hand or imported, pinned ones, safety copies still
+/// within their 30 days, and the newest backup of each save. Of the automatic ones
+/// (and expired safety copies), per save the newest `keep` stay, plus the newest of
+/// each day for the last week; others go.
 pub fn thin(entries: &[BackupEntry], keep: usize, now: DateTime<Utc>) -> Vec<String> {
     let mut per_slot: BTreeMap<&str, Vec<&BackupEntry>> = BTreeMap::new();
-    for e in entries.iter().filter(|e| !e.is_protected(now)) {
+    for e in entries {
         per_slot.entry(e.slot.as_str()).or_default().push(e);
     }
     let mut dropped = Vec::new();
     for list in per_slot.into_values() {
+        let newest = list[0].id.as_str();
+        let automatic = list.iter().filter(|e| matches!(e.kind, BackupKind::Scheduled | BackupKind::Safety) && !e.is_protected(now));
         let mut seen = HashSet::new();
-        for e in list.into_iter().skip(keep) {
+        for e in automatic.skip(keep).filter(|e| e.id != newest) {
             let days = (now - e.created).num_days();
-            let bucket = if days < 1 {
-                None
-            } else if days < DAILY_DAYS {
-                Some(('d', days))
-            } else if days < WEEKLY_DAYS {
-                Some(('w', days / 7))
-            } else {
-                None
-            };
-            if !bucket.is_some_and(|b| seen.insert(b)) {
+            let day = (1..DAILY_DAYS).contains(&days).then_some(days);
+            if !day.is_some_and(|d| seen.insert(d)) {
                 dropped.push(e.id.clone());
             }
         }
@@ -211,6 +230,12 @@ pub fn fingerprint(saves: &SaveSet) -> String {
     hex::encode(Sha256::digest(rows.join("\n").as_bytes()))[..16].to_string()
 }
 
+/// The save folder (fingerprint `fp`) holds what `latest` holds: same dates, or
+/// the same content left by a restore or switch (`settled`).
+pub fn in_step(latest: &BackupEntry, settled: Option<&Settled>, fp: &str) -> bool {
+    latest.fingerprint == fp || settled.is_some_and(|s| s.backup == latest.id && s.fingerprint == fp)
+}
+
 /// Folder-safe slug: lowercase ASCII letters/digits separated by `-`.
 pub fn slug(title: &str) -> String {
     let mut out = String::new();
@@ -242,7 +267,7 @@ impl Vault {
             let parent_ok = root.parent().is_some_and(|p| p.is_dir());
             if !parent_ok {
                 return Err(Error::msg(format!(
-                    "The history folder {} isn't available. Is the drive connected? You can pick another folder in Settings.",
+                    "The backups folder {} isn't available. Is the drive connected? You can pick another folder in Settings.",
                     root.display()
                 )));
             }
@@ -504,9 +529,22 @@ impl Vault {
     }
 
     /// Thin out `game_key`'s versions (see [`thin`]) and clean up. Returns deleted ids.
+    /// First the newest version of every save that loses versions is read back and
+    /// checked; if that fails, nothing is removed and the error is returned.
     pub fn apply_retention(&self, game_key: &str, keep: usize) -> Result<Vec<String>> {
         let mine: Vec<BackupEntry> = self.list()?.into_iter().filter(|e| e.game_key == game_key).collect();
         let removed = thin(&mine, keep, Utc::now());
+        let mut checked = HashSet::new();
+        for id in &removed {
+            let Some(slot) = mine.iter().find(|e| &e.id == id).map(|e| e.slot.as_str()) else { continue };
+            if !checked.insert(slot) {
+                continue;
+            }
+            let newest = mine.iter().find(|e| e.slot == slot).expect("slot has versions");
+            ArchiveReader::open(&newest.path).and_then(|mut r| r.verify()).map_err(|e| {
+                Error::msg(format!("Older backups were kept because the newest one couldn't be read back. {e}"))
+            })?;
+        }
         for id in &removed {
             self.remove(id)?;
         }
@@ -579,7 +617,8 @@ impl Vault {
         keys.sort();
         keys.dedup();
         for key in keys {
-            self.apply_retention(&key, keep)?;
+            // A game whose newest version fails its check keeps everything; the others still go.
+            let _ = self.apply_retention(&key, keep);
         }
         self.gc()?;
         Ok(before.saturating_sub(self.usage()?))
@@ -602,6 +641,8 @@ impl Vault {
                 slots: state.slots.clone(),
                 switched: state.switched.clone(),
                 review: state.review,
+                settled: state.settled.clone(),
+                last_session: state.last_session.clone(),
             },
         );
         let tmp = self.root.join("slots.json.partial");
@@ -638,7 +679,7 @@ impl Vault {
 
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
-        let (switched, review) = (stored.switched, stored.review);
+        let (switched, review, settled, last_session) = (stored.switched, stored.review, stored.settled, stored.last_session);
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -665,7 +706,7 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        SlotState { active, slots, switched, review }
+        SlotState { active, slots, switched, review, settled, last_session }
     }
 
     fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
@@ -697,6 +738,16 @@ impl Vault {
 
     pub fn set_review(&self, game_key: &str, review: bool) -> Result<()> {
         self.update_state(game_key, |s| s.review = review)
+    }
+
+    /// Keep the newest play session of a game.
+    pub fn record_session(&self, game_key: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<()> {
+        self.update_state(game_key, |s| s.last_session = Some(PlaySession { start, end }))
+    }
+
+    /// Record (or clear) the folder state a restore or switch left (see [`Settled`]).
+    pub fn mark_settled(&self, game_key: &str, settled: Option<Settled>) -> Result<()> {
+        self.update_state(game_key, |s| s.settled = settled)
     }
 
     pub fn create_slot(&self, game_key: &str, name: &str) -> Result<Slot> {

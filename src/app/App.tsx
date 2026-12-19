@@ -6,7 +6,6 @@ import { Sidebar } from './Sidebar';
 import { Toasts } from './Toasts';
 import { SPLASH_ZOOM, Splash } from './Splash';
 import { Library } from '../screens/Library/Library';
-import { Vault } from '../screens/Vault/Vault';
 import { Backup } from '../screens/Backup/Backup';
 import { Import } from '../screens/Import/Import';
 import { Activity } from '../screens/Activity/Activity';
@@ -21,13 +20,13 @@ import { getExpandOrigin, screenTransition } from '../lib/expand';
 const SCREENS: Record<Route, () => React.JSX.Element | null> = {
   library: Library,
   game: GamePage,
-  vault: Vault,
   backup: Backup,
   import: Import,
   activity: Activity,
   settings: SettingsScreen,
 };
-const ORDER: Route[] = ['library', 'vault', 'backup', 'import', 'activity', 'settings'];
+/** Ctrl+1 and Ctrl+2. */
+const KEYS: Route[] = ['library', 'settings'];
 
 type Intro = 'splash' | 'reveal' | 'done';
 const prefersReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,14 +43,14 @@ export function App() {
   const layered = t.kind === 'expand' || t.kind === 'collapse';
   const Screen = SCREENS[route];
 
-  // Ctrl+1..6 jumps between sections.
+  // Ctrl+1 and Ctrl+2 jump between the Library and Settings.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.shiftKey) return;
       const i = Number(e.key) - 1;
-      if (i >= 0 && i < ORDER.length) {
+      if (i >= 0 && i < KEYS.length) {
         e.preventDefault();
-        navigate(ORDER[i]);
+        navigate(KEYS[i]);
       }
     };
     window.addEventListener('keydown', onKey);

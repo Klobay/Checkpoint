@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, FileText, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
+import { DatabaseBackup, Download, FileDown, FileText, FolderOpen, Plus, RefreshCw, ScrollText, X } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { AppInfo, RemovedGame, Settings } from '../../api';
 import { Button } from '../../components/Button';
@@ -33,7 +33,7 @@ const SCHEDULES: { value: string; label: string }[] = [
 ];
 
 export function SettingsScreen() {
-  const { api, toast, lib, refresh, scan } = useApp();
+  const { api, toast, lib, refresh, scan, navigate } = useApp();
   const [s, setS] = useState<Settings | null>(null);
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [checking, setChecking] = useState(false);
@@ -132,7 +132,7 @@ export function SettingsScreen() {
   if (!s) return null;
 
   const pickVault = async () => {
-    const dir = await api.pickFolder('Choose a folder for your history');
+    const dir = await api.pickFolder('Choose a folder for your backups');
     if (dir) save({ ...s, vaultDir: dir }, 'History folder changed');
   };
   const addRoot = async () => {
@@ -172,8 +172,22 @@ export function SettingsScreen() {
       </header>
 
       <Section
-        title="History"
-        desc="Where Checkpoint keeps every version of your saves: scheduled backups, backups you made, and safety copies taken before a restore. A second drive or a synced folder keeps them safe if this drive fails."
+        title="Move to another PC"
+        desc="Put the saves of many games in one backup file, then open it on the other PC (or after reinstalling Windows) to bring them back."
+      >
+        <div className="button-row">
+          <Button icon={<DatabaseBackup size={16} />} onClick={() => navigate('backup')}>
+            Make a backup file…
+          </Button>
+          <Button icon={<FileDown size={16} />} onClick={() => navigate('import')}>
+            Open a backup file…
+          </Button>
+        </div>
+      </Section>
+
+      <Section
+        title="Backups folder"
+        desc="Where Checkpoint keeps every backup of your saves: automatic ones, ones you made, and the ones made before a restore. A second drive or a synced folder keeps them safe if this drive fails."
       >
         <div className="path-row">
           <span className="mono selectable truncate">{lib?.vaultDir ?? s.vaultDir ?? 'Documents\\Checkpoint\\Vault'}</span>
@@ -183,7 +197,7 @@ export function SettingsScreen() {
           </Button>
         </div>
         {s.vaultDir && (
-          <button className="link-btn" onClick={() => save({ ...s, vaultDir: null }, 'Using the default history folder')}>
+          <button className="link-btn" onClick={() => save({ ...s, vaultDir: null }, 'Using the default backups folder')}>
             Use the default location
           </button>
         )}
@@ -205,7 +219,7 @@ export function SettingsScreen() {
             />
           </div>
           <label className="field">
-            <span className="field-label">Versions kept per save</span>
+            <span className="field-label">Automatic backups kept per save</span>
             <input
               className="input"
               type="number"
@@ -223,8 +237,8 @@ export function SettingsScreen() {
           </label>
         </div>
         <p className="settings-note">
-          Beyond these, one version a day is kept for the last week and one a week for the last month. Pinned backups and safety copies are never removed
-          automatically.
+          Beyond these, one a day is kept for the last week. Backups you make yourself, ones kept forever, ones made before a restore and the newest backup of
+          each save are never removed automatically.
         </p>
         <Switch
           id="tray"
@@ -321,6 +335,12 @@ export function SettingsScreen() {
         )}
         <Button size="sm" icon={<RefreshCw size={14} className={checking ? 'spin' : ''} />} onClick={checkManifest} disabled={checking}>
           {checking ? 'Checking…' : 'Check for database updates'}
+        </Button>
+      </Section>
+
+      <Section title="Activity" desc="Everything Checkpoint did: backups, restores, and any problems with what to do about them.">
+        <Button size="sm" icon={<ScrollText size={14} />} onClick={() => navigate('activity')}>
+          Open activity
         </Button>
       </Section>
 

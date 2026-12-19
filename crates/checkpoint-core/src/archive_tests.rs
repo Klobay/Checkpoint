@@ -144,7 +144,7 @@ fn stored_archive_copied_out_alone_explains_itself() {
     let loose = dir.path().join("loose.checkpoint");
     fs::copy(&dest, &loose).unwrap();
     let err = ArchiveReader::open(&loose).err().unwrap().to_string();
-    assert!(err.contains("Export"), "{err}");
+    assert!(err.contains("Save as a file"), "{err}");
 }
 
 #[test]
@@ -195,4 +195,29 @@ fn converting_a_damaged_archive_leaves_it_alone() {
     let before = fs::read(&dest).unwrap();
     assert!(convert_to_stored(&dest, &objects).is_err());
     assert_eq!(fs::read(&dest).unwrap(), before);
+}
+
+#[test]
+fn extract_writes_current_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = sample_saves(dir.path());
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800); // 2020-01-01
+    for f in &saves.files {
+        fs::File::options().write(true).open(&f.abs).unwrap().set_modified(old).unwrap();
+    }
+    let saves = {
+        let mut s = SaveSet::default();
+        s.add_dir("<winAppData>/Studio/Game", &dir.path().join("AppData/Roaming/Studio/Game"));
+        s
+    };
+    let dest = dir.path().join("out.checkpoint");
+    write_archive(&dest, meta(), &saves, &mut |_, _| {}).unwrap();
+    let mut r = ArchiveReader::open(&dest).unwrap();
+    assert!(r.manifest.files.iter().all(|f| f.modified.timestamp() == 1_577_836_800));
+    let start = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
+    let file = r.manifest.files[0].clone();
+    let out = dir.path().join("restore/file");
+    r.extract_to(&file, &out).unwrap();
+    // Launchers' cloud sync compares dates: restored files must look new.
+    assert!(fs::metadata(&out).unwrap().modified().unwrap() >= start);
 }

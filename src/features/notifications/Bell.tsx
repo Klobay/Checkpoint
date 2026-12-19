@@ -84,7 +84,7 @@ export function Bell() {
       toast({
         tone: 'success',
         title: `${plural(done.length, 'game')} backed up`,
-        detail: 'Their saves are in your history.',
+        detail: 'Their backups are still kept.',
       });
       refresh();
     } catch (e) {
@@ -190,7 +190,7 @@ export function Bell() {
                 >
                   {n.review.length > 0 && (
                     <motion.section variants={{ shown: { transition: { staggerChildren: 0.03 } } }}>
-                      <h4 className="bell-section tone-warning">Needs a look</h4>
+                      <h4 className="bell-section tone-warning">Which save is this?</h4>
                       <ul>
                         {n.review.map((g) =>
                           row(g, 'Pick which save is in its folder', {
@@ -227,7 +227,7 @@ export function Bell() {
                       <h4 className="bell-section tone-info">Ready to restore</h4>
                       <ul>
                         {n.restore.map((g) =>
-                          row(g, 'A backup is waiting in your history', {
+                          row(g, 'A backup is ready to restore', {
                             label: 'Open',
                             run: () => go(g),
                           }),

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChangeProgram, PlayButton } from '../../features/play/PlayButton';
+import { canPlay, CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
-import { ArrowLeft, FolderOpen, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
+import { ArrowLeft, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
@@ -12,6 +14,7 @@ import { Cover } from '../../components/Cover';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { RemoveGame } from './RemoveGame';
+import { SaveLocations } from './SaveLocations';
 import { errorText } from '../../lib/errors';
 import { EXPAND } from '../../lib/motion';
 import { flip, getExpandOrigin, type ScreenTransition } from '../../lib/expand';
@@ -27,7 +30,10 @@ function explain(g: GameView): string {
     case 'restorable':
       return 'There are no saves for this game on this PC. Restore a backup to pick up where you left off.';
     case 'noSaves':
-      return "Checkpoint couldn't find save files for this game. If you know where they are, add the folder.";
+      if (g.suggestions.length > 0) return 'Checkpoint may have found them. Check the folders under "Where are the saves?".';
+      return g.launch
+        ? "Checkpoint couldn't find save files for this game yet. Add the folder, or press Play and Checkpoint watches where the game saves."
+        : "Checkpoint couldn't find save files for this game. If you know where they are, add the folder.";
     case 'needsReview':
       return "The save folder changed in a way Checkpoint can't match to one of your saves. Say where the files belong, under Saves, before backing up.";
   }
@@ -47,7 +53,7 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { backup, backingUp, openRestore, openAddGame, api, navigate, launcher, lib, progress } = useApp();
+  const { backup, backingUp, openRestore, openAddGame, navigate, launcher, lib, progress } = useApp();
   const [flash, showFlash] = useDoneFlash();
   const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
@@ -72,9 +78,17 @@ function GameBody({ game }: { game: GameView }) {
 
   const restoreLatest = () => latest && openRestore({ archive: latest.path, mode: 'vault', gameKey: game.key });
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
+  // When the game can be played and its saves are on disk, Play is the main action.
+  const playFirst = canPlay(game) && ['protected', 'changed', 'neverBackedUp'].includes(game.status);
   const primary =
     game.status === 'restorable' ? (
-      <Button variant="primary" icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest}>
+      <Button
+        variant="primary"
+        icon={<RotateCcw size={16} />}
+        onClick={restoreLatest}
+        disabled={!latest || game.running}
+        title={game.running ? CLOSE_FIRST : undefined}
+      >
         Restore latest backup
       </Button>
     ) : game.status === 'needsReview' ? null : game.status === 'noSaves' ? (
@@ -86,9 +100,13 @@ function GameBody({ game }: { game: GameView }) {
         phase={busy ? 'running' : (flash ?? 'idle')}
         progress={progress?.op === 'backup' && progress.label === game.title ? progress.done / Math.max(1, progress.total) : null}
         icon={<Save size={16} />}
+        variant={playFirst ? 'secondary' : 'primary'}
         runningLabel={`Backing up ${game.title}`}
         doneLabel={`${game.title} backed up`}
-        onClick={async () => showFlash((await backup(game)) ? 'success' : 'error')}
+        onClick={async () => {
+          const r = await backup(game);
+          if (r !== 'unchanged') showFlash(r === 'saved' ? 'success' : 'error');
+        }}
       >
         Back up now
       </ProgressButton>
@@ -122,9 +140,11 @@ function GameBody({ game }: { game: GameView }) {
           <p className="detail-explain">{explain(game)}</p>
 
           <div className="detail-actions">
+            {playFirst && <PlayButton game={game} primary />}
             {primary}
+            {!playFirst && <PlayButton game={game} />}
             {game.status !== 'restorable' && (
-              <Button icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest}>
+              <Button icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest || game.running} title={game.running ? CLOSE_FIRST : undefined}>
                 Restore…
               </Button>
             )}
@@ -133,7 +153,8 @@ function GameBody({ game }: { game: GameView }) {
                 Add folder
               </Button>
             )}
-            <RemoveGame game={game} />
+            <RemoveGame game={game} disabled={game.running} />
+            <ChangeProgram game={game} />
           </div>
         </div>
       </header>
@@ -155,35 +176,20 @@ function GameBody({ game }: { game: GameView }) {
                 <dd>{formatRelative(game.lastModified)}</dd>
               </div>
               <div>
-                <dt>Versions</dt>
+                <dt>Backups</dt>
                 <dd>{game.backupCount}</dd>
               </div>
             </dl>
           )}
 
-          {game.roots.length > 0 && (
-            <div className="locations">
-              <h3 className="section-label">Save location{game.roots.length > 1 ? 's' : ''}</h3>
-              {game.roots.map((r) => (
-                <div className="location" key={r.path}>
-                  <span className="mono selectable location-path" title={r.template}>
-                    {r.path}
-                  </span>
-                  <Button size="sm" variant="ghost" label="Open folder" icon={<FolderOpen size={14} />} onClick={() => api.openPath(r.path)} />
-                </div>
-              ))}
-              {game.registryKeys.length > 0 && <div className="faint location-note">Also includes {plural(game.registryKeys.length, 'registry key')}.</div>}
-            </div>
-          )}
+          <SaveLocations game={game} />
 
           <CoverControls game={game} />
 
           {game.store === 'xbox' && (
             <div className="callout callout-info">
               <Info size={16} />
-              <span>
-                Xbox app saves live in a protected container. Restoring works reliably on this PC with the same Microsoft account.
-              </span>
+              <span>Xbox app saves live in a protected container. Restoring works reliably on this PC with the same Microsoft account.</span>
             </div>
           )}
         </aside>
@@ -221,7 +227,13 @@ function CoverControls({ game }: { game: GameView }) {
           Change cover…
         </Button>
         {game.customCover && (
-          <Button size="sm" variant="ghost" icon={<Undo2 size={14} />} onClick={() => run(() => api.resetCover(game.key), 'Using the cover found online')} disabled={busy}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Undo2 size={14} />}
+            onClick={() => run(() => api.resetCover(game.key), 'Using the cover found online')}
+            disabled={busy}
+          >
             Use the found cover
           </Button>
         )}
@@ -286,7 +298,8 @@ function ExpandVeil({ game }: { game: GameView }) {
       initial={{ opacity: arriving ? 1 : 0 }}
       animate={{ opacity: 0, transition: { duration: EXPAND.duration * 0.75, ease: [0.4, 0, 0.2, 1], delay: EXPAND.duration * 0.15 } }}
       variants={{
-        gone: (t?: ScreenTransition) => (t?.kind === 'collapse' ? { opacity: [0, 1], transition: { duration: EXPAND.duration * 0.8, ease: [0.4, 0, 0.2, 1] } } : {}),
+        gone: (t?: ScreenTransition) =>
+          t?.kind === 'collapse' ? { opacity: [0, 1], transition: { duration: EXPAND.duration * 0.8, ease: [0.4, 0, 0.2, 1] } } : {},
       }}
       exit="gone"
     >

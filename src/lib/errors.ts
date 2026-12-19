@@ -21,7 +21,7 @@ const RAW: [RegExp, string][] = [
   ],
   [
     /os error (112|39|28)\)|not enough space|no space left|disk is full/i,
-    'The drive is full. Free some space, or choose a history folder on another drive in Settings, then try again.',
+    'The drive is full. Free some space, or choose a backups folder on another drive in Settings, then try again.',
   ],
   [
     /os error [23]\)|cannot find the (file|path)|no such file/i,
@@ -29,11 +29,11 @@ const RAW: [RegExp, string][] = [
   ],
   [
     /failed to fetch|network|timed? ?out|dns|connection (refused|reset)|unreachable/i,
-    'Checkpoint couldn\'t connect. Check your internet connection and try again.',
+    "Checkpoint couldn't connect. Check your internet connection and try again.",
   ],
   [
     /invalid zip|not a zip|invalid archive|checksum/i,
-    "This backup file is damaged or isn't a Checkpoint backup. Pick another version, or check the file finished copying.",
+    "This backup file is damaged or isn't a Checkpoint backup. Pick another backup, or check the file finished copying.",
   ],
 ];
 

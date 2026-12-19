@@ -91,7 +91,7 @@ pub fn load_from_vault(vault_dir: &Path, path: &Path) -> Result<AppBackup> {
         && path.components().all(|c| !matches!(c, std::path::Component::ParentDir));
     if !in_vault {
         return Err(Error::msg(format!(
-            "That settings backup isn't in your history folder. Pick one from the list. Details: {}",
+            "That settings backup isn't in your backups folder. Pick one from the list. Details: {}",
             path.display()
         )));
     }

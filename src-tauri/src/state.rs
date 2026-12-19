@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use checkpoint_core::archive::ArchiveGame;
+use checkpoint_core::find::guess;
+use checkpoint_core::find::suggestions::{summarize, wanted_for, Reason};
 use checkpoint_core::library::{self, ActivityKind, AppStore, CustomGame, GameStatus, GameView, ScannedGame, Settings};
 use checkpoint_core::manifest::{Manifest, ManifestIndex};
 use checkpoint_core::platform::{self, Platform};
@@ -31,6 +33,10 @@ pub struct AppState {
     pub startup_archive: Mutex<Option<PathBuf>>,
     /// When `check_now` last ran.
     pub last_check: Mutex<Option<std::time::Instant>>,
+    /// Games being played now (see `sessions.rs`).
+    pub sessions: Mutex<checkpoint_core::sessions::Tracker>,
+    /// A game Play started, and when: checked often until it shows up.
+    pub play_pending: Mutex<Option<(String, std::time::Instant)>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -72,6 +78,8 @@ impl AppState {
             store,
             work: Mutex::new(()),
             last_check: Mutex::new(None),
+            sessions: Mutex::new(Default::default()),
+            play_pending: Mutex::new(None),
             startup_archive: Mutex::new(
                 std::env::args_os()
                     .skip(1)
@@ -130,9 +138,21 @@ impl AppState {
             Err(e) => (vec![], Default::default(), Some(e), 0),
         };
         let mut games = library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed());
+        let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref());
+        let sessions = self.sessions.lock().unwrap();
+        let guesses = self.store.load_suggestions();
         for g in &mut games {
+            if g.roots.is_empty() {
+                g.suggestions = guesses.for_game(&g.key).into_iter().map(|(p, r)| summarize(&p, r)).collect();
+            }
             g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
+            g.running = sessions.is_open(&g.key);
+            g.steam_cloud = match (&steam, g.steam_id) {
+                (Some(root), Some(id)) => checkpoint_core::detect::steam::has_cloud(root, &id.to_string()),
+                _ => false,
+            };
         }
+        drop(sessions);
         LibraryPayload {
             games,
             scanned_at: *self.scanned_at.lock().unwrap(),
@@ -160,6 +180,7 @@ impl AppState {
             let _ = self.store.save_removed(&still);
         }
         let _ = self.store.write_text("scan-report.txt", &library::scan_report(self.platform.as_ref(), &settings, &result));
+        self.guess_by_name(&result);
         let count = result.iter().filter(|g| !g.saves.is_empty()).count();
         *self.scanned.lock().unwrap() = result;
         *self.scanned_at.lock().unwrap() = Some(chrono::Utc::now());
@@ -174,6 +195,36 @@ impl AppState {
         lib
     }
 
+    /// For games with no save folder found: Steam Cloud's unclear folders and folders
+    /// named like the game become suggestions.
+    fn guess_by_name(&self, games: &[ScannedGame]) {
+        let ctx = self.platform.base_context();
+        let search = guess::search_folders(&ctx);
+        let mut sugg = self.store.load_suggestions();
+        for g in games.iter().filter(|g| wanted_for(g)) {
+            sugg.offer(&g.info.key, &g.cloud_guesses, Reason::Steam);
+            let mut names = vec![g.info.title.clone()];
+            names.extend(g.info.install_dir.file_name().map(|n| n.to_string_lossy().into_owned()));
+            names.extend(guess::program_names(&g.info.install_dir));
+            sugg.offer(&g.info.key, &guess::by_name(&search, &names), Reason::Name);
+        }
+        let _ = self.store.save_suggestions(&sugg);
+    }
+
+    /// A game with no save folder was closed: folders that changed while it ran become
+    /// suggestions. True when there is something new to show.
+    pub fn guess_after_play(&self, key: &str, start: chrono::DateTime<chrono::Utc>, end: chrono::DateTime<chrono::Utc>) -> bool {
+        let Some(game) = self.find_scanned(key) else { return false };
+        if !wanted_for(&game) {
+            return false;
+        }
+        let search = guess::search_folders(&self.platform.base_context());
+        let changed = guess::changed_during(&search, Some(&game.info.install_dir), start, end);
+        let mut sugg = self.store.load_suggestions();
+        let news = sugg.offer(key, &changed, Reason::Played);
+        news && self.store.save_suggestions(&sugg).is_ok()
+    }
+
     pub fn find_scanned(&self, key: &str) -> Option<ScannedGame> {
         self.scanned.lock().unwrap().iter().find(|g| g.info.key == key).cloned()
     }
@@ -181,6 +232,33 @@ impl AppState {
     /// Back up one game. `kind` is Manual or Scheduled.
     pub fn backup_game(&self, app: &AppHandle, key: &str, label: Option<String>, kind: BackupKind) -> Result<BackupEntry, String> {
         self.backup_into(app, key, label, kind, None)
+    }
+
+    /// Back up the save being played if the folder holds anything new. `None` when it
+    /// holds exactly the newest backup (new dates are then remembered, so the game
+    /// stops showing as changed) or no files at all.
+    pub fn backup_if_new(&self, app: &AppHandle, key: &str, label: Option<String>, kind: BackupKind) -> Result<Option<BackupEntry>, String> {
+        let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
+        let vault = self.vault()?;
+        {
+            let _w = self.work.lock().unwrap();
+            let saves = self.fresh_saves(&game);
+            if saves.is_empty() {
+                return Ok(None);
+            }
+            match self.reconcile(&vault, &game, &saves) {
+                crate::autocheck::Reconciled::UpToDate => {
+                    let _ = checkpoint_core::autosave::settle(&vault, key, &saves);
+                    if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
+                        g.saves = saves;
+                    }
+                    return Ok(None);
+                }
+                crate::autocheck::Reconciled::Review => return Err(crate::autocheck::review_message(&game.info.title)),
+                crate::autocheck::Reconciled::Ready => {}
+            }
+        }
+        self.backup_into(app, key, label, kind, None).map(Some)
     }
 
     /// Back up one game into `slot` (`None`: the save being played).
@@ -233,7 +311,7 @@ impl AppState {
             // The switch's files are now stored as progress in the save being played.
             let _ = vault.clear_switch(key);
         }
-        let _ = vault.apply_retention(key, self.settings().retention);
+        self.thin(&vault, key, &title);
         // Keep the cached scan in step with what was archived.
         if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
             g.saves = saves;
@@ -261,6 +339,12 @@ impl AppState {
             None => checkpoint_core::detect::SaveSet::default(),
         };
         saves.registry_keys.retain(|k| self.platform.reg_export(k).is_some());
+        let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref());
+        if let (Some(steam), Some(id), false) = (&steam, game.steam_id, game.info.store == library::Store::SavesOnly) {
+            use checkpoint_core::find::steam_cloud::{add_cloud_folders, cloud_folders};
+            let gctx = ctx.for_game(Some(game.info.root.clone()), Some(game.info.install_dir.clone()));
+            add_cloud_folders(&mut saves, &cloud_folders(steam, id, Some(&game.info.install_dir), &gctx), &gctx);
+        }
         if game.custom {
             for c in self.store.load_custom().iter().filter(|c| c.key == game.info.key) {
                 let gctx = ctx.for_game(None, c.install_dir.clone());
@@ -295,17 +379,9 @@ impl AppState {
             .filter(|g| self.running_program(g.install_dir.as_deref()).is_none())
             .map(|g| g.key)
             .collect();
-        keys.iter()
-            // Skip games waiting for the user. Same content with new timestamps (or a save
-            // just recognised) is still backed up, so the game stops showing as changed.
-            .filter(|k| {
-                matches!(
-                    self.reconcile_key(k),
-                    Some(crate::autocheck::Reconciled::Ready | crate::autocheck::Reconciled::UpToDate)
-                )
-            })
-            .filter_map(|k| self.backup_game(app, k, None, kind).ok())
-            .collect()
+        // Games waiting for the user are skipped; same content with new dates is
+        // remembered rather than stored again.
+        keys.iter().filter_map(|k| self.backup_if_new(app, k, None, kind).ok().flatten()).collect()
     }
 
     /// Without scheduled backups, still recognise saves put back by a launcher and
@@ -322,6 +398,21 @@ impl AppState {
         for k in keys {
             self.reconcile_key(&k);
         }
+    }
+
+    /// Thin a game's history; a failed check is reported and keeps every version.
+    pub fn thin(&self, vault: &checkpoint_core::vault::Vault, key: &str, title: &str) {
+        if let Err(e) = vault.apply_retention(key, self.settings().retention) {
+            self.activity(ActivityKind::Error, &format!("Old backups of {title} were kept"), &e.to_string(), false);
+        }
+    }
+
+    /// After files were written into a game's save folder: when they are the newest
+    /// backup of the save being played, their new dates don't count as progress.
+    pub fn settle(&self, key: &str) {
+        let (Some(game), Ok(vault)) = (self.find_scanned(key), self.vault()) else { return };
+        let saves = self.fresh_saves(&game);
+        let _ = checkpoint_core::autosave::settle(&vault, key, &saves);
     }
 
     /// Name of the game's program if it is running.

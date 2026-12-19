@@ -1,7 +1,7 @@
 //! App state on disk (settings, manually added games, activity log) and the
 //! library: scanning everything and turning it into what the UI shows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::detect::Store;
 use crate::detect::{detect_installed, detect_saves_only, find_saves, InstalledGame, SaveSet};
+use crate::find::steam_cloud::{add_cloud_folders, cloud_folders};
 use crate::manifest::{Manifest, ManifestIndex};
 use crate::paths::templatize;
 use crate::platform::Platform;
-use crate::vault::{fingerprint, BackupEntry, SlotState, MAIN_SLOT, MAIN_SLOT_NAME};
+use crate::vault::{fingerprint, in_step, BackupEntry, SlotState, MAIN_SLOT, MAIN_SLOT_NAME};
 use crate::Result;
 
 pub const ACTIVITY_CAP: usize = 500;
@@ -26,7 +27,8 @@ pub struct Settings {
     pub scan_roots: Vec<PathBuf>,
     /// Scheduled backup interval; `None` = off.
     pub schedule_hours: Option<u32>,
-    /// Unpinned versions kept per game.
+    /// Automatic backups kept per save (beyond one a day for a week). Backups made by
+    /// hand, pinned ones and the newest of each save are never removed.
     pub retention: usize,
     /// Look up missing cover art online (Steam store, GOG catalog).
     pub download_art: bool,
@@ -46,7 +48,7 @@ impl Default for Settings {
             vault_dir: None,
             scan_roots: vec![],
             schedule_hours: Some(6),
-            retention: 10,
+            retention: 5,
             download_art: true,
             backup_dir: None,
             tray: false,
@@ -189,6 +191,19 @@ impl AppStore {
         self.write("activity.json", &all)?;
         Ok(entry)
     }
+    /// The program the user picked to start each game (game key to path).
+    pub fn load_suggestions(&self) -> crate::find::suggestions::Suggestions {
+        self.read("suggestions.json")
+    }
+    pub fn save_suggestions(&self, s: &crate::find::suggestions::Suggestions) -> Result<()> {
+        self.write("suggestions.json", s)
+    }
+    pub fn load_programs(&self) -> BTreeMap<String, PathBuf> {
+        self.read("programs.json")
+    }
+    pub fn save_programs(&self, programs: &BTreeMap<String, PathBuf>) -> Result<()> {
+        self.write("programs.json", programs)
+    }
     pub fn load_scan_cache(&self) -> Vec<ScannedGame> {
         self.read("scan-cache.json")
     }
@@ -203,6 +218,9 @@ pub struct ScannedGame {
     pub saves: SaveSet,
     pub steam_id: Option<u32>,
     pub custom: bool,
+    /// Folders Steam Cloud lists that exist in more than one place (for the user to confirm).
+    #[serde(default)]
+    pub cloud_guesses: Vec<PathBuf>,
 }
 
 /// A plain-text account of where the last scan looked and what it found, so a wrong
@@ -263,6 +281,7 @@ pub fn scan(
     progress("Looking for installed games");
     let installed = detect_installed(platform, idx, &settings.scan_roots);
     progress("Finding save files");
+    let steam = crate::detect::steam::steam_root(platform);
     let mut out: Vec<ScannedGame> = installed
         .into_iter()
         .map(|g| {
@@ -274,7 +293,14 @@ pub fn scan(
             let steam_id = manifest.games.get(&g.key).and_then(|e| e.steam.first().copied()).or_else(|| {
                 (g.store == Store::Steam).then(|| g.store_id.as_deref().and_then(|s| s.parse().ok())).flatten()
             });
-            ScannedGame { info: g, saves, steam_id, custom: false }
+            let mut cloud_guesses = Vec::new();
+            if let (Some(steam), Some(id)) = (&steam, steam_id) {
+                let gctx = ctx.for_game(Some(g.root.clone()), Some(g.install_dir.clone()));
+                let located = cloud_folders(steam, id, Some(&g.install_dir), &gctx);
+                add_cloud_folders(&mut saves, &located, &gctx);
+                cloud_guesses = located.ambiguous;
+            }
+            ScannedGame { info: g, saves, steam_id, custom: false, cloud_guesses }
         })
         .collect();
 
@@ -294,6 +320,7 @@ pub fn scan(
             },
             saves,
             custom: false,
+            cloud_guesses: Vec::new(),
         });
     }
 
@@ -314,6 +341,7 @@ pub fn scan(
                     saves: SaveSet::default(),
                     steam_id: None,
                     custom: true,
+                    cloud_guesses: Vec::new(),
                 });
                 out.len() - 1
             }
@@ -383,6 +411,18 @@ pub struct GameView {
     pub save_count: usize,
     /// False for Xbox app games: their saves live in a store that can't be swapped safely.
     pub can_switch: bool,
+    /// A program from the game's install folder is running (filled in by the app).
+    #[serde(default)]
+    pub running: bool,
+    /// How Play starts the game: "url" (a launcher link) or "program"; `None`: no Play.
+    #[serde(default)]
+    pub launch: Option<String>,
+    /// Steam Cloud keeps this game's saves (filled in by the app).
+    #[serde(default)]
+    pub steam_cloud: bool,
+    /// Folders that may be this game's saves, for the user to confirm (filled in by the app).
+    #[serde(default)]
+    pub suggestions: Vec<crate::find::suggestions::SaveSuggestion>,
 }
 
 /// Combine scan results with the vault's backups into one entry per game,
@@ -424,7 +464,9 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             } else {
                 match latest {
                     None => GameStatus::NeverBackedUp,
-                    Some(b) if b.fingerprint == fingerprint(&g.saves) => GameStatus::Protected,
+                    Some(b) if in_step(b, slots.get(&g.info.key).and_then(|s| s.settled.as_ref()), &fingerprint(&g.saves)) => {
+                        GameStatus::Protected
+                    }
                     Some(_) => GameStatus::Changed,
                 }
             };
@@ -451,6 +493,13 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 active_save: save_info(&g.info.key).0,
                 save_count: save_info(&g.info.key).1,
                 can_switch: g.info.store != Store::Xbox,
+                running: false,
+                launch: {
+                    let id = g.info.store_id.clone().or_else(|| (g.info.store == Store::Steam).then(|| g.steam_id.map(|i| i.to_string())).flatten());
+                    crate::launch::launch_kind(g.info.store, id.as_deref(), &g.info.install_dir).map(String::from)
+                },
+                steam_cloud: false,
+                suggestions: Vec::new(),
             }
         })
         .collect();
@@ -482,6 +531,10 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             active_save: save_info(key).0,
             save_count: save_info(key).1,
             can_switch: true,
+            running: false,
+            launch: None,
+            steam_cloud: false,
+            suggestions: Vec::new(),
         });
     }
     views.sort_by_key(|v| v.title.to_lowercase());

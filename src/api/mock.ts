@@ -8,6 +8,7 @@ import type {
   AppBackupInfo,
   BatchResult,
   BatchStep,
+  SessionSaved,
   Api,
   BackupEntry,
   GameStatus,
@@ -237,6 +238,16 @@ const games: GameView[] = seeds.map((s) => {
     activeSave: 'Main save',
     saveCount: 1,
     canSwitch: s.store !== 'xbox',
+    running: false,
+    launch: s.store === 'xbox' || s.store === 'savesonly' || !s.installDir ? null : s.store === 'steam' || s.store === 'epic' ? 'url' : 'program',
+    steamCloud: s.store === 'steam' && s.title === 'Elden Ring',
+    suggestions:
+      s.title === 'Tiny Courier'
+        ? [
+            { path: `${U}\\AppData\\LocalLow\\Pocket Pigeon\\Tiny Courier`, reason: 'played', fileCount: 4, size: 182_000, lastModified: iso(2 * HOUR) },
+            { path: `${U}\\Documents\\My Games\\TinyCourier`, reason: 'name', fileCount: 1, size: 2_400, lastModified: iso(30 * 24 * HOUR) },
+          ]
+        : [],
   };
 });
 
@@ -280,7 +291,7 @@ let settings: Settings = {
   vaultDir: null,
   scanRoots: ['G:\\Games'],
   scheduleHours: 6,
-  retention: 10,
+  retention: 5,
   downloadArt: true,
   backupDir: null,
   autoUpdateCheck: true,
@@ -310,6 +321,10 @@ let activity: ActivityEntry[] = [
 const progressSubs = new Set<(p: Progress) => void>();
 const librarySubs = new Set<() => void>();
 const batchSubs = new Set<(s: BatchStep) => void>();
+const sessionSubs = new Set<(s: SessionSaved) => void>();
+/** Programs picked for games that start from their folder (browser preview). */
+const programs = new Map<string, string>();
+const candidatesOf = (g: GameView) => [`${g.installDir}\\${g.title.replace(/\W+/g, '')}.exe`, `${g.installDir}\\Launcher.exe`];
 let appBackups: AppBackupInfo[] = [
   { path: `${U}\\Documents\\Checkpoint\\Vault\\_checkpoint\\settings-old.json`, created: iso(52 * HOUR), machine: 'DESKTOP-ANA', customCount: 1 },
 ];
@@ -402,6 +417,39 @@ export function mockCover(title: string): string {
 }
 
 export function createMockApi(): Api {
+  async function storeBackup(key: string, label: string | null = null): Promise<BackupEntry> {
+    const g = games.find((x) => x.key === key)!;
+    if (g.status === 'needsReview')
+      throw new Error(
+        `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
+      );
+    for (let i = 1; i <= 5; i++) {
+      emit({ op: 'backup', done: i, total: 5, label: g.title });
+      await wait(140);
+    }
+    const e: BackupEntry = {
+      id: Math.random().toString(36).slice(2),
+      gameKey: key,
+      title: g.title,
+      path: `${U}\\Documents\\Checkpoint\\Vault\\${key}\\new.checkpoint`,
+      created: new Date().toISOString(),
+      size: Math.round(g.size * 0.42),
+      fileCount: g.fileCount,
+      label,
+      pinned: false,
+      pinnedUntil: null,
+      kind: 'manual',
+      fingerprint: 'fp',
+      machine: 'DESKTOP-ANA',
+      slot: slotsOf(key).active,
+    };
+    backups = [e, ...backups];
+    g.status = 'protected';
+    log({ kind: 'backup', title: `${g.title} backed up`, detail: `${g.fileCount} files`, ok: true });
+    libraryChanged();
+    return e;
+  }
+
   const api: Api = {
     async getLibrary() {
       await wait(150);
@@ -418,40 +466,45 @@ export function createMockApi(): Api {
       return payload();
     },
     async backupGame(key, label = null) {
+      if (games.find((x) => x.key === key)?.status === 'protected') return null;
+      return storeBackup(key, label);
+    },
+    async playGame(key, program = null) {
       const g = games.find((x) => x.key === key)!;
+      if (!g.launch) throw new Error(`Checkpoint can't start ${g.title}.`);
+      if (g.running) throw new Error(`${g.title} is already running.`);
+      if (program) programs.set(key, program);
+      if (g.launch === 'program' && !programs.has(key)) return { kind: 'pick', candidates: candidatesOf(g) };
       if (g.status === 'needsReview')
-        throw new Error(
-          `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
-        );
-      for (let i = 1; i <= 5; i++) {
-        emit({ op: 'backup', done: i, total: 5, label: g.title });
-        await wait(140);
-      }
-      const e: BackupEntry = {
-        id: Math.random().toString(36).slice(2),
-        gameKey: key,
-        title: g.title,
-        path: `${U}\\Documents\\Checkpoint\\Vault\\${key}\\new.checkpoint`,
-        created: new Date().toISOString(),
-        size: Math.round(g.size * 0.42),
-        fileCount: g.fileCount,
-        label,
-        pinned: false,
-        pinnedUntil: null,
-        kind: 'manual',
-        fingerprint: 'fp',
-        machine: 'DESKTOP-ANA',
-        slot: slotsOf(key).active,
-      };
-      backups = [e, ...backups];
-      g.status = 'protected';
-      log({ kind: 'backup', title: `${g.title} backed up`, detail: `${g.fileCount} files`, ok: true });
-      libraryChanged();
-      return e;
+        return {
+          kind: 'review',
+          message: `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
+        };
+      // The preview "plays" for a few seconds, then stores the progress.
+      setTimeout(() => {
+        g.running = true;
+        libraryChanged();
+      }, 1500);
+      setTimeout(async () => {
+        g.running = false;
+        g.status = 'changed';
+        await storeBackup(key);
+        sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
+      }, 9000);
+      return { kind: 'launched' };
+    },
+    async programCandidates(key) {
+      return candidatesOf(games.find((x) => x.key === key)!);
+    },
+    async chosenProgram(key) {
+      return programs.get(key) ?? null;
+    },
+    async setProgram(key, program) {
+      programs.set(key, program);
     },
     async backupAllChanged() {
       const out: BackupEntry[] = [];
-      for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await api.backupGame(g.key));
+      for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await storeBackup(g.key));
       return out;
     },
     async backupGames(keys, includeSettings, dest) {
@@ -460,7 +513,7 @@ export function createMockApi(): Api {
         const g = games.find((x) => x.key === key);
         batchSubs.forEach((cb) => cb({ index: i + 1, total: keys.length, title: g?.title ?? key }));
         try {
-          out.backedUp.push(await api.backupGame(key));
+          out.backedUp.push(await storeBackup(key));
         } catch (e) {
           out.failed.push({ key, title: g?.title ?? key, error: e instanceof Error ? e.message : String(e) });
         }
@@ -542,7 +595,7 @@ export function createMockApi(): Api {
     },
     async restoreAppBackup(path) {
       const b = appBackups.find((x) => x.path === path);
-      if (!b) throw new Error("That settings backup isn't in your history folder. Pick one from the list.");
+      if (!b) throw new Error("That settings backup isn't in your backups folder. Pick one from the list.");
       await wait(500);
       log({ kind: 'restore', title: 'Checkpoint settings restored', detail: `From ${b.machine}`, ok: true });
       libraryChanged();
@@ -718,7 +771,29 @@ export function createMockApi(): Api {
         activeSave: 'Main save',
         saveCount: 1,
         canSwitch: true,
+        running: false,
+        launch: installDir ? 'program' : null,
+        steamCloud: false,
+        suggestions: [],
       });
+      return payload();
+    },
+    async useSaveFolder(key, path) {
+      await wait(250);
+      const g = games.find((x) => x.key === key)!;
+      const s = g.suggestions.find((x) => x.path === path);
+      g.roots.push({ template: path.replace(U, '<home>'), path });
+      g.suggestions = [];
+      g.fileCount = s?.fileCount ?? 1;
+      g.size = s?.size ?? 0;
+      g.lastModified = s?.lastModified ?? new Date().toISOString();
+      g.status = 'neverBackedUp';
+      log({ kind: 'scan', title: `Save folder added to ${g.title}`, detail: path, ok: true });
+      return payload();
+    },
+    async rejectSaveFolder(key, path) {
+      const g = games.find((x) => x.key === key)!;
+      g.suggestions = g.suggestions.filter((x) => x.path !== path);
       return payload();
     },
     async removeCustomGame(key) {
@@ -1021,6 +1096,16 @@ export function createMockApi(): Api {
     onLibraryUpdated(cb) {
       librarySubs.add(cb);
       return () => librarySubs.delete(cb);
+    },
+    onSessionSaved(cb) {
+      sessionSubs.add(cb);
+      return () => sessionSubs.delete(cb);
+    },
+    onSessionFailed() {
+      return () => {};
+    },
+    onSavesSuggested() {
+      return () => {};
     },
     onBatchStep(cb) {
       batchSubs.add(cb);

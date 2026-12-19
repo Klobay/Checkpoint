@@ -135,7 +135,7 @@ impl SaveSet {
 const NOT_GAME_DIRS: [&str; 8] = ["__installer", "_commonredist", "redist", "redistributables", "support", "directx", "vcredist", "easyanticheat_installer"];
 
 /// Programs that stay behind or ship alongside a game without being it.
-fn is_helper_exe(name: &str) -> bool {
+pub(crate) fn is_helper_exe(name: &str) -> bool {
     let n = name.to_lowercase();
     n.starts_with("unins")
         || n.starts_with("uninstall")

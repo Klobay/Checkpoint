@@ -570,6 +570,9 @@ select.input {
 .pbtn.is-idle:hover:not(:disabled) {
   filter: brightness(1.1);
 }
+.pbtn.btn-secondary:not(.is-idle) {
+  border-color: transparent;
+}
 .pbtn:not(.is-idle) {
   cursor: default;
 }

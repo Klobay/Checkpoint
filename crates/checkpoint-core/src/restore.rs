@@ -307,7 +307,7 @@ fn write_all(
         let existed = dest.exists();
         let Some(file) = reader.manifest.files.iter().find(|f| f.root == item.root && f.path == item.rel).cloned() else {
             out.failed = Some(format!(
-                "This backup is incomplete: {} is missing from it. Pick another version. Details: missing entry",
+                "This backup is incomplete: {} is missing from it. Pick another backup. Details: missing entry",
                 item.rel
             ));
             return out;

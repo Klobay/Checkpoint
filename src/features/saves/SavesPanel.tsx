@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CLOSE_FIRST } from '../play/play';
 import { Plus } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView, SaveView } from '../../api';
@@ -52,13 +53,12 @@ export function SavesPanel({ game }: { game: GameView }) {
     if (ok) doSwitch(to, from);
   };
 
-  const rename = (s: SaveView, name: string) =>
-    api.renameSave(game.key, s.id, name).then(() => (reload(), refresh()), fail("Couldn't rename the save"));
+  const rename = (s: SaveView, name: string) => api.renameSave(game.key, s.id, name).then(() => (reload(), refresh()), fail("Couldn't rename the save"));
 
   const remove = async (s: SaveView) => {
     const ok = await confirm({
       title: `Delete ${s.name}?`,
-      body: `${s.name} and its ${plural(s.versions, 'version')} are removed from history. The save you are playing is not touched.`,
+      body: `${s.name} and its ${plural(s.versions, 'backup')} are deleted. The save you are playing is not touched.`,
       confirmLabel: 'Delete save',
       danger: true,
     });
@@ -85,8 +85,8 @@ export function SavesPanel({ game }: { game: GameView }) {
           {game.status === 'needsReview' && <ReviewBanner game={game} saves={saves} onResolved={reload} />}
           {!game.canSwitch && saves.length > 1 && (
             <p className="saves-tip faint">
-              Switching isn't available for Xbox app games: Windows keeps their saves in a protected place that Checkpoint
-              can't swap safely. Backups still work.
+              Switching isn't available for Xbox app games: Windows keeps their saves in a protected place that Checkpoint can't swap safely. Backups still
+              work.
             </p>
           )}
           {saves.map((s) => (
@@ -96,7 +96,8 @@ export function SavesPanel({ game }: { game: GameView }) {
               history={(list ?? []).filter((b) => b.slot === s.id)}
               expanded={expanded === s.id}
               switching={switching === s.id}
-              disabled={switching !== null || game.status === 'needsReview'}
+              disabled={switching !== null || game.status === 'needsReview' || game.running}
+              disabledReason={game.running ? CLOSE_FIRST : undefined}
               canSwitch={game.canSwitch}
               onToggle={() => setExpanded((x) => (x === s.id ? null : s.id))}
               onSwitch={() => askSwitch(s)}
@@ -105,9 +106,7 @@ export function SavesPanel({ game }: { game: GameView }) {
             />
           ))}
           {saves.length === 1 && (
-            <p className="saves-tip faint">
-              Keep another save, like one from the middle of the game, and switch to it whenever you want.
-            </p>
+            <p className="saves-tip faint">Keep another save, like one from the middle of the game, and switch to it whenever you want.</p>
           )}
         </div>
       )}

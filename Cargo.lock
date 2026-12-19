@@ -470,7 +470,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "checkpoint"
-version = "0.2.0"
+version = "0.5.0"
 dependencies = [
  "checkpoint-core",
  "chrono",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "checkpoint-core"
-version = "0.2.0"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "filetime",
@@ -504,13 +504,14 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "walkdir",
+ "windows-sys 0.61.2",
  "winreg 0.55.0",
  "zip",
 ]
 
 [[package]]
 name = "checkpoint-setup"
-version = "0.2.0"
+version = "0.5.0"
 dependencies = [
  "dirs",
  "serde",
