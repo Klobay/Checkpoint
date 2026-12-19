@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="624" height="624" viewBox="192 200 624 624">
+  <!-- The app mark without its tile, for places that already sit on black. -->
+  <rect x="304" y="200" width="56" height="600" rx="28" fill="#F5F5F5"/>
+  <path d="M360 216 H776 V288 H712 V360 H776 V432 H712 V504 H776 V560 H360 Z" fill="#FF6A00"/>
+  <rect x="232" y="784" width="304" height="40" rx="20" fill="#383838"/>
+</svg>

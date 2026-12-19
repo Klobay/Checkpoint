@@ -6,7 +6,7 @@ import { useApp, type Route } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
-import logo from '../assets/logo.svg';
+import logo from '../assets/logo-mark.svg';
 import { UpdateDot } from '../components/UpdateDot';
 
 const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
@@ -36,7 +36,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="brand" data-tauri-drag-region>
-        <img src={logo} alt="" width={22} height={22} draggable={false} />
+        <img src={logo} alt="" width={24} height={24} draggable={false} />
         <span className="wordmark">CHECKPOINT</span>
       </div>
       <nav className="nav" aria-label="Main">
