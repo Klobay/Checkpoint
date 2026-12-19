@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["vite/client", "vitest/globals"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "installer/ui", "vite.config.ts", "vite.installer.config.ts"]
 }

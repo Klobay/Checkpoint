@@ -34,7 +34,7 @@ pub fn command_line(dir: Option<&str>, update: bool) -> String {
 pub fn exit_message(code: i32) -> String {
     match code {
         1 => "Setup was cancelled or failed. Try again.".into(),
-        2 => "Setup stopped. A newer version of Checkpoint may already be installed, or Checkpoint couldn't be closed. Close Checkpoint and try again.".into(),
+        2 => "A newer version of Checkpoint may already be installed, or Checkpoint couldn't be closed. Close Checkpoint and try again.".into(),
         c => format!("Setup failed (code {c}). Try again, or download the setup again from the releases page."),
     }
 }
