@@ -21,6 +21,8 @@ pub struct PathContext {
     pub game: Option<String>,
     /// Full install path.
     pub base: Option<PathBuf>,
+    /// The Saved Games folder when Windows reports it (it can be moved to another drive).
+    pub saved_games: Option<PathBuf>,
 }
 
 impl PathContext {
@@ -46,6 +48,16 @@ fn to_slash(p: &Path) -> String {
 pub fn expand(template: &str, ctx: &PathContext) -> Option<String> {
     let mut out = String::with_capacity(template.len() + 32);
     let mut rest = template;
+    // Saved Games and Documents can be moved (another drive, OneDrive): follow the real folder.
+    for (prefix, real) in [("<home>/Saved Games", &ctx.saved_games), ("<home>/Documents", &ctx.documents)] {
+        let Some(real) = real else { continue };
+        let Some(tail) = template.strip_prefix(prefix) else { continue };
+        if tail.is_empty() || tail.starts_with('/') {
+            out.push_str(&to_slash(real));
+            rest = tail;
+            break;
+        }
+    }
     while let Some(start) = rest.find('<') {
         out.push_str(&rest[..start]);
         let after = &rest[start..];
@@ -157,8 +169,9 @@ pub fn templatize(abs: &Path, ctx: &PathContext) -> String {
         .local_app_data_low
         .clone()
         .or_else(|| ctx.home.as_ref().map(|h| h.join("AppData").join("LocalLow")));
-    let candidates: [(&str, Option<&Path>); 9] = [
+    let candidates: [(&str, Option<&Path>); 10] = [
         ("<base>", ctx.base.as_deref()),
+        ("<home>/Saved Games", ctx.saved_games.as_deref()),
         ("<winLocalAppDataLow>", low.as_deref()),
         ("<winLocalAppData>", ctx.local_app_data.as_deref()),
         ("<winAppData>", ctx.app_data.as_deref()),
@@ -205,7 +218,34 @@ mod tests {
             root: None,
             game: None,
             base: None,
+            saved_games: None,
         }
+    }
+
+    #[test]
+    fn saved_games_follows_the_real_folder() {
+        let mut c = ctx();
+        assert_eq!(expand("<home>/Saved Games/Studio/X", &c).unwrap(), "C:/Users/Ana/Saved Games/Studio/X");
+        c.saved_games = Some("D:/Games/Saved Games".into());
+        assert_eq!(expand("<home>/Saved Games/Studio/X", &c).unwrap(), "D:/Games/Saved Games/Studio/X");
+        assert_eq!(expand("<home>/Saved Games", &c).unwrap(), "D:/Games/Saved Games");
+        assert_eq!(expand("<home>/Saved GamesX/Y", &c).unwrap(), "C:/Users/Ana/Saved GamesX/Y");
+    }
+
+    #[test]
+    fn documents_under_home_follows_the_real_folder() {
+        let mut c = ctx();
+        c.documents = Some("C:/Users/Ana/OneDrive/Documents".into());
+        assert_eq!(expand("<home>/Documents/My Games/X", &c).unwrap(), "C:/Users/Ana/OneDrive/Documents/My Games/X");
+        assert_eq!(expand("<home>/DocumentsX", &c).unwrap(), "C:/Users/Ana/DocumentsX");
+    }
+
+    #[test]
+    fn moved_saved_games_templatizes_back() {
+        let mut c = ctx();
+        c.saved_games = Some("D:/Games/Saved Games".into());
+        assert_eq!(templatize(Path::new("D:/Games/Saved Games/Studio/X"), &c), "<home>/Saved Games/Studio/X");
+        assert_eq!(templatize(Path::new("C:/Users/Ana/Saved Games/Studio/X"), &c), "<home>/Saved Games/Studio/X");
     }
 
     #[test]
