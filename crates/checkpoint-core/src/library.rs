@@ -471,7 +471,10 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 save_count: save_info(&g.info.key).1,
                 can_switch: g.info.store != Store::Xbox,
                 running: false,
-                launch: crate::launch::launch_kind(g.info.store, g.info.store_id.as_deref(), &g.info.install_dir).map(String::from),
+                launch: {
+                    let id = g.info.store_id.clone().or_else(|| (g.info.store == Store::Steam).then(|| g.steam_id.map(|i| i.to_string())).flatten());
+                    crate::launch::launch_kind(g.info.store, id.as_deref(), &g.info.install_dir).map(String::from)
+                },
                 steam_cloud: false,
             }
         })

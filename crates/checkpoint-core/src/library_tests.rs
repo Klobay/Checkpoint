@@ -265,3 +265,17 @@ fn store_round_trips_removed_games() {
     store.save_removed(&[removed("Old Game", true, "")]).unwrap();
     assert_eq!(store.load_removed()[0].key, "Old Game");
 }
+
+#[test]
+fn steam_games_launch_by_link_even_without_a_store_id() {
+    let (_dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let mut scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    scanned[0].info.store = Store::Steam;
+    scanned[0].info.store_id = None;
+    scanned[0].info.install_dir = std::path::PathBuf::from("C:/Steam/steamapps/common/Old Game");
+    scanned[0].steam_id = Some(42);
+    assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].launch.as_deref(), Some("url"));
+    scanned[0].steam_id = None;
+    assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].launch.as_deref(), Some("program"));
+}
