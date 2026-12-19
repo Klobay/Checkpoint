@@ -407,3 +407,26 @@ fn ubisoft_registry_install_found() {
     assert_eq!(games[0].store_id.as_deref(), Some("5059"));
     assert_eq!(games[0].root, launcher);
 }
+
+#[test]
+fn scan_adds_folders_steam_cloud_lists() {
+    let f = fixture();
+    let steam = f.root.join("Steam");
+    let local = f.platform.ctx.local_app_data.clone().unwrap();
+    write(
+        &steam.join("steamapps/appmanifest_1145360.acf"),
+        "\"AppState\" { \"appid\" \"1145360\" \"name\" \"Hades\" \"StateFlags\" \"4\" \"installdir\" \"Hades\" }",
+    );
+    write(&steam.join("steamapps/common/Hades/Hades.exe"), "exe");
+    write(
+        &steam.join("userdata/77/1145360/remotecache.vdf"),
+        "\"1145360\" { \"ChangeNumber\" \"3\" \"%WinAppDataLocal%Supergiant/Hades/Profile1.sav\" { \"root\" \"3\" } }",
+    );
+    write(&local.join("Supergiant/Hades/Profile1.sav"), "save");
+    let m = &f.manifest;
+    let games = crate::library::scan(&f.platform, m, &ManifestIndex::new(m), &Default::default(), &[], &mut |_| {});
+    let hades = games.iter().find(|g| g.info.title == "Hades").expect("Hades found");
+    let root = hades.saves.roots.iter().find(|r| r.path == local.join("Supergiant/Hades")).expect("Steam Cloud folder added");
+    assert_eq!(root.template, "<winLocalAppData>/Supergiant/Hades");
+    assert!(hades.saves.files.iter().any(|f| f.rel == "Profile1.sav"));
+}

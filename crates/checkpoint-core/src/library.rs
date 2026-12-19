@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::detect::Store;
 use crate::detect::{detect_installed, detect_saves_only, find_saves, InstalledGame, SaveSet};
+use crate::find::steam_cloud::{add_cloud_folders, cloud_folders};
 use crate::manifest::{Manifest, ManifestIndex};
 use crate::paths::templatize;
 use crate::platform::Platform;
@@ -211,6 +212,9 @@ pub struct ScannedGame {
     pub saves: SaveSet,
     pub steam_id: Option<u32>,
     pub custom: bool,
+    /// Folders Steam Cloud lists that exist in more than one place (for the user to confirm).
+    #[serde(default)]
+    pub cloud_guesses: Vec<PathBuf>,
 }
 
 /// A plain-text account of where the last scan looked and what it found, so a wrong
@@ -271,6 +275,7 @@ pub fn scan(
     progress("Looking for installed games");
     let installed = detect_installed(platform, idx, &settings.scan_roots);
     progress("Finding save files");
+    let steam = crate::detect::steam::steam_root(platform);
     let mut out: Vec<ScannedGame> = installed
         .into_iter()
         .map(|g| {
@@ -282,7 +287,14 @@ pub fn scan(
             let steam_id = manifest.games.get(&g.key).and_then(|e| e.steam.first().copied()).or_else(|| {
                 (g.store == Store::Steam).then(|| g.store_id.as_deref().and_then(|s| s.parse().ok())).flatten()
             });
-            ScannedGame { info: g, saves, steam_id, custom: false }
+            let mut cloud_guesses = Vec::new();
+            if let (Some(steam), Some(id)) = (&steam, steam_id) {
+                let gctx = ctx.for_game(Some(g.root.clone()), Some(g.install_dir.clone()));
+                let located = cloud_folders(steam, id, Some(&g.install_dir), &gctx);
+                add_cloud_folders(&mut saves, &located, &gctx);
+                cloud_guesses = located.ambiguous;
+            }
+            ScannedGame { info: g, saves, steam_id, custom: false, cloud_guesses }
         })
         .collect();
 
@@ -302,6 +314,7 @@ pub fn scan(
             },
             saves,
             custom: false,
+            cloud_guesses: Vec::new(),
         });
     }
 
@@ -322,6 +335,7 @@ pub fn scan(
                     saves: SaveSet::default(),
                     steam_id: None,
                     custom: true,
+                    cloud_guesses: Vec::new(),
                 });
                 out.len() - 1
             }

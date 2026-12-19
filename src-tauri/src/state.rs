@@ -302,6 +302,12 @@ impl AppState {
             None => checkpoint_core::detect::SaveSet::default(),
         };
         saves.registry_keys.retain(|k| self.platform.reg_export(k).is_some());
+        let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref());
+        if let (Some(steam), Some(id), false) = (&steam, game.steam_id, game.info.store == library::Store::SavesOnly) {
+            use checkpoint_core::find::steam_cloud::{add_cloud_folders, cloud_folders};
+            let gctx = ctx.for_game(Some(game.info.root.clone()), Some(game.info.install_dir.clone()));
+            add_cloud_folders(&mut saves, &cloud_folders(steam, id, Some(&game.info.install_dir), &gctx), &gctx);
+        }
         if game.custom {
             for c in self.store.load_custom().iter().filter(|c| c.key == game.info.key) {
                 let gctx = ctx.for_game(None, c.install_dir.clone());
