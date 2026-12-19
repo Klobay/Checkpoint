@@ -57,6 +57,8 @@ async function createTauriApi(): Promise<Api> {
     undoRestore: (outcome) => invoke('undo_restore', { outcome }),
     addCustomGame: (title, saveDirs, installDir, key) => invoke('add_custom_game', { title, saveDirs, installDir, key }),
     removeCustomGame: (key) => invoke('remove_custom_game', { key }),
+    useSaveFolder: (key, path) => invoke('use_save_folder', { key, path }),
+    rejectSaveFolder: (key, path) => invoke('reject_save_folder', { key, path }),
     removeGame: (key, permanent) => invoke('remove_game', { key, permanent }),
     listRemoved: () => invoke('list_removed'),
     restoreRemoved: (key) => invoke('restore_removed', { key }),
@@ -113,6 +115,7 @@ async function createTauriApi(): Promise<Api> {
     onLibraryUpdated: (cb) => sub('library-updated', () => cb()),
     onSessionSaved: (cb) => sub('session-saved', cb),
     onSessionFailed: (cb) => sub('session-failed', cb),
+    onSavesSuggested: (cb) => sub('saves-suggested', cb),
     onBatchStep: (cb) => sub('backup-batch', cb),
     onFileDrop: (cb) => {
       let off: (() => void) | null = null;

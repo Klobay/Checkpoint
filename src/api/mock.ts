@@ -241,6 +241,13 @@ const games: GameView[] = seeds.map((s) => {
     running: false,
     launch: s.store === 'xbox' || s.store === 'savesonly' || !s.installDir ? null : s.store === 'steam' || s.store === 'epic' ? 'url' : 'program',
     steamCloud: s.store === 'steam' && s.title === 'Elden Ring',
+    suggestions:
+      s.title === 'Tiny Courier'
+        ? [
+            { path: `${U}\\AppData\\LocalLow\\Pocket Pigeon\\Tiny Courier`, reason: 'played', fileCount: 4, size: 182_000, lastModified: iso(2 * HOUR) },
+            { path: `${U}\\Documents\\My Games\\TinyCourier`, reason: 'name', fileCount: 1, size: 2_400, lastModified: iso(30 * 24 * HOUR) },
+          ]
+        : [],
   };
 });
 
@@ -767,7 +774,26 @@ export function createMockApi(): Api {
         running: false,
         launch: installDir ? 'program' : null,
         steamCloud: false,
+        suggestions: [],
       });
+      return payload();
+    },
+    async useSaveFolder(key, path) {
+      await wait(250);
+      const g = games.find((x) => x.key === key)!;
+      const s = g.suggestions.find((x) => x.path === path);
+      g.roots.push({ template: path.replace(U, '<home>'), path });
+      g.suggestions = [];
+      g.fileCount = s?.fileCount ?? 1;
+      g.size = s?.size ?? 0;
+      g.lastModified = s?.lastModified ?? new Date().toISOString();
+      g.status = 'neverBackedUp';
+      log({ kind: 'scan', title: `Save folder added to ${g.title}`, detail: path, ok: true });
+      return payload();
+    },
+    async rejectSaveFolder(key, path) {
+      const g = games.find((x) => x.key === key)!;
+      g.suggestions = g.suggestions.filter((x) => x.path !== path);
       return payload();
     },
     async removeCustomGame(key) {
@@ -1076,6 +1102,9 @@ export function createMockApi(): Api {
       return () => sessionSubs.delete(cb);
     },
     onSessionFailed() {
+      return () => {};
+    },
+    onSavesSuggested() {
       return () => {};
     },
     onBatchStep(cb) {

@@ -388,8 +388,34 @@ kbd {
   color: var(--text-2);
   font-size: 13px;
 }
+.locations-status.is-asking {
+  color: var(--orange);
+}
 .locations-list {
   overflow: hidden;
+}
+.suggestion {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.suggestion-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.suggestion-line {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 .locations-inner {
   display: grid;

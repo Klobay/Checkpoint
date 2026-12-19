@@ -219,6 +219,10 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       refresh();
     });
     const offFailed = api.onSessionFailed((s) => toast({ tone: 'danger', title: `Couldn't save progress in ${s.title}`, detail: s.error }));
+    const offSuggested = api.onSavesSuggested((s) => {
+      toast({ tone: 'info', title: `Checkpoint found where ${s.title} saves`, detail: "Check it on the game's page." });
+      refresh();
+    });
     const offProg = api.onProgress((p) => {
       setProgress(p);
       window.clearTimeout(progressTimer.current);
@@ -228,6 +232,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       offLib();
       offSaved();
       offFailed();
+      offSuggested();
       offUpdate();
       offProg();
     };

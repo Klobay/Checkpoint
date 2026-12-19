@@ -27,7 +27,15 @@ with **Move to another PC** (make a backup file, open a backup file) and links t
   page, **Change cover…** uses an image of your own. Turn this off in Settings › Artwork.
 - **Finds the saves.** Save locations come from the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest),
   which covers about 21,000 games. A copy ships inside the app and is updated every time the app starts.
-  Saves are found even for games that are no longer installed.
+  Saves are found even for games that are no longer installed. Documents, Saved Games and AppData are
+  looked up through Windows, so folders moved to OneDrive or another drive are found. For Steam games,
+  Checkpoint also reads Steam Cloud's list of synced files (`remotecache.vdf`) and adds their folders.
+- **Suggests where unknown games save.** For a game with no saves found, Checkpoint looks for folders
+  named like the game or its program in Documents, My Games, Saved Games and AppData. When the game
+  closes after being played, it also looks at what changed while it ran (logs, caches, shader caches
+  and crash dumps are ignored). Up to three folders appear under **Where are the saves?** with their
+  files, size and last change: **Use this folder** makes one the game's save folder, **Not this one**
+  hides it for good. Nothing is added without your answer.
 - **Lets you add games by hand.** If a game isn't detected, add it and choose its save folders.
   Typing a name suggests matching known games, so the backups link to the right game.
 - **Backs up many games at once.** Settings › Move to another PC › **Make a backup file…** lists every game. Tick games one by one,
@@ -136,7 +144,7 @@ settings.json          Checkpoint's settings and added games (when included)
 | What | Where |
 | --- | --- |
 | Backups folder (every backup) | `Documents\Checkpoint\Vault` by default; change it in Settings |
-| Settings, added games, removed games, activity log, covers, scan report | `%APPDATA%\app.checkpoint.desktop` |
+| Settings, added games, removed games, save folder suggestions, activity log, covers, scan report | `%APPDATA%\app.checkpoint.desktop` |
 | Backup files of many games | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
 | Copies of your settings and added games | `_checkpoint` folder in the backups folder |
 

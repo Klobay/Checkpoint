@@ -30,7 +30,10 @@ function explain(g: GameView): string {
     case 'restorable':
       return 'There are no saves for this game on this PC. Restore a backup to pick up where you left off.';
     case 'noSaves':
-      return "Checkpoint couldn't find save files for this game. If you know where they are, add the folder.";
+      if (g.suggestions.length > 0) return 'Checkpoint may have found them. Check the folders under "Where are the saves?".';
+      return g.launch
+        ? "Checkpoint couldn't find save files for this game yet. Add the folder, or press Play and Checkpoint watches where the game saves."
+        : "Checkpoint couldn't find save files for this game. If you know where they are, add the folder.";
     case 'needsReview':
       return "The save folder changed in a way Checkpoint can't match to one of your saves. Say where the files belong, under Saves, before backing up.";
   }

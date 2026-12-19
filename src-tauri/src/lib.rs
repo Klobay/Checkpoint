@@ -112,6 +112,8 @@ pub fn run() {
             commands::undo_restore,
             commands::add_custom_game,
             commands::remove_custom_game,
+            commands::use_save_folder,
+            commands::reject_save_folder,
             commands::remove_game,
             commands::set_cover,
             commands::reset_cover,

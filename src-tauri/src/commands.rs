@@ -320,6 +320,49 @@ pub async fn remove_custom_game(app: AppHandle, state: S<'_>, key: String) -> R<
     r
 }
 
+/// "Use this folder": a suggested folder becomes one of the game's save folders.
+#[tauri::command]
+pub async fn use_save_folder(app: AppHandle, state: S<'_>, key: String, path: PathBuf) -> R<LibraryPayload> {
+    let st = state.inner().clone();
+    let a = app.clone();
+    let r = blocking(move || {
+        if !path.is_dir() {
+            return Err(format!("{} isn't there anymore. Scan again to look for the saves.", path.display()));
+        }
+        let title = st.title_for(&key).unwrap_or_else(|| key.clone());
+        let mut all = st.store.load_custom();
+        match all.iter_mut().find(|c| c.key == key) {
+            Some(c) if !c.save_dirs.contains(&path) => c.save_dirs.push(path.clone()),
+            Some(_) => {}
+            None => all.push(CustomGame { key: key.clone(), title: title.clone(), save_dirs: vec![path.clone()], install_dir: None }),
+        }
+        st.save_custom(&all)?;
+        let mut sugg = st.store.load_suggestions();
+        sugg.accept(&key, &path);
+        st.store.save_suggestions(&sugg).map_err(|e| e.to_string())?;
+        st.activity(ActivityKind::Scan, &format!("Save folder added to {title}"), &path.display().to_string(), true);
+        Ok(st.scan(&a))
+    })
+    .await;
+    library_changed(&app);
+    r
+}
+
+/// "Not this one": the folder is never suggested for this game again.
+#[tauri::command]
+pub async fn reject_save_folder(app: AppHandle, state: S<'_>, key: String, path: PathBuf) -> R<LibraryPayload> {
+    let st = state.inner().clone();
+    let r = blocking(move || {
+        let mut sugg = st.store.load_suggestions();
+        sugg.reject(&key, &path);
+        st.store.save_suggestions(&sugg).map_err(|e| e.to_string())?;
+        Ok(st.library())
+    })
+    .await;
+    library_changed(&app);
+    r
+}
+
 /// Take a game out of the library. Saves and backups are never touched.
 #[tauri::command]
 pub async fn remove_game(app: AppHandle, state: S<'_>, key: String, permanent: bool) -> R<LibraryPayload> {
