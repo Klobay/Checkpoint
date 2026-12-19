@@ -36,6 +36,31 @@ pub fn libraries(steam: &Path) -> Vec<PathBuf> {
     libs
 }
 
+/// When Steam last started this game, from any Steam user on this PC
+/// (`userdata/<user>/config/localconfig.vdf`, `apps/<appid>/LastPlayed`).
+pub fn last_played(steam: &Path, appid: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    let users = std::fs::read_dir(steam.join("userdata")).ok()?;
+    users
+        .flatten()
+        .filter_map(|u| std::fs::read_to_string(u.path().join("config/localconfig.vdf")).ok())
+        .filter_map(|s| vdf::parse(&s))
+        .filter_map(|doc| {
+            let secs = doc
+                .get("UserLocalConfigStore")?
+                .get("Software")?
+                .get("Valve")?
+                .get("Steam")?
+                .get("apps")?
+                .get(appid)?
+                .get("LastPlayed")?
+                .as_str()?
+                .parse::<i64>()
+                .ok()?;
+            chrono::DateTime::from_timestamp(secs, 0)
+        })
+        .max()
+}
+
 fn same_path(a: &Path, b: &Path) -> bool {
     let n = |p: &Path| p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase();
     n(a) == n(b)
@@ -78,7 +103,17 @@ pub fn detect(p: &dyn Platform, idx: &ManifestIndex) -> Vec<InstalledGame> {
             if NOT_GAMES.iter().any(|n| lower.contains(n)) {
                 continue;
             }
+            // StateFlags bit 4 = fully installed (6 = installed, update queued). Older
+            // manifests without the field are judged by the folder alone.
+            if let Some(flags) = field("StateFlags").and_then(|f| f.parse::<u32>().ok()) {
+                if flags & 4 == 0 {
+                    continue;
+                }
+            }
             let install_dir = lib.join("steamapps").join("common").join(&dir);
+            if !super::has_program(&install_dir) {
+                continue;
+            }
             let key = appid
                 .parse::<u32>()
                 .ok()

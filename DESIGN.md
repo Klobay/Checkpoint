@@ -49,18 +49,19 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Keep a clear navigation/content hierarchy and purposeful negative space.
 - Use cards only where they group related information; avoid card grids for everything.
 - Use restrained corner radii: generally 8–12px.
-- Use thin neutral borders and subtle elevation; avoid heavy shadows and glassmorphism.
+- Use thin neutral borders and subtle elevation; avoid heavy shadows.
+- Glass (translucent surface + background blur) is used for the sidebar and overlays: the notification panel, dialogs and toasts. The window row (bell and window buttons) has no background. A game's page shows its cover blurred behind the header. Keep glass neutral black; never tint it orange.
 - Buttons should be modern, clear, and consistent. Primary actions use orange; secondary actions use dark neutral surfaces.
 - Keep status indicators compact and readable.
 - Use icons consistently and avoid decorative icon clutter.
 
 ## Signature game library
 
-- A polished horizontal game carousel/library is a key visual feature.
-- Use game artwork as the main visual element, with title and concise backup status.
-- Provide smooth horizontal navigation, keyboard support, and clear selected/hover states.
-- Do not auto-advance.
-- Keep the carousel integrated into the modern app layout; do not style it like a retro arcade cabinet.
+- The Library shows every game as a grid of covers: artwork is the main visual element, with the title and a concise backup status underneath.
+- Clicking a cover opens the game's own page (saves, launcher, save locations, actions).
+- Provide keyboard support (arrow keys, Enter, Esc to go back) and clear hover and focus states.
+- Sections live in the sidebar; launchers are tags above the Library grid. Items that need attention (backup, restore, a question) go under the notification bell, not on the page.
+- Keep the grid integrated into the modern app layout; do not style it like a retro arcade cabinet.
 
 ## Motion and interaction
 
@@ -68,6 +69,21 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Animate hover, focus, selection, dialog entry, and navigation changes with restraint.
 - Use small fades/slides where they improve spatial understanding.
 - Provide visible keyboard focus and respect reduced-motion preferences.
+- Toggles: the thumb stretches when pressed and squashes as it travels. It never leaves the track.
+- Long actions (backing up, restoring): the button becomes its own progress bar, fills, folds into a circle and draws a check (a cross if it failed), then turns back into the button. The morph is 220ms; the check draws after it.
+- The app opens with its logo (about 2.5s, the one motion longer than the game page): the white pole draws up from its base, the orange flag is hoisted up it and waves in stepped frames at 2 frames a second, like an old game, then the view flies into the flag until it fills the window and the Library shows through it. A click or key skips to the end. Not shown with reduced motion.
+- Opening a game is a container transform: the page opens out of the card it was clicked on, the cover rides along to its spot on the page, and going back folds the page into the cover and back into its grid spot (420ms, the one longer motion, because it covers the whole window).
+- Pages slide in the direction of the sidebar: going down the list moves content up, going up moves it down.
+- Counts and sizes (history size, backups, selected games) count up to their new value in 500ms; they never animate on first load.
+- Library covers tilt a few degrees toward the pointer with a soft highlight. Mouse only; off with reduced motion.
+- Toasts show a thin bar counting down to dismissal. Hovering pauses it; swiping right dismisses.
+- A status dot sends out one ring in its new colour when the status changes.
+- Lists that are still loading show shimmering placeholder rows shaped like the real ones.
+- Removing a game is press and hold (900ms): the button fills from left to right while held and drains if let go early. When full, the button morphs into the small window that offers Remove or Remove permanently (220ms). Enter or Space held does the same.
+- The setup window (520×360) uses the same parts: the Install button becomes its own progress bar and draws a check, then the window shows Checkpoint is installed.
+- An update waiting to install shows a small orange dot that sends out a soft ring every 4 seconds, beside its version number. No ring with reduced motion.
+- Menus and popovers (notifications, dropdowns, suggestions) scale and fade out of the control that opened them, never from their own centre.
+- The notifications panel stages focus: the app behind it dims and softens, the bell stays lit, and its items arrive in a short stagger.
 - No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.
 
 ## Backup and restore UX
@@ -86,5 +102,5 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 3. Keep all functional UI modern, clean, readable, and polished.
 4. Use Inter for almost all interface text.
 5. Use orange as a focused accent, not as a flood of orange surfaces.
-6. Avoid generic dashboard styling, excessive cards, heavy gradients, and glassmorphism.
+6. Avoid generic dashboard styling, excessive cards and heavy gradients. Use glass only where listed under Layout and components.
 7. Prioritize clarity and trust in every backup and restore flow.

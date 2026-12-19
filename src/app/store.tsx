@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Api, GameView, LibraryPayload, Progress } from '../api';
+import type { Api, GameView, LibraryPayload, Progress, UpdateInfo } from '../api';
+import { errorText } from '../lib/errors';
+import type { Launcher } from '../lib/library';
 
-export type Route = 'library' | 'vault' | 'import' | 'activity' | 'settings';
+export type Route = 'library' | 'game' | 'vault' | 'backup' | 'import' | 'activity' | 'settings';
 
 export interface ToastInput {
   tone?: 'success' | 'danger' | 'info';
@@ -11,6 +13,8 @@ export interface ToastInput {
 }
 export interface Toast extends ToastInput {
   id: number;
+  /** How long it stays, in ms; the toast runs its own timer so hovering can pause it. */
+  duration: number;
 }
 
 export interface RestoreRequest {
@@ -36,20 +40,35 @@ interface Ctx {
   api: Api;
   lib: LibraryPayload | null;
   route: Route;
+  /** The screen shown before this one (drives the Library ↔ game expand). */
+  prevRoute: Route | null;
   navigate(r: Route): void;
   selectedKey: string | null;
   select(key: string | null): void;
+  /** Open a game's own page. */
+  openGame(key: string): void;
+  /** Launcher picked in the sidebar; the Library shows its games. */
+  launcher: Launcher;
+  showLauncher(l: Launcher): void;
   refresh(): Promise<void>;
   scan(): Promise<void>;
   scanning: boolean;
   progress: Progress | null;
-  backup(game: GameView, label?: string | null): Promise<void>;
+  backup(game: GameView, label?: string | null): Promise<boolean>;
   backingUp: Set<string>;
   toasts: Toast[];
   toast(t: ToastInput): void;
   dismissToast(id: number): void;
   restore: RestoreRequest | null;
   openRestore(r: RestoreRequest | null): void;
+  /** Open a .checkpoint file: a single game goes to the restore wizard, a backup file to Import. */
+  openFile(path: string): Promise<void>;
+  /** The multi-game backup file shown on the Import page. */
+  bundlePath: string | null;
+  setBundlePath(p: string | null): void;
+  /** A newer version of Checkpoint waiting to be installed. */
+  update: UpdateInfo | null;
+  setUpdate(u: UpdateInfo | null): void;
   addGame: AddGamePrefill | null;
   openAddGame(p: AddGamePrefill | null): void;
   confirm(o: ConfirmOptions): Promise<boolean>;
@@ -57,6 +76,9 @@ interface Ctx {
   closeConfirm(v: boolean): void;
   /** Bumped whenever backups change, so version lists can reload. */
   backupsVersion: number;
+  /** Per-game counter bumped when a cover changes, so cached images reload. */
+  coverVersions: Record<string, number>;
+  bumpCover(key: string): void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -69,23 +91,43 @@ export function useApp(): Ctx {
 
 export function AppProvider({ api, children }: { api: Api; children: ReactNode }) {
   const [lib, setLib] = useState<LibraryPayload | null>(null);
-  const [route, setRoute] = useState<Route>('library');
+  const [nav, setNav] = useState<{ route: Route; prev: Route | null }>({ route: 'library', prev: null });
+  const route = nav.route;
+  const setRoute = useCallback((r: Route) => setNav((n) => (n.route === r ? n : { route: r, prev: n.route })), []);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [launcher, setLauncher] = useState<Launcher>('all');
+  const openGame = useCallback(
+    (key: string) => {
+      setSelectedKey(key);
+      setRoute('game');
+    },
+    [setRoute],
+  );
+  const showLauncher = useCallback(
+    (l: Launcher) => {
+      setLauncher(l);
+      setRoute('library');
+    },
+    [setRoute],
+  );
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [backingUp, setBackingUp] = useState<Set<string>>(new Set());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [restore, setRestore] = useState<RestoreRequest | null>(null);
+  const [bundlePath, setBundlePath] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [addGame, setAddGame] = useState<AddGamePrefill | null>(null);
   const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
   const [backupsVersion, setBackupsVersion] = useState(0);
+  const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
+  const bumpCover = useCallback((key: string) => setCoverVersions((v) => ({ ...v, [key]: (v[key] ?? 0) + 1 })), []);
   const toastId = useRef(0);
   const progressTimer = useRef<number | undefined>(undefined);
 
   const toast = useCallback((t: ToastInput) => {
     const id = ++toastId.current;
-    setToasts((all) => [...all.slice(-3), { ...t, id }]);
-    window.setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), t.action ? 8000 : 4500);
+    setToasts((all) => [...all.slice(-3), { ...t, id, duration: t.action ? 8000 : 4500 }]);
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
 
@@ -94,7 +136,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setLib(await api.getLibrary());
       setBackupsVersion((v) => v + 1);
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not load your library', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not load your library', detail: errorText(e) });
     }
   }, [api, toast]);
 
@@ -106,7 +148,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setLib(next);
       toast({ tone: 'success', title: 'Library up to date', detail: `${next.games.length} games` });
     } catch (e) {
-      toast({ tone: 'danger', title: 'Scan failed', detail: String(e) });
+      toast({ tone: 'danger', title: 'Scan failed', detail: errorText(e) });
     } finally {
       setScanning(false);
     }
@@ -117,10 +159,12 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setBackingUp((s) => new Set(s).add(game.key));
       try {
         const e = await api.backupGame(game.key, label);
-        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to the vault` });
+        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to history` });
         await refresh();
+        return true;
       } catch (err) {
-        toast({ tone: 'danger', title: `Couldn't back up ${game.title}`, detail: String(err) });
+        toast({ tone: 'danger', title: `Couldn't back up ${game.title}`, detail: errorText(err) });
+        return false;
       } finally {
         setBackingUp((s) => {
           const n = new Set(s);
@@ -144,9 +188,29 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     [confirmState],
   );
 
+  const openFile = useCallback(
+    async (path: string) => {
+      try {
+        if (await api.inspectBundle(path)) {
+          setBundlePath(path);
+          setRoute('import');
+        } else setRestore({ archive: path, mode: 'import' });
+      } catch (e) {
+        toast({ tone: 'danger', title: 'Could not open that file', detail: errorText(e) });
+      }
+    },
+    [api, setRoute, toast],
+  );
+  const openFileRef = useRef(openFile);
+  openFileRef.current = openFile;
+
   useEffect(() => {
     refresh();
-    api.startupArchive().then((p) => p && setRestore({ archive: p, mode: 'import' }));
+    api.startupArchive().then((p) => {
+      if (p) openFileRef.current(p);
+    });
+    api.pendingUpdate().then((u) => u && setUpdate(u));
+    const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
     const offProg = api.onProgress((p) => {
       setProgress(p);
@@ -155,6 +219,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     });
     return () => {
       offLib();
+      offUpdate();
       offProg();
     };
   }, [api, refresh]);
@@ -164,9 +229,13 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       api,
       lib,
       route,
+      prevRoute: nav.prev,
       navigate: setRoute,
       selectedKey,
       select: setSelectedKey,
+      openGame,
+      launcher,
+      showLauncher,
       refresh,
       scan,
       scanning,
@@ -178,6 +247,13 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       dismissToast,
       restore,
       openRestore: setRestore,
+      openFile,
+      bundlePath,
+      setBundlePath,
+      update,
+      setUpdate,
+      coverVersions,
+      bumpCover,
       addGame,
       openAddGame: setAddGame,
       confirm,
@@ -185,7 +261,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       closeConfirm,
       backupsVersion,
     }),
-    [api, lib, route, selectedKey, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, addGame, confirm, confirmState, closeConfirm, backupsVersion],
+    [api, lib, route, nav.prev, setRoute, selectedKey, openGame, launcher, showLauncher, refresh, scan, scanning, progress, backup, backingUp, toasts, toast, dismissToast, restore, openFile, bundlePath, update, addGame, confirm, confirmState, closeConfirm, backupsVersion, coverVersions, bumpCover],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -12,7 +12,7 @@ use crate::detect::{detect_installed, detect_saves_only, find_saves, InstalledGa
 use crate::manifest::{Manifest, ManifestIndex};
 use crate::paths::templatize;
 use crate::platform::Platform;
-use crate::vault::{fingerprint, BackupEntry};
+use crate::vault::{fingerprint, BackupEntry, SlotState, MAIN_SLOT, MAIN_SLOT_NAME};
 use crate::Result;
 
 pub const ACTIVITY_CAP: usize = 500;
@@ -28,10 +28,14 @@ pub struct Settings {
     pub schedule_hours: Option<u32>,
     /// Unpinned versions kept per game.
     pub retention: usize,
-    /// Download missing cover art from Steam's CDN.
+    /// Look up missing cover art online (Steam store, GOG catalog).
     pub download_art: bool,
+    /// Folder the Backup page last saved a backup file to.
+    pub backup_dir: Option<PathBuf>,
     /// Keep running in the system tray when the window closes.
     pub tray: bool,
+    /// Look for a new version of Checkpoint at startup and once a day.
+    pub auto_update_check: bool,
     pub manifest_checked: Option<DateTime<Utc>>,
     pub manifest_etag: Option<String>,
 }
@@ -44,7 +48,9 @@ impl Default for Settings {
             schedule_hours: Some(6),
             retention: 10,
             download_art: true,
+            backup_dir: None,
             tray: false,
+            auto_update_check: true,
             manifest_checked: None,
             manifest_etag: None,
         }
@@ -59,6 +65,40 @@ pub struct CustomGame {
     pub title: String,
     pub save_dirs: Vec<PathBuf>,
     pub install_dir: Option<PathBuf>,
+}
+
+/// A game the user took out of the library. Plain removals last until the game's
+/// install or saves change; permanent ones until the user adds the game by hand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedGame {
+    pub key: String,
+    pub title: String,
+    pub permanent: bool,
+    pub at: DateTime<Utc>,
+    /// Install folder and save fingerprint when removed (see [`removal_signature`]).
+    #[serde(default)]
+    pub signature: String,
+}
+
+/// What a plain removal is tied to: where the game is installed and its saves.
+pub fn removal_signature(g: &ScannedGame) -> String {
+    format!("{}|{}", g.info.install_dir.display(), fingerprint(&g.saves))
+}
+
+/// Drop plain removals whose game has changed since (reinstalled, new saves).
+pub fn refresh_removed(records: Vec<RemovedGame>, scanned: &[ScannedGame]) -> Vec<RemovedGame> {
+    records
+        .into_iter()
+        .filter(|r| {
+            r.permanent || scanned.iter().find(|g| g.info.key == r.key).map_or(String::new(), removal_signature) == r.signature
+        })
+        .collect()
+}
+
+/// The library without removed games. Their backups stay in the vault.
+pub fn hide_removed(views: Vec<GameView>, removed: &[RemovedGame]) -> Vec<GameView> {
+    views.into_iter().filter(|v| !removed.iter().any(|r| r.key == v.key)).collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +145,14 @@ impl AppStore {
         Ok(())
     }
 
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+    pub fn write_text(&self, name: &str, text: &str) -> Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        std::fs::write(self.dir.join(name), text)?;
+        Ok(())
+    }
     pub fn load_settings(&self) -> Settings {
         self.read("settings.json")
     }
@@ -116,6 +164,12 @@ impl AppStore {
     }
     pub fn save_custom(&self, games: &[CustomGame]) -> Result<()> {
         self.write("custom-games.json", games)
+    }
+    pub fn load_removed(&self) -> Vec<RemovedGame> {
+        self.read("removed.json")
+    }
+    pub fn save_removed(&self, games: &[RemovedGame]) -> Result<()> {
+        self.write("removed.json", games)
     }
     pub fn activity(&self) -> Vec<ActivityEntry> {
         self.read("activity.json")
@@ -149,6 +203,51 @@ pub struct ScannedGame {
     pub saves: SaveSet,
     pub steam_id: Option<u32>,
     pub custom: bool,
+}
+
+/// A plain-text account of where the last scan looked and what it found, so a wrong
+/// "installed" / "not installed" call can be traced on the user's own PC.
+pub fn scan_report(platform: &dyn Platform, settings: &Settings, games: &[ScannedGame]) -> String {
+    use crate::detect::{folders, steam};
+    use crate::platform::Hive;
+    let mut out = String::new();
+    let mut line = |s: String| {
+        out.push_str(&s);
+        out.push('\n');
+    };
+    line(format!("Checkpoint scan report, {}", Utc::now().format("%Y-%m-%d %H:%M UTC")));
+    line(String::new());
+    line("Where Checkpoint looked".into());
+    match steam::steam_root(platform) {
+        Some(root) => {
+            line(format!("  Steam: {}", root.display()));
+            for lib in steam::libraries(&root) {
+                line(format!("    library {}", lib.display()));
+            }
+        }
+        None => line("  Steam: not found in the registry".into()),
+    }
+    let epic = platform.base_context().program_data.map(|p| p.join("Epic/EpicGamesLauncher/Data/Manifests"));
+    line(format!("  Epic: {}", epic.filter(|p| p.is_dir()).map_or("no launcher data".into(), |p| p.display().to_string())));
+    let gog = platform.reg_subkeys(Hive::LocalMachine, r"SOFTWARE\WOW6432Node\GOG.com\Games").len();
+    line(format!("  GOG: {gog} registry entries"));
+    let ubi = platform.reg_subkeys(Hive::LocalMachine, r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs").len();
+    line(format!("  Ubisoft Connect: {ubi} registry entries"));
+    for r in folders::roots(platform, &settings.scan_roots) {
+        line(format!("  Folder: {}", r.display()));
+    }
+    line(String::new());
+    line("Installed (a game folder with a program in it)".into());
+    for g in games.iter().filter(|g| !matches!(g.info.store, Store::SavesOnly) && !g.info.install_dir.as_os_str().is_empty()) {
+        line(format!("  [{}] {} -> {}", g.info.store.as_str(), g.info.title, g.info.install_dir.display()));
+    }
+    line(String::new());
+    line("Not installed (saves found, no game folder)".into());
+    for g in games.iter().filter(|g| matches!(g.info.store, Store::SavesOnly)) {
+        let where_ = g.saves.roots.first().map(|r| r.path.display().to_string()).unwrap_or_default();
+        line(format!("  {} (saves in {})", g.info.title, where_));
+    }
+    out
 }
 
 /// Run detection end to end. `progress` receives short stage descriptions.
@@ -245,6 +344,8 @@ pub enum GameStatus {
     Restorable,
     /// No saves found and no backups.
     NoSaves,
+    /// The save folder changed in a way Checkpoint can't place; the user decides.
+    NeedsReview,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -263,6 +364,9 @@ pub struct GameView {
     pub store_id: Option<String>,
     pub steam_id: Option<u32>,
     pub installed: bool,
+    /// The user picked this game's cover image themselves (filled in by the app).
+    #[serde(default)]
+    pub custom_cover: bool,
     pub install_dir: Option<PathBuf>,
     pub has_art: bool,
     pub roots: Vec<RootView>,
@@ -274,11 +378,25 @@ pub struct GameView {
     pub backup_count: usize,
     pub status: GameStatus,
     pub custom: bool,
+    /// Name of the save that is in the game's folder now.
+    pub active_save: String,
+    pub save_count: usize,
+    /// False for Xbox app games: their saves live in a store that can't be swapped safely.
+    pub can_switch: bool,
 }
 
 /// Combine scan results with the vault's backups into one entry per game,
 /// including games known only from their backups.
-pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<GameView> {
+/// `slots` holds each game's saves; games missing from it have only the main save.
+pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &HashMap<String, SlotState>) -> Vec<GameView> {
+    let active_of = |key: &str| slots.get(key).map(|s| s.active.clone()).unwrap_or_else(|| MAIN_SLOT.to_string());
+    let save_info = |key: &str| match slots.get(key) {
+        Some(s) => (
+            s.slots.iter().find(|x| x.id == s.active).map(|x| x.name.clone()).unwrap_or_else(|| MAIN_SLOT_NAME.into()),
+            s.slots.len(),
+        ),
+        None => (MAIN_SLOT_NAME.to_string(), 1),
+    };
     let mut by_game: HashMap<&str, Vec<&BackupEntry>> = HashMap::new();
     for b in backups {
         by_game.entry(b.game_key.as_str()).or_default().push(b);
@@ -291,9 +409,13 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
         .map(|g| {
             let list = by_game.get(g.info.key.as_str()).cloned().unwrap_or_default();
             // Safety copies only hold the files a restore replaced: don't compare against them.
-            let latest = list.iter().find(|b| b.kind != crate::vault::BackupKind::Safety).or(list.first());
+            let active = active_of(&g.info.key);
+            let latest = list.iter().find(|b| b.kind != crate::vault::BackupKind::Safety && b.slot == active);
             let has_saves = !g.saves.is_empty();
-            let status = if !has_saves {
+            let review = slots.get(&g.info.key).is_some_and(|s| s.review);
+            let status = if review && has_saves {
+                GameStatus::NeedsReview
+            } else if !has_saves {
                 if list.is_empty() {
                     GameStatus::NoSaves
                 } else {
@@ -314,6 +436,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
                 store_id: g.info.store_id.clone(),
                 steam_id: g.steam_id,
                 installed,
+                custom_cover: false,
                 install_dir: installed.then(|| g.info.install_dir.clone()),
                 has_art: g.info.art.is_some(),
                 roots: g.saves.roots.iter().map(|r| RootView { template: r.template.clone(), path: r.path.clone() }).collect(),
@@ -321,10 +444,13 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
                 size: g.saves.total_size(),
                 file_count: g.saves.files.len(),
                 last_modified: g.saves.last_modified(),
-                last_backup: list.first().map(|b| b.created),
+                last_backup: list.iter().find(|b| b.slot == active).map(|b| b.created),
                 backup_count: list.len(),
                 status,
                 custom: g.custom,
+                active_save: save_info(&g.info.key).0,
+                save_count: save_info(&g.info.key).1,
+                can_switch: g.info.store != Store::Xbox,
             }
         })
         .collect();
@@ -341,6 +467,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
             store_id: None,
             steam_id: None,
             installed: false,
+            custom_cover: false,
             install_dir: None,
             has_art: false,
             roots: vec![],
@@ -352,6 +479,9 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry]) -> Vec<Game
             backup_count: list.len(),
             status: GameStatus::Restorable,
             custom: false,
+            active_save: save_info(key).0,
+            save_count: save_info(key).1,
+            can_switch: true,
         });
     }
     views.sort_by_key(|v| v.title.to_lowercase());

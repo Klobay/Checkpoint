@@ -1,6 +1,13 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
+  RemovedGame,
+  UpdateInfo,
+  UpdateProgress,
+  BundleInfo,
   ActivityEntry,
+  AppBackupInfo,
+  BatchResult,
+  BatchStep,
   Api,
   BackupEntry,
   GameStatus,
@@ -33,19 +40,152 @@ interface Seed {
 
 const U = 'C:\\Users\\Ana';
 const seeds: Seed[] = [
-  { title: 'Hollow Knight', store: 'steam', steamId: 367520, status: 'protected', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Hollow Knight', roots: [`${U}\\AppData\\LocalLow\\Team Cherry\\Hollow Knight`], size: 1_240_000, files: 6, modified: 30 * HOUR, backups: [2 * HOUR, 26 * HOUR, 80 * HOUR] },
-  { title: 'Celeste', store: 'steam', steamId: 504230, status: 'changed', installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Celeste', roots: ['C:\\Program Files (x86)\\Steam\\steamapps\\common\\Celeste\\Saves'], size: 88_000, files: 4, modified: 0.2 * HOUR, backups: [50 * HOUR] },
-  { title: 'Hades', store: 'epic', status: 'protected', installDir: 'E:\\Epic Games\\Hades', roots: [`${U}\\Documents\\Saved Games\\Hades`], size: 3_400_000, files: 12, modified: 40 * HOUR, backups: [5 * HOUR] },
-  { title: 'Stardew Valley', store: 'steam', steamId: 413150, status: 'neverBackedUp', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Stardew Valley', roots: [`${U}\\AppData\\Roaming\\StardewValley\\Saves`], size: 2_100_000, files: 8, modified: 3 * HOUR },
-  { title: 'Elden Ring', store: 'steam', steamId: 1245620, status: 'changed', installDir: 'D:\\SteamLibrary\\steamapps\\common\\ELDEN RING', roots: [`${U}\\AppData\\Roaming\\EldenRing`], size: 28_500_000, files: 3, modified: 1 * HOUR, backups: [30 * HOUR, 200 * HOUR] },
-  { title: 'Disco Elysium', store: 'gog', status: 'protected', installDir: 'E:\\GOG Games\\Disco Elysium', roots: [`${U}\\AppData\\LocalLow\\ZAUM Studio\\Disco Elysium\\SaveGames`], size: 41_000_000, files: 22, modified: 90 * HOUR, backups: [70 * HOUR] },
-  { title: 'Outer Wilds', store: 'epic', status: 'protected', installDir: 'E:\\Epic Games\\OuterWilds', roots: [`${U}\\AppData\\LocalLow\\Mobius Digital\\Outer Wilds`], size: 120_000, files: 2, modified: 300 * HOUR, backups: [290 * HOUR] },
-  { title: "Baldur's Gate 3", store: 'steam', steamId: 1086940, status: 'changed', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Baldurs Gate 3', roots: [`${U}\\AppData\\Local\\Larian Studios\\Baldur's Gate 3\\PlayerProfiles`], size: 312_000_000, files: 64, modified: 0.5 * HOUR, backups: [20 * HOUR, 44 * HOUR, 100 * HOUR, 300 * HOUR] },
-  { title: 'Dead Cells', store: 'steam', steamId: 588650, status: 'protected', installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Dead Cells', roots: ['C:\\Program Files (x86)\\Steam\\userdata'], size: 640_000, files: 5, modified: 12 * HOUR, backups: [11 * HOUR] },
-  { title: 'Mass Effect Legendary Edition', store: 'ea', status: 'neverBackedUp', installDir: 'C:\\Program Files\\EA Games\\Mass Effect Legendary Edition', roots: [`${U}\\Documents\\BioWare\\Mass Effect Legendary Edition\\Save`], size: 54_000_000, files: 31, modified: 72 * HOUR },
-  { title: 'Halo: The Master Chief Collection', store: 'xbox', status: 'protected', installDir: 'C:\\XboxGames\\Halo The Master Chief Collection', roots: [`${U}\\AppData\\Local\\Packages\\Microsoft.Chelan_8wekyb3d8bbwe\\SystemAppData\\wgs`], size: 2_800_000, files: 9, modified: 150 * HOUR, backups: [140 * HOUR] },
-  { title: 'Portal 2', store: 'savesonly', steamId: 620, status: 'neverBackedUp', roots: [`${U}\\Documents\\Portal 2\\SAVE`], size: 9_800_000, files: 14, modified: 900 * HOUR },
-  { title: 'Signal Drift', store: 'manual', status: 'protected', installDir: 'G:\\Games\\Signal Drift', roots: ['G:\\Games\\Signal Drift\\userdata'], size: 18_000, files: 1, modified: 60 * HOUR, backups: [58 * HOUR] },
+  {
+    title: 'Hollow Knight',
+    store: 'steam',
+    steamId: 367520,
+    status: 'protected',
+    installDir: 'D:\\SteamLibrary\\steamapps\\common\\Hollow Knight',
+    roots: [`${U}\\AppData\\LocalLow\\Team Cherry\\Hollow Knight`],
+    size: 1_240_000,
+    files: 6,
+    modified: 30 * HOUR,
+    backups: [2 * HOUR, 26 * HOUR, 80 * HOUR],
+  },
+  {
+    title: 'Celeste',
+    store: 'steam',
+    steamId: 504230,
+    status: 'changed',
+    installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Celeste',
+    roots: ['C:\\Program Files (x86)\\Steam\\steamapps\\common\\Celeste\\Saves'],
+    size: 88_000,
+    files: 4,
+    modified: 0.2 * HOUR,
+    backups: [50 * HOUR],
+  },
+  {
+    title: 'Hades',
+    store: 'epic',
+    status: 'protected',
+    installDir: 'E:\\Epic Games\\Hades',
+    roots: [`${U}\\Documents\\Saved Games\\Hades`],
+    size: 3_400_000,
+    files: 12,
+    modified: 40 * HOUR,
+    backups: [5 * HOUR],
+  },
+  {
+    title: 'Stardew Valley',
+    store: 'steam',
+    steamId: 413150,
+    status: 'neverBackedUp',
+    installDir: 'D:\\SteamLibrary\\steamapps\\common\\Stardew Valley',
+    roots: [`${U}\\AppData\\Roaming\\StardewValley\\Saves`],
+    size: 2_100_000,
+    files: 8,
+    modified: 3 * HOUR,
+  },
+  {
+    title: 'Elden Ring',
+    store: 'steam',
+    steamId: 1245620,
+    status: 'changed',
+    installDir: 'D:\\SteamLibrary\\steamapps\\common\\ELDEN RING',
+    roots: [`${U}\\AppData\\Roaming\\EldenRing`],
+    size: 28_500_000,
+    files: 3,
+    modified: 1 * HOUR,
+    backups: [30 * HOUR, 200 * HOUR],
+  },
+  {
+    title: 'Disco Elysium',
+    store: 'gog',
+    status: 'protected',
+    installDir: 'E:\\GOG Games\\Disco Elysium',
+    roots: [`${U}\\AppData\\LocalLow\\ZAUM Studio\\Disco Elysium\\SaveGames`],
+    size: 41_000_000,
+    files: 22,
+    modified: 90 * HOUR,
+    backups: [70 * HOUR],
+  },
+  {
+    title: 'Outer Wilds',
+    store: 'epic',
+    status: 'protected',
+    installDir: 'E:\\Epic Games\\OuterWilds',
+    roots: [`${U}\\AppData\\LocalLow\\Mobius Digital\\Outer Wilds`],
+    size: 120_000,
+    files: 2,
+    modified: 300 * HOUR,
+    backups: [290 * HOUR],
+  },
+  {
+    title: "Baldur's Gate 3",
+    store: 'steam',
+    steamId: 1086940,
+    status: 'needsReview',
+    installDir: 'D:\\SteamLibrary\\steamapps\\common\\Baldurs Gate 3',
+    roots: [`${U}\\AppData\\Local\\Larian Studios\\Baldur's Gate 3\\PlayerProfiles`],
+    size: 312_000_000,
+    files: 64,
+    modified: 0.5 * HOUR,
+    backups: [20 * HOUR, 44 * HOUR, 100 * HOUR, 300 * HOUR],
+  },
+  {
+    title: 'Dead Cells',
+    store: 'steam',
+    steamId: 588650,
+    status: 'protected',
+    installDir: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Dead Cells',
+    roots: ['C:\\Program Files (x86)\\Steam\\userdata'],
+    size: 640_000,
+    files: 5,
+    modified: 12 * HOUR,
+    backups: [11 * HOUR],
+  },
+  {
+    title: 'Mass Effect Legendary Edition',
+    store: 'ea',
+    status: 'neverBackedUp',
+    installDir: 'C:\\Program Files\\EA Games\\Mass Effect Legendary Edition',
+    roots: [`${U}\\Documents\\BioWare\\Mass Effect Legendary Edition\\Save`],
+    size: 54_000_000,
+    files: 31,
+    modified: 72 * HOUR,
+  },
+  {
+    title: 'Halo: The Master Chief Collection',
+    store: 'xbox',
+    status: 'protected',
+    installDir: 'C:\\XboxGames\\Halo The Master Chief Collection',
+    roots: [`${U}\\AppData\\Local\\Packages\\Microsoft.Chelan_8wekyb3d8bbwe\\SystemAppData\\wgs`],
+    size: 2_800_000,
+    files: 9,
+    modified: 150 * HOUR,
+    backups: [140 * HOUR],
+  },
+  {
+    title: 'Portal 2',
+    store: 'savesonly',
+    steamId: 620,
+    status: 'neverBackedUp',
+    roots: [`${U}\\Documents\\Portal 2\\SAVE`],
+    size: 9_800_000,
+    files: 14,
+    modified: 900 * HOUR,
+  },
+  {
+    title: 'Signal Drift',
+    store: 'manual',
+    status: 'protected',
+    installDir: 'G:\\Games\\Signal Drift',
+    roots: ['G:\\Games\\Signal Drift\\userdata'],
+    size: 18_000,
+    files: 1,
+    modified: 60 * HOUR,
+    backups: [58 * HOUR],
+  },
   { title: 'Tiny Courier', store: 'steam', status: 'noSaves', installDir: 'D:\\SteamLibrary\\steamapps\\common\\Tiny Courier' },
   { title: 'The Elder Scrolls V: Skyrim Special Edition', store: 'savesonly', steamId: 489830, status: 'restorable', backups: [800 * HOUR] },
 ];
@@ -72,6 +212,7 @@ const games: GameView[] = seeds.map((s) => {
       kind: i === 0 && ago < 6 * HOUR ? 'scheduled' : 'manual',
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
+      slot: (s.title === 'Elden Ring' && i === 1) || (s.title === "Baldur's Gate 3" && i === 3) ? 'mid' : 'main',
     }),
   );
   return {
@@ -83,6 +224,7 @@ const games: GameView[] = seeds.map((s) => {
     installed: !!s.installDir,
     installDir: s.installDir ?? null,
     hasArt: s.store !== 'manual',
+    customCover: false,
     roots: (s.roots ?? []).map((p) => ({ template: p.replace(U, '<home>'), path: p })),
     registryKeys: [],
     size: s.status === 'restorable' || s.status === 'noSaves' ? 0 : (s.size ?? 0),
@@ -92,8 +234,46 @@ const games: GameView[] = seeds.map((s) => {
     backupCount: s.backups?.length ?? 0,
     status: s.status,
     custom: s.store === 'manual',
+    activeSave: 'Main save',
+    saveCount: 1,
+    canSwitch: s.store !== 'xbox',
   };
 });
+
+// ---- Saves (slots) ----
+interface MockSlot {
+  id: string;
+  name: string;
+  created: string;
+}
+const slotState = new Map<string, { active: string; slots: MockSlot[] }>();
+slotState.set('Elden Ring', {
+  active: 'main',
+  slots: [
+    { id: 'main', name: 'Endgame', created: iso(900 * HOUR) },
+    { id: 'mid', name: 'Mid-game', created: iso(600 * HOUR) },
+  ],
+});
+slotState.set("Baldur's Gate 3", {
+  active: 'mid',
+  slots: [
+    { id: 'main', name: 'Honour run', created: iso(900 * HOUR) },
+    { id: 'mid', name: 'Tactician', created: iso(600 * HOUR) },
+  ],
+});
+slotState.set('Halo: The Master Chief Collection', {
+  active: 'main',
+  slots: [
+    { id: 'main', name: 'Main save', created: iso(900 * HOUR) },
+    { id: 'mid', name: 'Legendary', created: iso(600 * HOUR) },
+  ],
+});
+function slotsOf(key: string) {
+  if (!slotState.has(key)) slotState.set(key, { active: 'main', slots: [{ id: 'main', name: 'Main save', created: iso(1000 * HOUR) }] });
+  return slotState.get(key)!;
+}
+/** Games whose program is "running" in the preview, to show the refusal. */
+const RUNNING = new Set(['Hades']);
 backups.sort((a, b) => b.created.localeCompare(a.created));
 
 let settings: Settings = {
@@ -102,6 +282,8 @@ let settings: Settings = {
   scheduleHours: 6,
   retention: 10,
   downloadArt: true,
+  backupDir: null,
+  autoUpdateCheck: true,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -111,7 +293,15 @@ let activity: ActivityEntry[] = [
   { id: 'a1', at: iso(0.1 * HOUR), kind: 'scan', title: 'Library scanned', detail: '15 games found, 13 with saves', ok: true },
   { id: 'a2', at: iso(2 * HOUR), kind: 'backup', title: 'Hollow Knight backed up', detail: '6 files · 520.8 KB', ok: true },
   { id: 'a3', at: iso(5 * HOUR), kind: 'backup', title: 'Hades backed up', detail: '12 files · 1.4 MB', ok: true },
-  { id: 'a4', at: iso(9 * HOUR), kind: 'error', title: 'Backup of Elden Ring failed', detail: 'Could not read ER0000.sl2: the file is in use by another program.', ok: false },
+  {
+    id: 'a4',
+    at: iso(9 * HOUR),
+    kind: 'error',
+    title: 'Backup of Elden Ring failed',
+    detail:
+      "Couldn't read ER0000.sl2. Another program has the file open, such as the game or OneDrive. Close it, wait for syncing to finish, then try again. Details: The process cannot access the file because it is being used by another process. (os error 32)",
+    ok: false,
+  },
   { id: 'a5', at: iso(11 * HOUR), kind: 'backup', title: 'Dead Cells backed up', detail: '5 files · 268.8 KB', ok: true },
   { id: 'a6', at: iso(30 * HOUR), kind: 'restore', title: 'Celeste restored', detail: '4 files written, 0 unchanged', ok: true },
   { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste archive imported', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
@@ -119,18 +309,44 @@ let activity: ActivityEntry[] = [
 
 const progressSubs = new Set<(p: Progress) => void>();
 const librarySubs = new Set<() => void>();
+const batchSubs = new Set<(s: BatchStep) => void>();
+let appBackups: AppBackupInfo[] = [
+  { path: `${U}\\Documents\\Checkpoint\\Vault\\_checkpoint\\settings-old.json`, created: iso(52 * HOUR), machine: 'DESKTOP-ANA', customCount: 1 },
+];
 const emit = (p: Progress) => progressSubs.forEach((cb) => cb(p));
 const libraryChanged = () => librarySubs.forEach((cb) => cb());
 const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
   activity = [{ ...e, id: Math.random().toString(36).slice(2), at: new Date().toISOString() }, ...activity];
 };
 
+const removed: (RemovedGame & { game: GameView })[] = [];
+const bundles = new Map<string, BundleInfo>();
+const MOCK_UPDATE: UpdateInfo = {
+  version: '0.2.0',
+  notes: 'Covers for more games, a clearer Installed tab, and backup files.',
+  date: new Date().toISOString(),
+  portable: false,
+};
+let mockUpdate: UpdateInfo | null = null;
+const updateSubs = new Set<(u: UpdateInfo) => void>();
+const updateProgressSubs = new Set<(p: UpdateProgress) => void>();
+// Like the app: look for an update a few seconds after starting.
+setTimeout(() => {
+  if (settings.autoUpdateCheck) {
+    mockUpdate = MOCK_UPDATE;
+    updateSubs.forEach((cb) => cb(MOCK_UPDATE));
+  }
+}, 2500);
+
 function payload(): LibraryPayload {
   for (const g of games) {
     const list = backups.filter((b) => b.gameKey === g.key);
     g.backupCount = list.length;
-    g.lastBackup = list[0]?.created ?? null;
+    g.lastBackup = list.find((b) => b.slot === slotsOf(g.key).active)?.created ?? null;
     if (g.status === 'noSaves' && list.length) g.status = 'restorable';
+    const st = slotsOf(g.key);
+    g.activeSave = st.slots.find((x) => x.id === st.active)?.name ?? 'Main save';
+    g.saveCount = st.slots.length;
   }
   return {
     games: [...games].sort((a, b) => a.title.localeCompare(b.title)),
@@ -163,7 +379,10 @@ export function mockCover(title: string): string {
   }
   const text = lines
     .slice(0, 3)
-    .map((l, i) => `<text x='48' y='${780 - (Math.min(lines.length, 3) - 1 - i) * 64}' font-family='Inter,sans-serif' font-weight='800' font-size='56' fill='#f5f5f5' letter-spacing='-1'>${esc(l)}</text>`)
+    .map(
+      (l, i) =>
+        `<text x='48' y='${780 - (Math.min(lines.length, 3) - 1 - i) * 64}' font-family='Inter,sans-serif' font-weight='800' font-size='56' fill='#f5f5f5' letter-spacing='-1'>${esc(l)}</text>`,
+    )
     .join('');
   const ridge = (y: number, amp: number, seed: number) => {
     let d = `M0 ${y}`;
@@ -200,6 +419,10 @@ export function createMockApi(): Api {
     },
     async backupGame(key, label = null) {
       const g = games.find((x) => x.key === key)!;
+      if (g.status === 'needsReview')
+        throw new Error(
+          `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
+        );
       for (let i = 1; i <= 5; i++) {
         emit({ op: 'backup', done: i, total: 5, label: g.title });
         await wait(140);
@@ -218,6 +441,7 @@ export function createMockApi(): Api {
         kind: 'manual',
         fingerprint: 'fp',
         machine: 'DESKTOP-ANA',
+        slot: slotsOf(key).active,
       };
       backups = [e, ...backups];
       g.status = 'protected';
@@ -229,6 +453,100 @@ export function createMockApi(): Api {
       const out: BackupEntry[] = [];
       for (const g of games.filter((x) => x.status === 'changed' || x.status === 'neverBackedUp')) out.push(await api.backupGame(g.key));
       return out;
+    },
+    async backupGames(keys, includeSettings, dest) {
+      const out: BatchResult = { backedUp: [], failed: [], settings: null, settingsError: null, file: null, fileError: null };
+      for (const [i, key] of keys.entries()) {
+        const g = games.find((x) => x.key === key);
+        batchSubs.forEach((cb) => cb({ index: i + 1, total: keys.length, title: g?.title ?? key }));
+        try {
+          out.backedUp.push(await api.backupGame(key));
+        } catch (e) {
+          out.failed.push({ key, title: g?.title ?? key, error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      if (includeSettings) {
+        await wait(200);
+        const info: AppBackupInfo = {
+          path: `${U}\\Documents\\Checkpoint\\Vault\\_checkpoint\\settings-${Date.now()}.json`,
+          created: new Date().toISOString(),
+          machine: 'DESKTOP-ANA',
+          customCount: games.filter((g) => g.custom).length,
+        };
+        appBackups = [info, ...appBackups].slice(0, 10);
+        out.settings = info;
+        log({ kind: 'backup', title: 'Checkpoint settings backed up', detail: 'settings and added games', ok: true });
+      }
+      if (dest) {
+        await wait(300);
+        out.file = dest;
+        settings.backupDir = dest.slice(0, dest.lastIndexOf('\\'));
+        bundles.set(dest, {
+          format: 1,
+          app: 'Checkpoint 0.1.0',
+          created: new Date().toISOString(),
+          machine: 'DESKTOP-ANA',
+          games: out.backedUp.map((b) => ({
+            key: b.gameKey,
+            title: b.title,
+            file: `games/${b.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.checkpoint`,
+            created: b.created,
+            size: b.size,
+            fileCount: b.fileCount,
+          })),
+          hasSettings: includeSettings,
+        });
+        log({ kind: 'backup', title: 'Backup file saved', detail: `${out.backedUp.length} games · ${dest}`, ok: true });
+      }
+      libraryChanged();
+      return out;
+    },
+    async defaultBackupFile() {
+      const day = new Date().toISOString().slice(0, 10);
+      return `${settings.backupDir ?? `${U}\\Documents\\Checkpoint\\Backups`}\\Checkpoint backup ${day}.checkpoint`;
+    },
+    async inspectBundle(path) {
+      await wait(150);
+      if (bundles.has(path)) return bundles.get(path)!;
+      if (!/backup/i.test(path)) return null;
+      const picks = games.filter((g) => g.backupCount > 0).slice(0, 4);
+      return {
+        format: 1,
+        app: 'Checkpoint 0.1.0',
+        created: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+        machine: 'OLD-LAPTOP',
+        games: picks.map((g) => ({
+          key: g.key,
+          title: g.title,
+          file: `games/${g.key}.checkpoint`,
+          created: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+          size: g.size,
+          fileCount: g.fileCount,
+        })),
+        hasSettings: true,
+      };
+    },
+    async extractBundleGame(_path, file) {
+      await wait(200);
+      const key = file.replace(/^games\//, '').replace(/\.checkpoint$/, '');
+      return `${U}\\AppData\\Local\\Temp\\Checkpoint\\${key}.checkpoint`;
+    },
+    async restoreBundleSettings() {
+      await wait(400);
+      log({ kind: 'restore', title: 'Checkpoint settings restored', detail: 'From a backup file made on OLD-LAPTOP', ok: true });
+      return payload();
+    },
+    async listAppBackups() {
+      await wait(60);
+      return appBackups;
+    },
+    async restoreAppBackup(path) {
+      const b = appBackups.find((x) => x.path === path);
+      if (!b) throw new Error("That settings backup isn't in your history folder. Pick one from the list.");
+      await wait(500);
+      log({ kind: 'restore', title: 'Checkpoint settings restored', detail: `From ${b.machine}`, ok: true });
+      libraryChanged();
+      return payload();
     },
     async listBackups(gameKey = null) {
       await wait(60);
@@ -282,7 +600,18 @@ export function createMockApi(): Api {
     async importArchive(path) {
       await wait(300);
       const p = await api.inspectArchive(path);
-      const e: BackupEntry = { ...backups[0], id: Math.random().toString(36).slice(2), gameKey: p.matchedKey ?? p.archiveKey, title: p.title, path, created: p.created, kind: 'imported', label: p.label, pinned: false, machine: p.machine };
+      const e: BackupEntry = {
+        ...backups[0],
+        id: Math.random().toString(36).slice(2),
+        gameKey: p.matchedKey ?? p.archiveKey,
+        title: p.title,
+        path,
+        created: p.created,
+        kind: 'imported',
+        label: p.label,
+        pinned: false,
+        machine: p.machine,
+      };
       backups = [...backups, e].sort((a, b) => b.created.localeCompare(a.created));
       libraryChanged();
       return e;
@@ -305,7 +634,14 @@ export function createMockApi(): Api {
         diskModified: diskAgo === null ? null : iso(diskAgo),
       });
       const items = target
-        ? [mk('user1.dat', 'diskNewer', 402_112, 3 * HOUR), mk('user2.dat', 'diskOlder', 210_000, 900 * HOUR), mk('user1.dat.bak', 'identical', 402_000, 400 * HOUR), mk('user3.dat', 'new', 188_400, null), mk('shared.dat', 'identical', 1_024, 400 * HOUR), mk('user4.dat', 'new', 37_888, null)]
+        ? [
+            mk('user1.dat', 'diskNewer', 402_112, 3 * HOUR),
+            mk('user2.dat', 'diskOlder', 210_000, 900 * HOUR),
+            mk('user1.dat.bak', 'identical', 402_000, 400 * HOUR),
+            mk('user3.dat', 'new', 188_400, null),
+            mk('shared.dat', 'identical', 1_024, 400 * HOUR),
+            mk('user4.dat', 'new', 37_888, null),
+          ]
         : [mk('Saves/quicksave.ess', 'new', 9_000_000, null), mk('Saves/autosave1.ess', 'new', 8_800_000, null)];
       return {
         archive,
@@ -313,7 +649,14 @@ export function createMockApi(): Api {
         label: fromVault?.label ?? 'Before the final boss',
         created: fromVault?.created ?? iso(400 * HOUR),
         sourceMachine: 'OLD-LAPTOP',
-        roots: [{ template: g.roots[0]?.template ?? '<winDocuments>/My Games/Skyrim Special Edition', original: 'C:\\Users\\old\\...', target, overridden: !!overrides[0] }],
+        roots: [
+          {
+            template: g.roots[0]?.template ?? '<winDocuments>/My Games/Skyrim Special Edition',
+            original: 'C:\\Users\\old\\...',
+            target,
+            overridden: !!overrides[0],
+          },
+        ],
         items,
         overwrites: items.filter((i) => ['diskNewer', 'diskOlder', 'different'].includes(i.status)).length,
         hasRegistry: false,
@@ -331,7 +674,16 @@ export function createMockApi(): Api {
       if (g) g.status = 'protected';
       const safetyBackup: BackupEntry | null =
         safety || plan.overwrites > 0
-          ? { ...backups[0], id: 'safety-' + Date.now(), gameKey: plan.game.key, title: plan.game.title, kind: 'safety', label: 'Before restoring', created: new Date().toISOString(), pinnedUntil: iso(-30 * 24 * HOUR) }
+          ? {
+              ...backups[0],
+              id: 'safety-' + Date.now(),
+              gameKey: plan.game.key,
+              title: plan.game.title,
+              kind: 'safety',
+              label: 'Before restoring',
+              created: new Date().toISOString(),
+              pinnedUntil: iso(-30 * 24 * HOUR),
+            }
           : null;
       if (safetyBackup) backups = [safetyBackup, ...backups];
       libraryChanged();
@@ -344,7 +696,29 @@ export function createMockApi(): Api {
     },
     async addCustomGame(title, saveDirs, installDir) {
       await wait(300);
-      games.push({ key: `custom:${title}`, title, store: 'manual', storeId: null, steamId: null, installed: !!installDir, installDir, hasArt: false, roots: saveDirs.map((p) => ({ template: p, path: p })), registryKeys: [], size: 12_000, fileCount: 2, lastModified: new Date().toISOString(), lastBackup: null, backupCount: 0, status: 'neverBackedUp', custom: true });
+      games.push({
+        key: `custom:${title}`,
+        title,
+        store: 'manual',
+        storeId: null,
+        steamId: null,
+        installed: !!installDir,
+        installDir,
+        hasArt: false,
+        customCover: false,
+        roots: saveDirs.map((p) => ({ template: p, path: p })),
+        registryKeys: [],
+        size: 12_000,
+        fileCount: 2,
+        lastModified: new Date().toISOString(),
+        lastBackup: null,
+        backupCount: 0,
+        status: 'neverBackedUp',
+        custom: true,
+        activeSave: 'Main save',
+        saveCount: 1,
+        canSwitch: true,
+      });
       return payload();
     },
     async removeCustomGame(key) {
@@ -352,8 +726,47 @@ export function createMockApi(): Api {
       if (i >= 0) games.splice(i, 1);
       return payload();
     },
+    async removeGame(key, permanent) {
+      await wait(250);
+      const i = games.findIndex((g) => g.key === key);
+      if (i >= 0) {
+        const [g] = games.splice(i, 1);
+        removed.unshift({ key, title: g.title, permanent, at: new Date().toISOString(), game: g });
+        log({
+          kind: 'scan',
+          title: `${g.title} removed`,
+          detail: permanent ? 'Removed permanently. Saves and backups kept.' : 'Removed. Saves and backups kept.',
+          ok: true,
+        });
+      }
+      return payload();
+    },
+    async listRemoved() {
+      return removed.map(({ game: _g, ...r }) => r);
+    },
+    async restoreRemoved(key) {
+      await wait(300);
+      const i = removed.findIndex((r) => r.key === key);
+      if (i >= 0) {
+        games.push(removed[i].game);
+        games.sort((a, b) => a.title.localeCompare(b.title));
+        removed.splice(i, 1);
+      }
+      return payload();
+    },
     async searchManifest(q) {
-      const all = ['Hollow Knight', 'Hollow Knight: Silksong', 'Hades', 'Hades II', 'Half-Life 2', 'Halo Infinite', 'Celeste', 'Cuphead', 'Control', 'Cult of the Lamb'];
+      const all = [
+        'Hollow Knight',
+        'Hollow Knight: Silksong',
+        'Hades',
+        'Hades II',
+        'Half-Life 2',
+        'Halo Infinite',
+        'Celeste',
+        'Cuphead',
+        'Control',
+        'Cult of the Lamb',
+      ];
       return all.filter((t) => t.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
     },
     async getSettings() {
@@ -368,19 +781,173 @@ export function createMockApi(): Api {
     },
     async openPath() {},
     async appInfo() {
-      return { version: '0.1.0', manifestGames: 21383, manifestSource: 'bundled', manifestChecked: settings.manifestChecked, dataDir: `${U}\\AppData\\Roaming\\app.checkpoint.desktop`, machine: 'DESKTOP-ANA' };
+      return {
+        version: '0.1.0',
+        manifestGames: 21383,
+        manifestSource: 'bundled',
+        manifestChecked: settings.manifestChecked,
+        dataDir: `${U}\\AppData\\Roaming\\app.checkpoint.desktop`,
+        machine: 'DESKTOP-ANA',
+      };
     },
     async updateManifest() {
       await wait(1200);
       settings.manifestChecked = new Date().toISOString();
       return 21402;
     },
+    async listSaves(gameKey) {
+      await wait(60);
+      const st = slotsOf(gameKey);
+      const views = st.slots.map((sl) => {
+        const mine = backups.filter((b) => b.gameKey === gameKey && b.slot === sl.id && b.kind !== 'safety');
+        return {
+          ...sl,
+          active: sl.id === st.active,
+          updated: mine[0]?.created ?? null,
+          size: mine[0]?.size ?? 0,
+          versions: mine.length,
+          latestId: mine[0]?.id ?? null,
+        };
+      });
+      return views.sort((a, b) => Number(b.active) - Number(a.active));
+    },
+    async createSave(gameKey, name, source) {
+      const g = games.find((x) => x.key === gameKey)!;
+      const clean = name.trim();
+      if (!clean) throw new Error('Give the save a name.');
+      if (source.kind === 'files' && source.paths.some((p) => p.toLowerCase().endsWith('.txt')))
+        throw new Error("None of these files look like this game's saves.");
+      const slot = { id: Math.random().toString(36).slice(2, 10), name: clean, created: new Date().toISOString() };
+      for (let i = 1; i <= 4; i++) {
+        emit({ op: 'backup', done: i, total: 4, label: clean });
+        await wait(120);
+      }
+      slotsOf(gameKey).slots.push(slot);
+      backups = [
+        {
+          id: Math.random().toString(36).slice(2),
+          gameKey,
+          title: g.title,
+          path: `${U}\\Documents\\Checkpoint\\Vault\\${gameKey}\\${slot.id}.checkpoint`,
+          created: new Date().toISOString(),
+          size: Math.round((g.size || 2_000_000) * 0.42),
+          fileCount: g.fileCount || 3,
+          label: source.kind === 'files' ? 'Added from files' : null,
+          pinned: false,
+          pinnedUntil: null,
+          kind: source.kind === 'current' ? 'manual' : 'imported',
+          fingerprint: 'fp2',
+          machine: 'DESKTOP-ANA',
+          slot: slot.id,
+        },
+        ...backups,
+      ];
+      libraryChanged();
+      return slot;
+    },
+    async renameSave(gameKey, saveId, name) {
+      const sl = slotsOf(gameKey).slots.find((x) => x.id === saveId);
+      if (!sl) throw new Error('That save no longer exists.');
+      if (!name.trim()) throw new Error('Give the save a name.');
+      sl.name = name.trim();
+      libraryChanged();
+    },
+    async deleteSave(gameKey, saveId) {
+      const st = slotsOf(gameKey);
+      if (st.active === saveId) throw new Error("This is the save you're playing now. Switch to another save before deleting it.");
+      st.slots = st.slots.filter((x) => x.id !== saveId);
+      backups = backups.filter((b) => !(b.gameKey === gameKey && b.slot === saveId));
+      libraryChanged();
+    },
+    async switchSave(gameKey, saveId) {
+      const g = games.find((x) => x.key === gameKey)!;
+      const st = slotsOf(gameKey);
+      const to = st.slots.find((x) => x.id === saveId)!;
+      if (!g.canSwitch)
+        throw new Error(
+          `Switching saves isn't available for ${g.title}. Xbox app games keep their saves in a protected place that Checkpoint can't swap safely. Backups still work.`,
+        );
+      if (g.status === 'needsReview')
+        throw new Error(
+          `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
+        );
+      if (RUNNING.has(g.title)) throw new Error(`${g.title} is running (${g.title}.exe). Close the game, then switch.`);
+      if (!backups.some((b) => b.gameKey === gameKey && b.slot === saveId)) throw new Error(`${to.name} has no saved files yet.`);
+      const from = st.active;
+      for (let i = 1; i <= 6; i++) {
+        emit({ op: 'switch', done: i, total: 6, label: g.title });
+        await wait(110);
+      }
+      st.active = saveId;
+      g.status = 'protected';
+      log({ kind: 'restore', title: `${g.title} switched to ${to.name}`, detail: 'Previous progress kept', ok: true });
+      libraryChanged();
+      return { from, to: saveId, written: 3, skipped: 0, removed: 1, savedProgress: null };
+    },
+    async resolveReview(gameKey, choice) {
+      const g = games.find((x) => x.key === gameKey)!;
+      const st = slotsOf(gameKey);
+      let id: string;
+      if (choice.kind === 'new') {
+        if (!choice.name.trim()) throw new Error('Give the save a name.');
+        id = Math.random().toString(36).slice(2, 10);
+        st.slots.push({ id, name: choice.name.trim(), created: new Date().toISOString() });
+      } else id = choice.id;
+      await wait(400);
+      const name = st.slots.find((x) => x.id === id)!.name;
+      backups = [
+        {
+          id: Math.random().toString(36).slice(2),
+          gameKey,
+          title: g.title,
+          path: `${U}\\Documents\\Checkpoint\\Vault\\${gameKey}\\${id}-found.checkpoint`,
+          created: new Date().toISOString(),
+          size: Math.round((g.size || 2_000_000) * 0.42),
+          fileCount: g.fileCount || 3,
+          label: 'Found in the save folder',
+          pinned: false,
+          pinnedUntil: null,
+          kind: 'manual',
+          fingerprint: 'fp3',
+          machine: 'DESKTOP-ANA',
+          slot: id,
+        },
+        ...backups,
+      ];
+      st.active = id;
+      g.status = 'protected';
+      log({ kind: 'backup', title: `${g.title}: kept as ${name}`, detail: 'Files found in the save folder', ok: true });
+      libraryChanged();
+      return name;
+    },
     async startupArchive() {
       return null;
     },
     artUrl(key) {
       const g = games.find((x) => x.key === key);
+      if (g?.customCover) return mockCover(`${g.title} ★`);
       return g && g.hasArt ? mockCover(g.title) : 'data:,missing';
+    },
+    async setCover(key) {
+      await wait(200);
+      const g = games.find((x) => x.key === key);
+      if (g) g.customCover = true;
+      libraryChanged();
+      return payload();
+    },
+    async resetCover(key) {
+      await wait(200);
+      const g = games.find((x) => x.key === key);
+      if (g) g.customCover = false;
+      libraryChanged();
+      return payload();
+    },
+    async pickImage() {
+      return `${U}\\Pictures\\cover.png`;
+    },
+    async pickFiles() {
+      await wait(200);
+      return [`${U}\\Downloads\\ER0000.sl2`];
     },
     async pickFolder() {
       return 'G:\\Games\\Signal Drift\\userdata';
@@ -389,7 +956,63 @@ export function createMockApi(): Api {
       return `${U}\\Downloads\\hollow-knight-20261118.checkpoint`;
     },
     async pickSaveLocation(name) {
+      if (name.includes('\\')) return name;
       return `${U}\\Desktop\\${name}`;
+    },
+    async checkUpdate() {
+      await wait(900);
+      mockUpdate = MOCK_UPDATE;
+      updateSubs.forEach((cb) => cb(MOCK_UPDATE));
+      return MOCK_UPDATE;
+    },
+    async pendingUpdate() {
+      return mockUpdate;
+    },
+    async openReleasesPage() {},
+    async storageReport() {
+      await wait(200);
+      const byGame = new Map<string, { gameKey: string; title: string; versions: number; bytes: number }>();
+      for (const b of backups) {
+        const g = byGame.get(b.gameKey) ?? { gameKey: b.gameKey, title: b.title, versions: 0, bytes: 0 };
+        g.versions += 1;
+        g.bytes += b.size;
+        byGame.set(b.gameKey, g);
+      }
+      const list = [...byGame.values()].sort((a, b) => b.bytes - a.bytes);
+      return { total: list.reduce((n, g) => n + g.bytes, 0), games: list };
+    },
+    async freeUpSpace() {
+      await wait(900);
+      // Keep the newest 3 unpinned versions of each game.
+      const seen = new Map<string, number>();
+      let freed = 0;
+      backups = backups.filter((b) => {
+        if (b.pinned) return true;
+        const n = (seen.get(b.gameKey) ?? 0) + 1;
+        seen.set(b.gameKey, n);
+        if (n <= 3) return true;
+        freed += b.size;
+        return false;
+      });
+      libraryChanged();
+      return freed;
+    },
+    async installUpdate() {
+      const total = 9_400_000;
+      for (let done = 0; done <= total; done += 940_000) {
+        await wait(120);
+        updateProgressSubs.forEach((cb) => cb({ done, total }));
+      }
+      await wait(400);
+      throw new Error('This is the browser preview, so nothing was installed. In the app, Checkpoint restarts into the new version.');
+    },
+    onUpdateAvailable(cb) {
+      updateSubs.add(cb);
+      return () => updateSubs.delete(cb);
+    },
+    onUpdateProgress(cb) {
+      updateProgressSubs.add(cb);
+      return () => updateProgressSubs.delete(cb);
     },
     onProgress(cb) {
       progressSubs.add(cb);
@@ -398,6 +1021,10 @@ export function createMockApi(): Api {
     onLibraryUpdated(cb) {
       librarySubs.add(cb);
       return () => librarySubs.delete(cb);
+    },
+    onBatchStep(cb) {
+      batchSubs.add(cb);
+      return () => batchSubs.delete(cb);
     },
     onFileDrop() {
       return () => {};

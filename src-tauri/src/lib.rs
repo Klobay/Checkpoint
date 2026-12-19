@@ -3,8 +3,13 @@
 mod art;
 mod commands;
 mod manifest_update;
+mod storage;
+mod autocheck;
+mod batch;
+mod saves;
 mod scheduler;
 mod state;
+mod updates;
 
 use std::sync::Arc;
 
@@ -27,6 +32,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(updates::Pending::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let state = Arc::new(AppState::new(data_dir));
@@ -62,6 +68,8 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            updates::start(app.handle().clone(), state.clone());
+            storage::carry_over(app.handle().clone(), state.clone());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })
@@ -70,6 +78,10 @@ pub fn run() {
             art::handle(state, request, responder);
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::Focused(true) = event {
+                let state = window.state::<Arc<AppState>>().inner().clone();
+                scheduler::on_focus(window.app_handle(), state);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Arc<AppState>>();
                 if state.settings().tray {
@@ -88,6 +100,8 @@ pub fn run() {
             commands::set_backup_pinned,
             commands::delete_backup,
             commands::export_backup,
+            storage::storage_report,
+            storage::free_up_space,
             commands::inspect_archive,
             commands::import_archive,
             commands::plan_restore,
@@ -95,6 +109,19 @@ pub fn run() {
             commands::undo_restore,
             commands::add_custom_game,
             commands::remove_custom_game,
+            commands::remove_game,
+            commands::set_cover,
+            commands::reset_cover,
+            updates::check_update,
+            updates::pending_update,
+            updates::install_update,
+            updates::open_releases_page,
+            batch::default_backup_file,
+            batch::inspect_bundle,
+            batch::extract_bundle_game,
+            batch::restore_bundle_settings,
+            commands::list_removed,
+            commands::restore_removed,
             commands::search_manifest,
             commands::get_settings,
             commands::save_settings,
@@ -103,6 +130,15 @@ pub fn run() {
             commands::app_info,
             commands::update_manifest,
             commands::startup_archive,
+            saves::list_saves,
+            saves::create_save,
+            saves::rename_save,
+            saves::delete_save,
+            saves::switch_save,
+            autocheck::resolve_review,
+            batch::backup_games,
+            batch::list_app_backups,
+            batch::restore_app_backup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Checkpoint");

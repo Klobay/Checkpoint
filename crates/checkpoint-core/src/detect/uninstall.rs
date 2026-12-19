@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use super::{InstalledGame, Store};
+use super::{clean_title, has_program, InstalledGame, Store};
 use crate::manifest::ManifestIndex;
 use crate::platform::{Hive, Platform};
 
@@ -32,13 +32,21 @@ pub fn detect(p: &dyn Platform, idx: &ManifestIndex) -> Vec<InstalledGame> {
         for sub in p.reg_subkeys(hive, key) {
             let k = format!(r"{key}\{sub}");
             let Some(loc) = p.reg_str(hive, &k, "InstallLocation").filter(|s| !s.trim().is_empty()) else { continue };
-            let install_dir = PathBuf::from(loc.trim().trim_matches('"'));
+            let install_dir = PathBuf::from(loc.trim().trim_matches('"').trim_end_matches(['\\', '/']));
             let folder = install_dir.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-            let Some(game_key) = idx.by_install_dir(&folder).first().cloned() else { continue };
-            if !install_dir.is_dir() {
+            let display = p.reg_str(hive, &k, "DisplayName").map(|d| clean_title(&d));
+            let Some(game_key) = idx
+                .by_install_dir(&folder)
+                .first()
+                .cloned()
+                .or_else(|| display.as_deref().and_then(|d| idx.by_title(d)).map(str::to_string))
+            else {
+                continue;
+            };
+            if !has_program(&install_dir) {
                 continue;
             }
-            let title = p.reg_str(hive, &k, "DisplayName").unwrap_or_else(|| game_key.clone());
+            let title = display.filter(|d| !d.is_empty()).unwrap_or_else(|| game_key.clone());
             let store = store_from_publisher(&p.reg_str(hive, &k, "Publisher").unwrap_or_default());
             out.push(InstalledGame {
                 key: game_key,

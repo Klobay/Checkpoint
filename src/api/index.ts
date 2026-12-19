@@ -13,7 +13,7 @@ async function createTauriApi(): Promise<Api> {
   const dialog = await import('@tauri-apps/plugin-dialog');
   const win = getCurrentWindow();
 
-  const sub = <T,>(event: string, cb: (payload: T) => void) => {
+  const sub = <T>(event: string, cb: (payload: T) => void) => {
     let off: (() => void) | null = null;
     let cancelled = false;
     listen<T>(event, (e) => cb(e.payload)).then((u) => (cancelled ? u() : (off = u)));
@@ -28,10 +28,23 @@ async function createTauriApi(): Promise<Api> {
     scan: () => invoke('scan'),
     backupGame: (key, label = null) => invoke('backup_game', { key, label }),
     backupAllChanged: () => invoke('backup_all_changed'),
+    backupGames: (keys, includeSettings, dest) => invoke('backup_games', { keys, includeSettings, dest }),
+    defaultBackupFile: () => invoke('default_backup_file'),
+    inspectBundle: (path) => invoke('inspect_bundle', { path }),
+    extractBundleGame: (path, file) => invoke('extract_bundle_game', { path, file }),
+    restoreBundleSettings: (path) => invoke('restore_bundle_settings', { path }),
+    listAppBackups: () => invoke('list_app_backups'),
+    restoreAppBackup: (path) => invoke('restore_app_backup', { path }),
     listBackups: (gameKey = null) => invoke('list_backups', { gameKey }),
     setBackupLabel: (id, label) => invoke('set_backup_label', { id, label }),
     setBackupPinned: (id, pinned) => invoke('set_backup_pinned', { id, pinned }),
     deleteBackup: (id) => invoke('delete_backup', { id }),
+    listSaves: (gameKey) => invoke('list_saves', { gameKey }),
+    createSave: (gameKey, name, source) => invoke('create_save', { gameKey, name, source }),
+    renameSave: (gameKey, saveId, name) => invoke('rename_save', { gameKey, saveId, name }),
+    deleteSave: (gameKey, saveId) => invoke('delete_save', { gameKey, saveId }),
+    switchSave: (gameKey, saveId) => invoke('switch_save', { gameKey, saveId }),
+    resolveReview: (gameKey, choice) => invoke('resolve_review', { gameKey, choice }),
     exportBackup: (id, dest) => invoke('export_backup', { id, dest }),
     inspectArchive: (path) => invoke('inspect_archive', { path }),
     importArchive: (path) => invoke('import_archive', { path }),
@@ -40,6 +53,9 @@ async function createTauriApi(): Promise<Api> {
     undoRestore: (outcome) => invoke('undo_restore', { outcome }),
     addCustomGame: (title, saveDirs, installDir, key) => invoke('add_custom_game', { title, saveDirs, installDir, key }),
     removeCustomGame: (key) => invoke('remove_custom_game', { key }),
+    removeGame: (key, permanent) => invoke('remove_game', { key, permanent }),
+    listRemoved: () => invoke('list_removed'),
+    restoreRemoved: (key) => invoke('restore_removed', { key }),
     searchManifest: (query) => invoke('search_manifest', { query }),
     getSettings: () => invoke('get_settings'),
     saveSettings: (settings) => invoke('save_settings', { settings }),
@@ -48,10 +64,24 @@ async function createTauriApi(): Promise<Api> {
     appInfo: () => invoke('app_info'),
     updateManifest: () => invoke('update_manifest'),
     startupArchive: () => invoke('startup_archive'),
-    artUrl: (key) => convertFileSrc(key, 'art'),
+    artUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?v=${version}` : ''),
+    setCover: (key, path) => invoke('set_cover', { key, path }),
+    resetCover: (key) => invoke('reset_cover', { key }),
+    pickImage: async () => {
+      const r = await dialog.open({
+        multiple: false,
+        title: 'Choose a cover image',
+        filters: [{ name: 'Image', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+      });
+      return typeof r === 'string' ? r : null;
+    },
     pickFolder: async (title) => {
       const r = await dialog.open({ directory: true, multiple: false, title });
       return typeof r === 'string' ? r : null;
+    },
+    pickFiles: async (title) => {
+      const r = await dialog.open({ directory: false, multiple: true, title });
+      return Array.isArray(r) ? r : typeof r === 'string' ? [r] : [];
     },
     pickArchive: async () => {
       const r = await dialog.open({
@@ -61,14 +91,23 @@ async function createTauriApi(): Promise<Api> {
       });
       return typeof r === 'string' ? r : null;
     },
-    pickSaveLocation: async (defaultName) =>
+    pickSaveLocation: async (defaultName, title) =>
       (await dialog.save({
-        title: 'Export backup',
+        title: title ?? 'Export backup',
         defaultPath: defaultName,
         filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
       })) ?? null,
+    checkUpdate: () => invoke('check_update'),
+    pendingUpdate: () => invoke('pending_update'),
+    installUpdate: () => invoke('install_update'),
+    openReleasesPage: () => invoke('open_releases_page'),
+    storageReport: () => invoke('storage_report'),
+    freeUpSpace: () => invoke('free_up_space'),
+    onUpdateAvailable: (cb) => sub('update-available', cb),
+    onUpdateProgress: (cb) => sub('update-progress', cb),
     onProgress: (cb) => sub('progress', cb),
     onLibraryUpdated: (cb) => sub('library-updated', () => cb()),
+    onBatchStep: (cb) => sub('backup-batch', cb),
     onFileDrop: (cb) => {
       let off: (() => void) | null = null;
       let cancelled = false;

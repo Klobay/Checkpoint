@@ -1,18 +1,8 @@
 // Mirrors the Rust types serialized by src-tauri (camelCase).
 
-export type Store =
-  | 'steam'
-  | 'epic'
-  | 'gog'
-  | 'ea'
-  | 'ubisoft'
-  | 'battlenet'
-  | 'xbox'
-  | 'other'
-  | 'manual'
-  | 'savesonly';
+export type Store = 'steam' | 'epic' | 'gog' | 'ea' | 'ubisoft' | 'battlenet' | 'xbox' | 'other' | 'manual' | 'savesonly';
 
-export type GameStatus = 'protected' | 'changed' | 'neverBackedUp' | 'restorable' | 'noSaves';
+export type GameStatus = 'protected' | 'changed' | 'neverBackedUp' | 'restorable' | 'noSaves' | 'needsReview';
 
 export interface RootView {
   template: string;
@@ -28,6 +18,8 @@ export interface GameView {
   installed: boolean;
   installDir: string | null;
   hasArt: boolean;
+  /** The user picked this game's cover image. */
+  customCover: boolean;
   roots: RootView[];
   registryKeys: string[];
   size: number;
@@ -37,6 +29,11 @@ export interface GameView {
   backupCount: number;
   status: GameStatus;
   custom: boolean;
+  /** Name of the save that is in the game's folder now. */
+  activeSave: string;
+  saveCount: number;
+  /** False for Xbox app games: their saves can't be swapped safely. */
+  canSwitch: boolean;
 }
 
 export interface LibraryPayload {
@@ -63,6 +60,35 @@ export interface BackupEntry {
   kind: BackupKind;
   fingerprint: string;
   machine: string;
+  /** The save (slot) this backup belongs to. */
+  slot: string;
+}
+
+/** One of a game's named saves. Its current state is its newest backup. */
+export interface SaveView {
+  id: string;
+  name: string;
+  created: string;
+  /** In the game's folder now ("Playing now"). */
+  active: boolean;
+  updated: string | null;
+  size: number;
+  versions: number;
+  latestId: string | null;
+}
+
+/** Where files found in a save folder belong. */
+export type ReviewChoice = { kind: 'save'; id: string } | { kind: 'new'; name: string };
+
+export type SaveSource = { kind: 'current' } | { kind: 'files'; paths: string[] } | { kind: 'archive'; path: string };
+
+export interface SwitchOutcome {
+  from: string;
+  to: string;
+  written: number;
+  skipped: number;
+  removed: number;
+  savedProgress: BackupEntry | null;
 }
 
 export interface ImportPreview {
@@ -124,13 +150,38 @@ export interface RestoreOutcome {
   created: string[];
 }
 
+/** A newer version of Checkpoint, ready to install. */
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+  date: string | null;
+  /** This copy runs without being installed, so the new version is downloaded by hand. */
+  portable: boolean;
+}
+
+export interface UpdateProgress {
+  done: number;
+  total: number | null;
+}
+
+export interface RemovedGame {
+  key: string;
+  title: string;
+  permanent: boolean;
+  at: string;
+}
+
 export interface Settings {
   vaultDir: string | null;
   scanRoots: string[];
   scheduleHours: number | null;
   retention: number;
   downloadArt: boolean;
+  /** Folder the Backup page last saved a backup file to. */
+  backupDir: string | null;
   tray: boolean;
+  /** Look for a new version of Checkpoint at startup and once a day. */
+  autoUpdateCheck: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -162,11 +213,74 @@ export interface Progress {
   label: string;
 }
 
+/** A backup of Checkpoint's own settings and hand-added games, stored in the history folder. */
+export interface AppBackupInfo {
+  path: string;
+  created: string;
+  machine: string;
+  customCount: number;
+}
+
+export interface BatchFailure {
+  key: string;
+  title: string;
+  error: string;
+}
+
+export interface BatchResult {
+  backedUp: BackupEntry[];
+  failed: BatchFailure[];
+  settings: AppBackupInfo | null;
+  settingsError: string | null;
+  /** The backup file written for this run. */
+  file: string | null;
+  fileError: string | null;
+}
+
+/** One game inside a multi-game backup file. */
+export interface BundleGame {
+  key: string;
+  title: string;
+  file: string;
+  created: string;
+  size: number;
+  fileCount: number;
+}
+
+/** A backup file made on the Backup page. */
+export interface BundleInfo {
+  format: number;
+  app: string;
+  created: string;
+  machine: string;
+  games: BundleGame[];
+  hasSettings: boolean;
+}
+
+/** Sent before each game of a Backup page run. */
+export interface BatchStep {
+  index: number;
+  total: number;
+  title: string;
+}
+
 export interface Api {
   getLibrary(): Promise<LibraryPayload>;
   scan(): Promise<LibraryPayload>;
   backupGame(key: string, label?: string | null): Promise<BackupEntry>;
   backupAllChanged(): Promise<BackupEntry[]>;
+  /** Back up the chosen games one after another; one failure doesn't stop the rest. */
+  /** Back up games into History, then (with `dest`) pack them into one backup file. */
+  backupGames(keys: string[], includeSettings: boolean, dest: string | null): Promise<BatchResult>;
+  defaultBackupFile(): Promise<string>;
+  /** The games in a multi-game backup file; null for a single game's archive. */
+  inspectBundle(path: string): Promise<BundleInfo | null>;
+  /** Copy one game out of a backup file; returns the archive path for the restore wizard. */
+  extractBundleGame(path: string, file: string): Promise<string>;
+  restoreBundleSettings(path: string): Promise<LibraryPayload>;
+  listAppBackups(): Promise<AppBackupInfo[]>;
+  /** Put back settings and hand-added games from a settings backup, then rescan. */
+  restoreAppBackup(path: string): Promise<LibraryPayload>;
   listBackups(gameKey?: string | null): Promise<BackupEntry[]>;
   setBackupLabel(id: string, label: string | null): Promise<BackupEntry>;
   setBackupPinned(id: string, pinned: boolean): Promise<BackupEntry>;
@@ -179,6 +293,10 @@ export interface Api {
   undoRestore(outcome: RestoreOutcome): Promise<void>;
   addCustomGame(title: string, saveDirs: string[], installDir: string | null, key: string | null): Promise<LibraryPayload>;
   removeCustomGame(key: string): Promise<LibraryPayload>;
+  /** Take a game out of the library; saves and backups stay. */
+  removeGame(key: string, permanent: boolean): Promise<LibraryPayload>;
+  listRemoved(): Promise<RemovedGame[]>;
+  restoreRemoved(key: string): Promise<LibraryPayload>;
   searchManifest(query: string): Promise<string[]>;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<Settings>;
@@ -186,14 +304,54 @@ export interface Api {
   openPath(path: string): Promise<void>;
   appInfo(): Promise<AppInfo>;
   updateManifest(): Promise<number>;
+  /** Ask for a newer version of Checkpoint; null when up to date. */
+  checkUpdate(): Promise<UpdateInfo | null>;
+  /** The update found earlier this session, if any. */
+  pendingUpdate(): Promise<UpdateInfo | null>;
+  /** Download, install and restart into the pending update. */
+  installUpdate(): Promise<void>;
+  /** Open the latest release on GitHub, for portable copies. */
+  openReleasesPage(): Promise<void>;
+  /** What the history takes on disk, per game (biggest first). */
+  storageReport(): Promise<StorageReport>;
+  /** Thin old versions of every game and remove files no version uses. Returns bytes freed. */
+  freeUpSpace(): Promise<number>;
+  onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
+  onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
-  /** URL for a game's cover art (may 404; callers fall back to a monogram). */
-  artUrl(key: string): string;
+  listSaves(gameKey: string): Promise<SaveView[]>;
+  createSave(gameKey: string, name: string, source: SaveSource): Promise<{ id: string; name: string; created: string }>;
+  renameSave(gameKey: string, saveId: string, name: string): Promise<void>;
+  deleteSave(gameKey: string, saveId: string): Promise<void>;
+  switchSave(gameKey: string, saveId: string): Promise<SwitchOutcome>;
+  /** Store the files in the folder in a save, make it the one being played; returns its name. */
+  resolveReview(gameKey: string, choice: ReviewChoice): Promise<string>;
+  /** URL for a game's cover art (may 404; callers fall back to a monogram). `version` busts the image cache. */
+  artUrl(key: string, version?: number): string;
+  /** Use an image file as the game's cover. */
+  setCover(key: string, path: string): Promise<LibraryPayload>;
+  /** Forget the picked cover and look the game up online again. */
+  resetCover(key: string): Promise<LibraryPayload>;
+  pickImage(): Promise<string | null>;
   pickFolder(title: string): Promise<string | null>;
+  pickFiles(title: string): Promise<string[]>;
   pickArchive(): Promise<string | null>;
-  pickSaveLocation(defaultName: string): Promise<string | null>;
+  pickSaveLocation(defaultName: string, title?: string): Promise<string | null>;
   onProgress(cb: (p: Progress) => void): () => void;
   onLibraryUpdated(cb: () => void): () => void;
+  onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void };
+}
+
+export interface GameStorage {
+  gameKey: string;
+  title: string;
+  versions: number;
+  bytes: number;
+}
+
+export interface StorageReport {
+  total: number;
+  games: GameStorage[];
 }

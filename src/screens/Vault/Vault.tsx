@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { FolderOpen, Search } from 'lucide-react';
+import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
 import type { BackupEntry, GameView } from '../../api';
 import { Button } from '../../components/Button';
@@ -39,12 +40,22 @@ export function Vault() {
     <div className="vault">
       <header className="page-head">
         <div>
-          <div className="marker">VAULT</div>
-          <h1>{plural(total, 'backup')}</h1>
+          <h1>History</h1>
           <div className="page-sub">
+            Every copy Checkpoint has kept on this PC: scheduled backups, backups you made, and safety copies taken before a restore.
+          </div>
+          <div className="page-sub">
+            {list && (
+              <>
+                <strong>
+                  <CountUp value={total} /> {total === 1 ? 'version' : 'versions'}
+                </strong>
+                {' · '}
+              </>
+            )}
             {lib && (
               <>
-                <strong>{formatBytes(lib.vaultBytes)}</strong> in <span className="mono">{lib.vaultDir}</span>
+                <CountUp value={lib.vaultBytes} format={formatBytes} /> in <span className="mono">{lib.vaultDir}</span>
               </>
             )}
           </div>
@@ -74,7 +85,7 @@ export function Vault() {
         />
         <label className="search">
           <Search size={15} />
-          <input className="search-input" placeholder="Search backups" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search backups" />
+          <input className="search-input" placeholder="Search history" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search history" />
         </label>
       </div>
 
@@ -82,9 +93,21 @@ export function Vault() {
       {list && groups.length === 0 && (
         <div className="empty">
           <div className="marker">EMPTY</div>
-          <h3>{total ? 'No backups match' : 'The vault is empty'}</h3>
-          <p>{total ? 'Try a different filter or search.' : 'Back up a game from the library and its versions will appear here.'}</p>
+          <h3>{total ? 'No backups match' : 'Nothing in history yet'}</h3>
+          <p>{total ? 'Try a different filter or search.' : 'Back up a game, or let the schedule do it, and its versions will appear here.'}</p>
           {!total && <Button onClick={() => navigate('library')}>Go to library</Button>}
+        </div>
+      )}
+
+      {!list && !error && (
+        <div className="vault-groups" aria-hidden="true">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="vault-group skeleton-group">
+              <div className="skeleton-line" style={{ width: 180, animationDelay: `${i * 80}ms` }} />
+              <div className="skeleton-row" style={{ animationDelay: `${i * 80 + 40}ms` }} />
+              <div className="skeleton-row" style={{ animationDelay: `${i * 80 + 80}ms` }} />
+            </div>
+          ))}
         </div>
       )}
 

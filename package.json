@@ -1,14 +1,18 @@
 {
   "name": "checkpoint",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "set-version": "node scripts/set-version.mjs",
+    "dev:installer": "vite --config vite.installer.config.ts",
+    "build:installer": "tsc -b && vite build --config vite.installer.config.ts",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

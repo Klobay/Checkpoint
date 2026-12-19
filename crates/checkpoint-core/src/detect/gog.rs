@@ -16,7 +16,7 @@ pub fn detect(p: &dyn Platform, idx: &ManifestIndex) -> Vec<InstalledGame> {
             continue;
         };
         let install_dir = PathBuf::from(path);
-        if !install_dir.is_dir() {
+        if !super::has_program(&install_dir) {
             continue;
         }
         let folder = install_dir.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();

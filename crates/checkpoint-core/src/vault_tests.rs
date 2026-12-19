@@ -22,7 +22,19 @@ fn req<'a>(s: &'a SaveSet, kind: BackupKind, label: Option<&str>) -> BackupReque
         machine: "PC".into(),
         store: "steam".into(),
         registry: None,
+        slot: None,
     }
+}
+
+const KEY: &str = "Hollow Knight";
+
+fn backup_in(vault: &Vault, dir: &Path, content: &str, slot: Option<&str>) -> BackupEntry {
+    let s = saves(dir, content);
+    let mut r = req(&s, BackupKind::Manual, None);
+    r.slot = slot.map(String::from);
+    let e = vault.backup(r, &mut |_, _| {}).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    e
 }
 
 #[test]
@@ -133,4 +145,256 @@ fn fingerprint_changes_when_file_changes() {
     let b = saves(dir.path(), "two!");
     assert_ne!(fingerprint(&a), fingerprint(&b));
     assert_eq!(fingerprint(&b), fingerprint(&b.clone()));
+}
+
+#[test]
+fn slots_default_to_main() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let st = vault.slots(KEY).unwrap();
+    assert_eq!(st.active, MAIN_SLOT);
+    assert_eq!(st.slots.len(), 1);
+    assert_eq!(st.slots[0].name, "Main save");
+    let e = backup_in(&vault, dir.path(), "x", None);
+    assert_eq!(e.slot, MAIN_SLOT);
+}
+
+#[test]
+fn backup_goes_to_active_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "end", None);
+    let mid = vault.create_slot(KEY, "  Mid-game ").unwrap();
+    assert_eq!(mid.name, "Mid-game");
+    assert_ne!(mid.id, MAIN_SLOT);
+    vault.set_active(KEY, &mid.id).unwrap();
+    let e = backup_in(&vault, dir.path(), "mid", None);
+    assert_eq!(e.slot, mid.id);
+    assert_eq!(vault.latest_in_slot(KEY, &mid.id).unwrap().unwrap().id, e.id);
+    assert_eq!(vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().unwrap().slot, MAIN_SLOT);
+    let st = vault.slots(KEY).unwrap();
+    assert_eq!(st.active, mid.id);
+    assert_eq!(st.slots.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Main save", "Mid-game"]);
+    // Setting an unknown slot active fails.
+    assert!(vault.set_active(KEY, "nope").is_err());
+}
+
+#[test]
+fn rename_and_delete_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "end", None);
+    let mid = vault.create_slot(KEY, "Mid").unwrap();
+    let in_mid = backup_in(&vault, dir.path(), "mid", Some(&mid.id));
+    vault.rename_slot(KEY, MAIN_SLOT, "Endgame").unwrap();
+    assert!(vault.rename_slot(KEY, MAIN_SLOT, "   ").is_err());
+    assert_eq!(vault.slots(KEY).unwrap().slots[0].name, "Endgame");
+    assert!(vault.delete_slot(KEY, MAIN_SLOT).is_err(), "active slot can't be deleted");
+    vault.delete_slot(KEY, &mid.id).unwrap();
+    assert!(!in_mid.path.exists());
+    assert_eq!(vault.slots(KEY).unwrap().slots.len(), 1);
+    assert_eq!(vault.list().unwrap().len(), 1);
+}
+
+#[test]
+fn assign_slot_moves_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = backup_in(&vault, dir.path(), "x", None);
+    let mid = vault.create_slot(KEY, "Mid").unwrap();
+    assert_eq!(vault.assign_slot(&e.id, &mid.id).unwrap().slot, mid.id);
+    assert_eq!(vault.latest_in_slot(KEY, &mid.id).unwrap().unwrap().id, e.id);
+    assert!(vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().is_none());
+}
+
+#[test]
+fn slots_rebuilt_from_archives() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Vault");
+    let vault = Vault::open(&root).unwrap();
+    backup_in(&vault, dir.path(), "end", None);
+    let mid = vault.create_slot(KEY, "Mid-game").unwrap();
+    backup_in(&vault, dir.path(), "mid", Some(&mid.id));
+    fs::remove_file(root.join("index.json")).unwrap();
+    fs::remove_file(root.join("slots.json")).unwrap();
+    let vault = Vault::open(&root).unwrap();
+    let st = vault.slots(KEY).unwrap();
+    let names: Vec<&str> = st.slots.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Main save", "Mid-game"]);
+    assert_eq!(st.active, mid.id, "newest backup's slot");
+}
+
+#[test]
+fn retention_is_per_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    for i in 0..3 {
+        backup_in(&vault, dir.path(), &format!("m{i}"), None);
+    }
+    let mid = vault.create_slot(KEY, "Mid").unwrap();
+    for i in 0..2 {
+        backup_in(&vault, dir.path(), &format!("d{i}"), Some(&mid.id));
+    }
+    assert_eq!(vault.apply_retention(KEY, 1).unwrap().len(), 3);
+    let left = vault.list().unwrap();
+    assert_eq!(left.iter().filter(|e| e.slot == MAIN_SLOT).count(), 1);
+    assert_eq!(left.iter().filter(|e| e.slot == mid.id).count(), 1);
+}
+
+// ---------- Storage: each file kept once, thinning, cleanup ----------
+
+fn object_files(vault: &Vault) -> Vec<std::path::PathBuf> {
+    let mut out = vec![];
+    for d in fs::read_dir(vault.root.join("objects")).into_iter().flatten().flatten() {
+        if d.path().is_dir() {
+            out.extend(fs::read_dir(d.path()).unwrap().flatten().map(|e| e.path()));
+        }
+    }
+    out
+}
+
+/// Make every object look untouched for two hours, so cleanup may remove it.
+fn age_objects(vault: &Vault) {
+    let old = filetime::FileTime::from_unix_time(Utc::now().timestamp() - 7200, 0);
+    for p in object_files(vault) {
+        filetime::set_file_mtime(p, old).unwrap();
+    }
+}
+
+fn restores(e: &BackupEntry) -> bool {
+    crate::archive::ArchiveReader::open(&e.path).and_then(|mut r| r.verify()).is_ok()
+}
+
+#[test]
+fn unchanged_files_are_kept_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let a = backup_in(&vault, dir.path(), "same save", None);
+    let b = backup_in(&vault, dir.path(), "same save", None);
+    assert_eq!(object_files(&vault).len(), 1);
+    assert!(crate::archive::ArchiveReader::open(&a.path).unwrap().is_stored());
+    assert!(restores(&a) && restores(&b));
+    backup_in(&vault, dir.path(), "changed save", None);
+    assert_eq!(object_files(&vault).len(), 2);
+}
+
+#[test]
+fn deleting_a_version_keeps_files_other_versions_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let a = backup_in(&vault, dir.path(), "shared", None);
+    let b = backup_in(&vault, dir.path(), "shared", None);
+    let c = backup_in(&vault, dir.path(), "only in c", None);
+    age_objects(&vault);
+    vault.delete(&a.id).unwrap();
+    assert!(restores(&b));
+    vault.delete(&c.id).unwrap();
+    assert_eq!(object_files(&vault).len(), 1, "c's own file is gone, the shared one stays");
+    assert!(restores(&b));
+}
+
+#[test]
+fn usage_counts_versions_and_objects() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = backup_in(&vault, dir.path(), "some bytes", None);
+    let objects: u64 = object_files(&vault).iter().map(|p| fs::metadata(p).unwrap().len()).sum();
+    assert_eq!(vault.usage().unwrap(), fs::metadata(&e.path).unwrap().len() + objects);
+    let report = vault.storage().unwrap();
+    assert_eq!(report.len(), 1);
+    assert_eq!(report[0].game_key, KEY);
+    assert_eq!(report[0].versions, 1);
+    assert_eq!(report[0].bytes, vault.usage().unwrap());
+}
+
+#[test]
+fn cleanup_is_skipped_when_a_version_cant_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let a = backup_in(&vault, dir.path(), "x", None);
+    fs::write(vault.root.join("hollow-knight/broken.checkpoint"), b"not a zip").unwrap();
+    age_objects(&vault);
+    vault.delete(&a.id).unwrap();
+    assert_eq!(object_files(&vault).len(), 1, "can't tell what the broken file needs, so nothing is removed");
+}
+
+#[test]
+fn compact_converts_full_archives_and_they_still_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let s = saves(dir.path(), "old style");
+    let path = vault.root.join("hollow-knight/20260101-000000-abcdefgh.checkpoint");
+    crate::archive::write_archive(
+        &path,
+        crate::archive::ArchiveMeta {
+            game: req(&s, BackupKind::Manual, None).game,
+            label: Some("Old".into()),
+            source: crate::archive::ArchiveSource { machine: "PC".into(), store: "steam".into() },
+            registry: None,
+            kind: None,
+            fingerprint: None,
+            slot: None,
+            slot_name: None,
+        },
+        &s,
+        &mut |_, _| {},
+    )
+    .unwrap();
+    let before = vault.list().unwrap();
+    assert_eq!(vault.compact().unwrap(), 1);
+    assert_eq!(vault.compact().unwrap(), 0);
+    let after = vault.list().unwrap();
+    assert_eq!(before, after, "same versions, same ids and labels");
+    assert!(crate::archive::ArchiveReader::open(&path).unwrap().is_stored());
+    assert!(restores(&after[0]));
+}
+
+fn entry_at(slot: &str, hours_ago: i64, now: DateTime<Utc>) -> BackupEntry {
+    BackupEntry {
+        id: format!("{slot}-{hours_ago}"),
+        game_key: KEY.into(),
+        title: KEY.into(),
+        path: PathBuf::new(),
+        created: now - Duration::hours(hours_ago),
+        size: 1,
+        file_count: 1,
+        label: None,
+        pinned: false,
+        pinned_until: None,
+        kind: BackupKind::Scheduled,
+        fingerprint: String::new(),
+        machine: "PC".into(),
+        slot: slot.into(),
+    }
+}
+
+#[test]
+fn thinning_keeps_recent_then_one_a_day_then_one_a_week() {
+    let now = Utc::now();
+    // Newest first, as the vault lists them.
+    let hours = [1, 2, 3, 5, 30, 31, 50, 26 * 24, 8 * 24, 9 * 24, 10 * 24, 16 * 24, 40 * 24];
+    let mut entries: Vec<BackupEntry> = hours.iter().map(|h| entry_at("main", *h, now)).collect();
+    entries.sort_by(|a, b| b.created.cmp(&a.created));
+    let dropped = thin(&entries, 2, now);
+    let kept: Vec<&str> = entries.iter().map(|e| e.id.as_str()).filter(|id| !dropped.iter().any(|d| d == id)).collect();
+    assert_eq!(
+        kept,
+        vec![
+            "main-1", // newest two always stay
+            "main-2", "main-30",  // one for yesterday (newest of 30 and 31)
+            "main-50",  // one for the day before
+            "main-192", // 8 days: week 1 (newest of 8, 9 and 10 days)
+            "main-384", // 16 days: week 2
+            "main-624", // 26 days: week 3
+        ]
+    );
+}
+
+#[test]
+fn thinning_leaves_protected_versions_and_counts_each_save_apart() {
+    let now = Utc::now();
+    let mut pinned = entry_at("main", 100 * 24, now);
+    pinned.pinned = true;
+    let entries = vec![entry_at("main", 1, now), entry_at("other", 2, now), entry_at("main", 3, now), pinned];
+    assert_eq!(thin(&entries, 1, now), vec!["main-3".to_string()]);
 }

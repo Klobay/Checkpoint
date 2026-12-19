@@ -5,3 +5,7 @@ node_modules/
 *.log
 /test-results
 *.tsbuildinfo
+
+# Files made by npm run release, for uploading to GitHub
+/release/
+/dist-installer

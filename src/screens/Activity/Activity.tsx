@@ -6,6 +6,7 @@ import type { ActivityEntry, ActivityKind } from '../../api';
 import { Segmented } from '../../components/Segmented';
 import { formatDateTime, formatRelative } from '../../lib/format';
 import { stagger } from '../../lib/motion';
+import { explainError } from '../../lib/errors';
 
 const ICON: Record<ActivityKind, typeof Archive> = {
   scan: RefreshCw,
@@ -50,7 +51,6 @@ export function Activity() {
     <div className="activity">
       <header className="page-head">
         <div>
-          <div className="marker">ACTIVITY</div>
           <h1>Activity</h1>
           <div className="page-sub">Scans, backups and restores, newest first.</div>
         </div>
@@ -88,7 +88,7 @@ export function Activity() {
                   </span>
                   <div className="activity-text">
                     <div>{e.title}</div>
-                    <div className="faint activity-detail selectable">{e.detail}</div>
+                    <ActivityDetail text={e.detail} error={!e.ok} />
                   </div>
                   <span className="faint activity-time" title={formatDateTime(e.at)}>
                     {formatRelative(e.at)}
@@ -100,5 +100,17 @@ export function Activity() {
         </section>
       ))}
     </div>
+  );
+}
+
+/** An error's explanation, with the technical part underneath for support. */
+function ActivityDetail({ text, error }: { text: string; error: boolean }) {
+  const { message, details } = error ? explainError(text) : { message: text, details: undefined };
+  if (!details) return <div className="faint activity-detail selectable">{message}</div>;
+  return (
+    <>
+      <div className="activity-detail selectable">{message}</div>
+      <div className="faint mono activity-tech selectable">{details}</div>
+    </>
   );
 }

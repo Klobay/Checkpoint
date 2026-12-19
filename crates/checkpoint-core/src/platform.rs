@@ -30,6 +30,10 @@ pub trait Platform: Send + Sync {
     fn reg_import(&self, _data: &serde_json::Value) -> Result<()> {
         Ok(())
     }
+    /// Full paths of the programs running now (best effort; empty when unknown).
+    fn running_programs(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// In-memory platform for tests.
@@ -40,6 +44,7 @@ pub struct FakePlatform {
     pub subkeys: HashMap<(Hive, String), Vec<String>>,
     pub drives: Vec<PathBuf>,
     pub registry: HashMap<String, serde_json::Value>,
+    pub running: Vec<PathBuf>,
 }
 
 impl FakePlatform {
@@ -54,6 +59,9 @@ impl FakePlatform {
 impl Platform for FakePlatform {
     fn base_context(&self) -> PathContext {
         self.ctx.clone()
+    }
+    fn running_programs(&self) -> Vec<PathBuf> {
+        self.running.clone()
     }
     fn reg_str(&self, hive: Hive, key: &str, value: &str) -> Option<String> {
         self.values.get(&(hive, key.to_lowercase(), value.to_lowercase())).cloned()
@@ -179,6 +187,16 @@ mod windows {
     }
 
     impl Platform for WindowsPlatform {
+        fn running_programs(&self) -> Vec<PathBuf> {
+            use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+            let Ok(mut sys) = System::new() else { return Vec::new() };
+            sys.refresh_processes_specifics(
+                ProcessesToUpdate::All,
+                true,
+                ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+            );
+            sys.processes().values().filter_map(|p| p.exe().map(|e| e.to_path_buf())).collect()
+        }
         fn base_context(&self) -> PathContext {
             let home = env_path("USERPROFILE");
             let documents = self

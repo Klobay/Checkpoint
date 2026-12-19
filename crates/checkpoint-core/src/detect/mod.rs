@@ -4,6 +4,7 @@ pub mod epic;
 pub mod folders;
 pub mod gog;
 pub mod steam;
+pub mod ubisoft;
 pub mod uninstall;
 pub mod vdf;
 
@@ -130,6 +131,73 @@ impl SaveSet {
     }
 }
 
+/// Folders that ship with games but are not the game.
+const NOT_GAME_DIRS: [&str; 8] = ["__installer", "_commonredist", "redist", "redistributables", "support", "directx", "vcredist", "easyanticheat_installer"];
+
+/// Programs that stay behind or ship alongside a game without being it.
+fn is_helper_exe(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.starts_with("unins")
+        || n.starts_with("uninstall")
+        || n.contains("crashhandler")
+        || n.contains("crashreport")
+        || n.contains("crashpad")
+        || n.starts_with("vc_redist")
+        || n.starts_with("vcredist")
+        || n.starts_with("dxsetup")
+        || n.starts_with("dotnet")
+        || n.starts_with("ue4prereq")
+        || n.starts_with("ueprereq")
+        || n.starts_with("easyanticheat_setup")
+}
+
+/// Whether `dir` holds an installed program: an `.exe` that isn't an uninstaller,
+/// crash reporter or redistributable, up to 5 folders deep (Unreal games keep theirs in
+/// `<Game>/Binaries/Win64`). A folder with only saves, logs or settings is what an
+/// uninstall leaves behind and doesn't count.
+pub fn has_program(dir: &std::path::Path) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    walkdir::WalkDir::new(dir)
+        .max_depth(5)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| {
+            !(e.file_type().is_dir() && e.depth() > 0 && NOT_GAME_DIRS.contains(&e.file_name().to_string_lossy().to_lowercase().as_str()))
+        })
+        .filter_map(Result::ok)
+        .any(|e| {
+            let name = e.file_name().to_string_lossy();
+            e.file_type().is_file() && name.to_lowercase().ends_with(".exe") && !is_helper_exe(&name)
+        })
+}
+
+/// Which launcher a game folder belongs to, from where it is on disk.
+pub fn store_for_path(path: &std::path::Path) -> Store {
+    let p = path.to_string_lossy().replace('\\', "/").to_lowercase();
+    if p.contains("/steamapps/common/") {
+        Store::Steam
+    } else if p.contains("/epic games/") {
+        Store::Epic
+    } else if p.contains("/gog games/") || p.contains("/gog galaxy/") {
+        Store::Gog
+    } else if p.contains("/ea games/") || p.contains("/origin games/") || p.contains("/electronic arts/") {
+        Store::Ea
+    } else if p.contains("/ubisoft/") || p.contains("/ubisoft games/") {
+        Store::Ubisoft
+    } else if p.contains("/xboxgames/") || p.contains("/windowsapps/") {
+        Store::Xbox
+    } else {
+        Store::Other
+    }
+}
+
+/// A display name without trademark signs and edition noise, for matching titles.
+pub fn clean_title(s: &str) -> String {
+    s.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect::<String>().trim().to_string()
+}
+
 /// The glob-free leading part of a template, treating `<storeUserId>` as a wildcard.
 fn template_static_prefix(template: &str) -> String {
     let mut parts = Vec::new();
@@ -220,6 +288,7 @@ pub fn detect_installed(p: &dyn Platform, idx: &ManifestIndex, extra_roots: &[Pa
     let mut all = steam::detect(p, idx);
     all.extend(epic::detect(p, idx));
     all.extend(gog::detect(p, idx));
+    all.extend(ubisoft::detect(p, idx));
     all.extend(uninstall::detect(p, idx));
     all.extend(folders::detect(p, idx, extra_roots));
 

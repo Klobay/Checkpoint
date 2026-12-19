@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { FolderPlus, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { menuMotion } from '../../lib/menu';
 import { useApp } from '../../app/store';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
+import { errorText } from '../../lib/errors';
 
 export function AddGameDialog() {
   const { addGame, openAddGame, api, toast, select, navigate } = useApp();
@@ -54,7 +57,7 @@ export function AddGameDialog() {
       navigate('library');
       if (addGame?.key) select(addGame.key);
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not add the game', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not add the game', detail: errorText(e) });
     } finally {
       setSaving(false);
     }
@@ -120,8 +123,10 @@ export function AddGameDialog() {
               aria-controls="game-suggestions"
               aria-activedescendant={active >= 0 ? `sugg-${active}` : undefined}
             />
+            <AnimatePresence>
             {suggestions.length > 0 && (
-              <ul className="suggestions" id="game-suggestions" role="listbox">
+              // Grows out of the name field, where the typing is.
+              <motion.ul className="suggestions" id="game-suggestions" role="listbox" style={{ transformOrigin: '28px -8px' }} {...menuMotion}>
                 {suggestions.map((s, i) => (
                   <li
                     key={s}
@@ -139,8 +144,9 @@ export function AddGameDialog() {
                     <span className="faint">Known game</span>
                   </li>
                 ))}
-              </ul>
+              </motion.ul>
             )}
+            </AnimatePresence>
             <span className="field-hint">Picking a known game links the backups to it, so restores on another PC find it.</span>
           </div>
         )}

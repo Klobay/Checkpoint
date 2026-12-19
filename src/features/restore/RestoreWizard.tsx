@@ -5,12 +5,14 @@ import { useApp } from '../../app/store';
 import type { ImportPreview, RestoreOutcome, RestorePlan } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
+import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { Switch } from '../../components/Switch';
 import { ProgressBar } from '../../components/ProgressBar';
 import { Cover } from '../../components/Cover';
 import { formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { dur, ease } from '../../lib/motion';
 import { PlanTable } from './PlanTable';
+import { errorText } from '../../lib/errors';
 
 type Step = 'identify' | 'destination' | 'review' | 'running' | 'done';
 
@@ -78,6 +80,7 @@ function SuccessMark() {
 export function RestoreWizard() {
   const { restore, openRestore, api, progress, toast, refresh, select, navigate } = useApp();
   const [step, setStep] = useState<Step>('identify');
+  const [flash, showFlash] = useDoneFlash(750);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [plan, setPlan] = useState<RestorePlan | null>(null);
   const [overrides, setOverrides] = useState<Record<number, string>>({});
@@ -101,7 +104,7 @@ export function RestoreWizard() {
         setPlan(p);
         return p;
       } catch (e) {
-        setError(String(e));
+        setError(errorText(e));
         return null;
       } finally {
         setLoading(false);
@@ -126,7 +129,7 @@ export function RestoreWizard() {
       api
         .inspectArchive(restore.archive)
         .then(setPreview)
-        .catch((e) => setError(String(e)))
+        .catch((e) => setError(errorText(e)))
         .finally(() => setLoading(false));
     } else {
       setStep('destination');
@@ -145,7 +148,7 @@ export function RestoreWizard() {
       try {
         await api.importArchive(restore.archive);
       } catch (e) {
-        toast({ tone: 'danger', title: 'Could not copy the archive into the vault', detail: String(e) });
+        toast({ tone: 'danger', title: 'Could not add the archive to history', detail: errorText(e) });
       }
     }
     const p = await loadPlan(restore.archive, preview.matchedKey, {});
@@ -182,10 +185,15 @@ export function RestoreWizard() {
     try {
       const out = await api.applyRestore(plan, safety || plan.overwrites > 0);
       setOutcome(out);
+      // Let the button draw its check before the summary replaces the step.
+      showFlash(out.failed ? 'error' : 'success');
+      await new Promise((r) => setTimeout(r, 750));
       setStep('done');
       refresh();
     } catch (e) {
-      setError(String(e));
+      showFlash('error');
+      await new Promise((r) => setTimeout(r, 750));
+      setError(errorText(e));
       setStep('review');
     }
   };
@@ -199,7 +207,7 @@ export function RestoreWizard() {
       openRestore(null);
       refresh();
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not undo the restore', detail: String(e) });
+      toast({ tone: 'danger', title: 'Could not undo the restore', detail: errorText(e) });
     } finally {
       setUndoing(false);
     }
@@ -240,15 +248,22 @@ export function RestoreWizard() {
         </Button>
       </>
     );
-  } else if (step === 'review') {
+  } else if (step === 'review' || step === 'running') {
     footer = (
       <>
-        <Button variant="ghost" onClick={() => setStep('destination')}>
+        <Button variant="ghost" onClick={() => setStep('destination')} disabled={step === 'running'}>
           Back
         </Button>
-        <Button variant="primary" onClick={run} disabled={!plan || toWrite === 0}>
+        <ProgressButton
+          phase={flash ?? (step === 'running' ? 'running' : 'idle')}
+          progress={restorePct}
+          onClick={run}
+          disabled={!plan || toWrite === 0}
+          runningLabel={`Restoring ${plan?.game.title ?? 'saves'}`}
+          doneLabel="Restore finished"
+        >
           {toWrite === 0 ? 'Nothing to restore' : `Restore ${plural(toWrite, 'file')}`}
-        </Button>
+        </ProgressButton>
       </>
     );
   } else if (step === 'done') {
@@ -335,7 +350,7 @@ export function RestoreWizard() {
                       )}
                     </ul>
                     {!preview.inVault && (
-                      <Switch id="keep-copy" checked={keepCopy} onChange={setKeepCopy} label="Keep a copy in the vault" hint="Adds this archive to the game's versions." />
+                      <Switch id="keep-copy" checked={keepCopy} onChange={setKeepCopy} label="Keep a copy in history" hint="Adds this archive to the game's versions." />
                     )}
                   </div>
                 </div>
@@ -409,7 +424,7 @@ export function RestoreWizard() {
                   onChange={setSafety}
                   disabled={plan.overwrites > 0}
                   label="Save a safety copy first"
-                  hint={plan.overwrites > 0 ? 'Required because existing files will be replaced. Kept in the vault for 30 days.' : 'Nothing will be replaced, so this is optional.'}
+                  hint={plan.overwrites > 0 ? 'Required because existing files will be replaced. Kept in history for 30 days.' : 'Nothing will be replaced, so this is optional.'}
                 />
               </div>
             </div>
@@ -421,7 +436,6 @@ export function RestoreWizard() {
                 <span>Restoring {plan?.game.title}</span>
                 <span className="mono faint">{progress?.op === 'restore' ? `${progress.done} / ${progress.total}` : ''}</span>
               </div>
-              <ProgressBar value={restorePct} label="Restore progress" />
               <span className="faint">Saving a safety copy, then writing each file safely. Don't start the game yet.</span>
             </div>
           )}
@@ -432,7 +446,7 @@ export function RestoreWizard() {
                 <>
                   <XCircle size={48} className="tone-danger" />
                   <h3>The restore stopped part-way</h3>
-                  <p className="muted">{outcome.failed}</p>
+                  <p className="muted">{errorText(outcome.failed)}</p>
                   <p className="muted">
                     {plural(outcome.written, 'file')} were written before it stopped.{' '}
                     {outcome.safetyBackup ? 'Undo puts your previous saves back from the safety copy.' : ''}
@@ -444,7 +458,7 @@ export function RestoreWizard() {
                   <h3>{plan?.game.title} restored</h3>
                   <p className="muted">
                     {plural(outcome.written, 'file')} written{outcome.skipped ? `, ${outcome.skipped} already identical` : ''}.
-                    {outcome.safetyBackup ? ' Your previous saves are kept as a safety copy in the vault.' : ''}
+                    {outcome.safetyBackup ? ' Your previous saves are kept as a safety copy in history.' : ''}
                   </p>
                 </>
               )}

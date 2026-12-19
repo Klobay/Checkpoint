@@ -1,21 +1,36 @@
-//! `art://localhost/<game key>` — serves cover art. Local Steam library cache first,
-//! then (when enabled) a cached copy of the Steam CDN portrait image. Only files the
-//! app itself knows about are ever served.
+//! `art://localhost/<game key>` — serves cover art, first hit wins:
+//!
+//! 1. a cover the user picked (`art/custom/`);
+//! 2. Steam's own library cache on this PC;
+//! 3. online, when enabled: Steam's store service for the game's Steam app ID (current,
+//!    hashed asset paths included), else a Steam store search by the game's name, else
+//!    GOG's catalog by name.
+//!
+//! Online results are cached in `art/`, including "nothing found" markers, which expire
+//! after a week so new store pages are picked up. Only the game's name or Steam app ID
+//! leaves the PC. Offline or failed lookups leave no marker and are retried next time.
 
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
+use serde::Deserialize;
 use tauri::http::{Request, Response, StatusCode};
 use tauri::UriSchemeResponder;
+use tokio::sync::Semaphore;
 
 use crate::state::AppState;
 
-const CDN: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps";
+const STEAM_ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
+const STEAM_CDN: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps";
+const MISS_DAYS: u64 = 7;
+const IMAGE_EXTS: [&str; 4] = ["jpg", "png", "webp", "jpeg"];
 
 fn respond(responder: UriSchemeResponder, status: StatusCode, mime: &str, body: Vec<u8>) {
     let resp = Response::builder()
         .status(status)
         .header("Content-Type", mime)
-        .header("Cache-Control", "max-age=86400")
+        .header("Cache-Control", "no-cache")
         .header("Access-Control-Allow-Origin", "*")
         .body(body)
         .unwrap();
@@ -26,7 +41,7 @@ fn not_found(responder: UriSchemeResponder) {
     respond(responder, StatusCode::NOT_FOUND, "text/plain", vec![]);
 }
 
-fn mime_for(path: &std::path::Path) -> &'static str {
+fn mime_for(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
         Some("png") => "image/png",
         Some("webp") => "image/webp",
@@ -34,28 +49,65 @@ fn mime_for(path: &std::path::Path) -> &'static str {
     }
 }
 
+/// File-name-safe, collision-resistant name for a game key.
+pub fn cache_name(key: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in key.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{}-{:012x}", checkpoint_core::vault::slug(key), h & 0xffff_ffff_ffff)
+}
+
+/// The cover the user picked for `key`, if any.
+pub fn custom_cover(cache: &Path, key: &str) -> Option<PathBuf> {
+    let base = cache.join("custom").join(cache_name(key));
+    IMAGE_EXTS.iter().map(|e| base.with_extension(e)).find(|p| p.is_file())
+}
+
+fn fresh_marker(p: &Path) -> bool {
+    p.metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < Duration::from_secs(MISS_DAYS * 86_400))
+}
+
+/// At most a few lookups at once, so opening the Library doesn't flood the stores.
+fn limiter() -> &'static Semaphore {
+    static S: OnceLock<Semaphore> = OnceLock::new();
+    S.get_or_init(|| Semaphore::new(4))
+}
+
 pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let key = percent_decode(&raw);
     tauri::async_runtime::spawn(async move {
-        if let Some(p) = state.art_path(&key) {
+        for p in custom_cover(&state.art_cache, &key).into_iter().chain(state.art_path(&key)) {
             if let Ok(bytes) = tokio::fs::read(&p).await {
                 return respond(responder, StatusCode::OK, mime_for(&p), bytes);
             }
         }
-        let Some(id) = state.steam_id(&key) else { return not_found(responder) };
-        let cached = state.art_cache.join(format!("{id}.jpg"));
-        let missing = state.art_cache.join(format!("{id}.none"));
+        let name = cache_name(&key);
+        let cached = state.art_cache.join(format!("{name}.jpg"));
+        let missing = state.art_cache.join(format!("{name}.none"));
         if let Ok(bytes) = tokio::fs::read(&cached).await {
             return respond(responder, StatusCode::OK, "image/jpeg", bytes);
         }
-        if !state.settings().download_art || missing.exists() {
+        if !state.settings().download_art || fresh_marker(&missing) {
             return not_found(responder);
         }
-        match download(id).await {
+        let _permit = limiter().acquire().await;
+        // Another request for the same game may have finished while this one waited.
+        if let Ok(bytes) = tokio::fs::read(&cached).await {
+            return respond(responder, StatusCode::OK, "image/jpeg", bytes);
+        }
+        let title = state.title_for(&key);
+        match find_cover(state.steam_id(&key), title.as_deref()).await {
             Ok(Some(bytes)) => {
                 let _ = tokio::fs::create_dir_all(&state.art_cache).await;
                 let _ = tokio::fs::write(&cached, &bytes).await;
+                let _ = tokio::fs::remove_file(&missing).await;
                 respond(responder, StatusCode::OK, "image/jpeg", bytes)
             }
             Ok(None) => {
@@ -68,14 +120,214 @@ pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSch
     });
 }
 
-async fn download(id: u32) -> Result<Option<Vec<u8>>, reqwest::Error> {
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?;
-    let resp = client.get(format!("{CDN}/{id}/library_600x900_2x.jpg")).send().await?;
-    let resp = if resp.status().is_success() { resp } else { client.get(format!("{CDN}/{id}/library_600x900.jpg")).send().await? };
-    if !resp.status().is_success() {
+fn client() -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder().timeout(Duration::from_secs(12)).user_agent("Checkpoint").build()
+}
+
+/// `Ok(None)`: the stores answered and have no cover. `Err`: couldn't ask (offline).
+async fn find_cover(steam_id: Option<u32>, title: Option<&str>) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    let c = client()?;
+    if let Some(id) = steam_id {
+        if let Some(bytes) = steam_cover(&c, id).await? {
+            return Ok(Some(bytes));
+        }
+    }
+    let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
+    if steam_id.is_none() {
+        if let Some(id) = steam_search(&c, title).await? {
+            if let Some(bytes) = steam_cover(&c, id).await? {
+                return Ok(Some(bytes));
+            }
+        }
+    }
+    gog_cover(&c, title).await
+}
+
+#[derive(Deserialize)]
+struct ItemsResponse {
+    response: ItemsInner,
+}
+#[derive(Deserialize, Default)]
+struct ItemsInner {
+    #[serde(default)]
+    store_items: Vec<StoreItem>,
+}
+#[derive(Deserialize)]
+struct StoreItem {
+    #[serde(default)]
+    assets: Option<Assets>,
+}
+#[derive(Deserialize)]
+struct Assets {
+    asset_url_format: Option<String>,
+    library_capsule: Option<String>,
+    library_capsule_2x: Option<String>,
+}
+
+async fn get_image(c: &reqwest::Client, url: &str) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    let r = c.get(url).send().await?;
+    if !r.status().is_success() {
         return Ok(None);
     }
-    Ok(Some(resp.bytes().await?.to_vec()))
+    let is_image = r.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("image/"));
+    let bytes = r.bytes().await?;
+    Ok((is_image && bytes.len() > 1024).then(|| bytes.to_vec()))
+}
+
+/// The portrait library cover for a Steam app, from the store service's asset list.
+async fn steam_cover(c: &reqwest::Client, id: u32) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    let input = format!(
+        r#"{{"ids":[{{"appid":{id}}}],"context":{{"language":"english","country_code":"US"}},"data_request":{{"include_assets":true}}}}"#
+    );
+    let items: Option<ItemsResponse> = c
+        .get("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/")
+        .query(&[("input_json", input)])
+        .send()
+        .await?
+        .json()
+        .await
+        .ok();
+    let assets = items.and_then(|i| i.response.store_items.into_iter().next()).and_then(|i| i.assets);
+    if let Some(a) = assets {
+        if let Some(fmt) = &a.asset_url_format {
+            for file in [&a.library_capsule_2x, &a.library_capsule].into_iter().flatten() {
+                let url = format!("{STEAM_ASSETS}{}", fmt.replace("${FILENAME}", file));
+                if let Some(bytes) = get_image(c, &url).await? {
+                    return Ok(Some(bytes));
+                }
+            }
+        }
+    }
+    for file in ["library_600x900_2x.jpg", "library_600x900.jpg"] {
+        if let Some(bytes) = get_image(c, &format!("{STEAM_CDN}/{id}/{file}")).await? {
+            return Ok(Some(bytes));
+        }
+    }
+    Ok(None)
+}
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    #[serde(default)]
+    items: Vec<SearchItem>,
+}
+#[derive(Deserialize)]
+struct SearchItem {
+    id: u32,
+    name: String,
+    #[serde(default, rename = "type")]
+    kind: String,
+}
+
+async fn steam_search(c: &reqwest::Client, title: &str) -> Result<Option<u32>, reqwest::Error> {
+    let r: Option<SearchResponse> = c
+        .get("https://store.steampowered.com/api/storesearch/")
+        .query(&[("term", title), ("l", "english"), ("cc", "US")])
+        .send()
+        .await?
+        .json()
+        .await
+        .ok();
+    Ok(r.and_then(|r| r.items.into_iter().find(|i| i.kind == "app" && titles_match(title, &i.name)).map(|i| i.id)))
+}
+
+#[derive(Deserialize)]
+struct GogResponse {
+    #[serde(default)]
+    products: Vec<GogProduct>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GogProduct {
+    title: String,
+    cover_vertical: Option<String>,
+    #[serde(default)]
+    product_type: String,
+}
+
+async fn gog_cover(c: &reqwest::Client, title: &str) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    let r: Option<GogResponse> = c
+        .get("https://catalog.gog.com/v1/catalog")
+        .query(&[("query", format!("like:{title}")), ("limit", "10".into()), ("locale", "en-US".into())])
+        .send()
+        .await?
+        .json()
+        .await
+        .ok();
+    let Some(url) = r.and_then(|r| {
+        r.products
+            .into_iter()
+            .find(|p| p.product_type != "dlc" && titles_match(title, &p.title))
+            .and_then(|p| p.cover_vertical)
+    }) else {
+        return Ok(None);
+    };
+    get_image(c, &url).await
+}
+
+const EDITION_WORDS: [&str; 13] = [
+    "the final cut",
+    "remastered",
+    "definitive edition",
+    "game of the year edition",
+    "goty edition",
+    "complete edition",
+    "deluxe edition",
+    "enhanced edition",
+    "ultimate edition",
+    "gold edition",
+    "standard edition",
+    "directors cut",
+    "anniversary edition",
+];
+
+fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| !matches!(c, '™' | '®' | '©' | '\'' | '’'))
+        .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn strip_edition(s: &str) -> String {
+    let mut n = norm(s);
+    for w in EDITION_WORDS {
+        if let Some(rest) = n.strip_suffix(w) {
+            n = rest.trim_end().to_string();
+        }
+    }
+    n
+}
+
+/// Whether a store's product name is the same game as `title`. Trademark signs,
+/// punctuation and edition names don't matter; a different game in the same series does.
+pub fn titles_match(title: &str, candidate: &str) -> bool {
+    let (a, b) = (norm(title), norm(candidate));
+    !a.is_empty() && (a == b || strip_edition(title) == strip_edition(candidate))
+}
+
+/// Copy an image the user picked to be the cover for `key`.
+pub fn set_custom(cache: &Path, key: &str, src: &Path) -> Result<(), String> {
+    let ext = src.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    if !IMAGE_EXTS.contains(&ext.as_str()) {
+        return Err("Choose a JPG, PNG or WebP image.".into());
+    }
+    let dir = cache.join("custom");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    clear_custom(cache, key);
+    std::fs::copy(src, dir.join(cache_name(key)).with_extension(ext))
+        .map_err(|e| format!("Couldn't copy the image. {}", checkpoint_core::explain::io(&e)))?;
+    Ok(())
+}
+
+pub fn clear_custom(cache: &Path, key: &str) {
+    while let Some(p) = custom_cover(cache, key) {
+        if std::fs::remove_file(&p).is_err() {
+            break;
+        }
+    }
 }
 
 fn percent_decode(s: &str) -> String {
@@ -98,11 +350,71 @@ fn percent_decode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn decodes_percent_escapes() {
-        assert_eq!(super::percent_decode("Hollow%20Knight"), "Hollow Knight");
-        assert_eq!(super::percent_decode("steam%3A999"), "steam:999");
-        assert_eq!(super::percent_decode("Pok%C3%A9mon"), "Pokémon");
-        assert_eq!(super::percent_decode("bad%2"), "bad%2");
+        assert_eq!(percent_decode("Hollow%20Knight"), "Hollow Knight");
+        assert_eq!(percent_decode("steam%3A999"), "steam:999");
+        assert_eq!(percent_decode("Pok%C3%A9mon"), "Pokémon");
+        assert_eq!(percent_decode("bad%2"), "bad%2");
+    }
+
+    #[test]
+    fn titles_match_ignores_marks_and_editions() {
+        assert!(titles_match("The Last of Us Part II Remastered", "The Last of Us™ Part II Remastered"));
+        assert!(titles_match("Assassin's Creed Odyssey", "Assassin’s Creed® Odyssey"));
+        assert!(titles_match("Batman: Arkham Origins", "Batman™: Arkham Origins"));
+        assert!(titles_match("Disco Elysium", "Disco Elysium - The Final Cut"));
+        assert!(titles_match("Cyberpunk 2077", "Cyberpunk 2077: Ultimate Edition"));
+        assert!(titles_match("Skyrim Special Edition", "Skyrim Special Edition"));
+        assert!(!titles_match("Doom", "Doom Eternal"));
+        assert!(!titles_match("It Takes Two", "It Takes Another Two"));
+        assert!(!titles_match("", ""));
+    }
+
+    /// Hits the real stores: `cargo test -p checkpoint live_cover -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn live_cover_lookup() {
+        let cases: [(Option<u32>, &str); 6] = [
+            (None, "It Takes Two"),
+            (Some(2531310), "The Last of Us Part II Remastered"),
+            (None, "Assassin's Creed Odyssey"),
+            (Some(1811260), "FIFA 23"),
+            (None, "Batman: Arkham Origins"),
+            (None, "Frostpunk 2"),
+        ];
+        for (id, title) in cases {
+            let r = tauri::async_runtime::block_on(find_cover(id, Some(title)));
+            let found = r.as_ref().map(|o| o.as_ref().map(|b| b.len()));
+            println!("{title}: {found:?}");
+            assert!(matches!(found, Ok(Some(n)) if n > 10_000), "{title}");
+        }
+        let gog = tauri::async_runtime::block_on(async { gog_cover(&client().unwrap(), "Cyberpunk 2077").await });
+        println!("GOG Cyberpunk 2077: {:?}", gog.as_ref().map(|o| o.as_ref().map(|b| b.len())));
+        assert!(matches!(gog, Ok(Some(_))));
+        let none = tauri::async_runtime::block_on(find_cover(None, Some("Zzqx Not A Real Game 9481")));
+        assert!(matches!(none, Ok(None)));
+    }
+
+    #[test]
+    fn cache_names_are_safe_and_distinct() {
+        let a = cache_name("steam:999");
+        let b = cache_name("Steam 999");
+        assert_ne!(a, b);
+        assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    }
+
+    #[test]
+    fn custom_cover_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = dir.path().join("pic.PNG");
+        std::fs::write(&img, b"png").unwrap();
+        assert!(set_custom(dir.path(), "Hades", &dir.path().join("x.txt")).is_err());
+        set_custom(dir.path(), "Hades", &img).unwrap();
+        assert!(custom_cover(dir.path(), "Hades").unwrap().ends_with(format!("{}.png", cache_name("Hades"))));
+        clear_custom(dir.path(), "Hades");
+        assert!(custom_cover(dir.path(), "Hades").is_none());
     }
 }
