@@ -61,9 +61,19 @@ a backup, a restore or an answer from you appear under the bell at the top right
 
   A Checkpoint save is always the game's whole set of save files. Games that keep several
   characters in one file, like Elden Ring, switch all of those characters together.
+- **Plays games with the right save.** **Play** on a game's page starts the game with the save
+  marked Playing now in its folder: Steam, Epic and Ubisoft games through their launcher, other
+  games by their program (if the folder has several, you pick one once). Before starting, it keeps
+  any progress already in the folder. While the game runs, Restore, Switch and Remove wait until
+  it closes.
+- **Stores progress when a game closes.** While Checkpoint or its tray icon is running, it notices
+  when a program from a game's install folder runs, however the game was started. About 10 seconds
+  after the game closes, the new progress is backed up into the save marked Playing now and
+  Checkpoint says "Progress saved to" that save.
 - **Updates the save you are playing.** Each time Checkpoint opens or its window comes back to the
   front, it checks for new progress and backs it up into the save marked Playing now. Older states
-  stay in that save's history. Games that are running are skipped until they close.
+  stay in that save's history. Games that are running are skipped until they close. **Back up now**
+  makes no new version when nothing changed since the last one.
 - **Works with cloud saves.** Steam Cloud and other launchers may change the save folder after a
   switch, for example when you also play on another PC or a Steam Deck. Before storing anything in
   the save marked Playing now, Checkpoint checks what the folder holds:
@@ -74,8 +84,9 @@ a backup, a restore or an answer from you appear under the bell at the top right
 
   Checkpoint learns that a game ran by seeing its program while the app is open, and, for Steam
   games, from Steam's own record. A game that isn't on Steam and was played while Checkpoint was
-  closed gets the question once after a switch. If you play on more than one device, let the
-  other one sync first; if Steam then reports a conflict, choose the local files.
+  closed gets the question once after a switch. Restored and switched files get today's date, so
+  launchers' cloud sync treats them as the newest copy. If you play on more than one device, let
+  the other one sync first; if Steam asks which files to keep, choose the ones on this PC.
 
   Xbox app games keep their saves in a protected store, so switching isn't offered for them.
   Backups and restores still work.
