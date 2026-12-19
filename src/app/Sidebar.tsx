@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { DatabaseBackup, FileDown, Gamepad2, History, ScrollText, Settings as SettingsIcon } from 'lucide-react';
+import { Gamepad2, Settings as SettingsIcon } from 'lucide-react';
 import { CountUp } from '../components/CountUp';
 import { useApp, type Route } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
@@ -9,20 +9,14 @@ import { dur, ease } from '../lib/motion';
 import logo from '../assets/logo-mark.svg';
 import { UpdateDot } from '../components/UpdateDot';
 
-const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [
-  { route: 'library', label: 'Library', icon: Gamepad2 },
-  { route: 'vault', label: 'History', icon: History },
-  { route: 'backup', label: 'Backup', icon: DatabaseBackup },
-  { route: 'import', label: 'Import', icon: FileDown },
-  { route: 'activity', label: 'Activity', icon: ScrollText },
-];
+const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [{ route: 'library', label: 'Library', icon: Gamepad2 }];
 
 const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
 
 export function Sidebar() {
   const { route, navigate, lib, progress, update } = useApp();
-  // A game's page belongs to the Library.
-  const current = route === 'game' ? 'library' : route;
+  // A game's page belongs to the Library; the screens opened from Settings belong to Settings.
+  const current = route === 'game' ? 'library' : route === 'library' ? 'library' : 'settings';
 
   const item = (r: Route, label: string, Icon: typeof Gamepad2, extra?: ReactNode) => (
     <button key={r} className={`nav-item${current === r ? ' is-active' : ''}`} onClick={() => navigate(r)} aria-current={current === r ? 'page' : undefined}>
@@ -57,7 +51,15 @@ export function Sidebar() {
             <div className="vault-status">
               <div className="vault-line">
                 <span className={`dot ${lib.vaultError ? 'dot-danger' : 'dot-success'}`} />
-                <span>{lib.vaultError ? 'History unavailable' : <>History <CountUp value={lib.vaultBytes} format={formatBytes} /></>}</span>
+                <span>
+                  {lib.vaultError ? (
+                    'Backups unavailable'
+                  ) : (
+                    <>
+                      Backups <CountUp value={lib.vaultBytes} format={formatBytes} />
+                    </>
+                  )}
+                </span>
               </div>
               <div className="faint">{lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : plural(lib.games.length, 'game')}</div>
             </div>

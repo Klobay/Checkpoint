@@ -124,7 +124,7 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
         let tail = if restored {
             format!("{from_name} was put back.")
         } else {
-            format!("The progress in {from_name} is safe in history.")
+            format!("The progress in {from_name} is kept in its backups.")
         };
         // What happened to the save first: an explained `why` ends with "Details: ...".
         return Err(Error::msg(format!("Couldn't switch to {to_name}. {tail} {why}")));

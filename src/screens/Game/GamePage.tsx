@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChangeProgram, PlayButton } from '../../features/play/PlayButton';
 import { canPlay, CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
-import { ArrowLeft, FolderOpen, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
+import { ArrowLeft, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
@@ -14,6 +14,7 @@ import { Cover } from '../../components/Cover';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { RemoveGame } from './RemoveGame';
+import { SaveLocations } from './SaveLocations';
 import { errorText } from '../../lib/errors';
 import { EXPAND } from '../../lib/motion';
 import { flip, getExpandOrigin, type ScreenTransition } from '../../lib/expand';
@@ -49,7 +50,7 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { backup, backingUp, openRestore, openAddGame, api, navigate, launcher, lib, progress } = useApp();
+  const { backup, backingUp, openRestore, openAddGame, navigate, launcher, lib, progress } = useApp();
   const [flash, showFlash] = useDoneFlash();
   const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
@@ -172,26 +173,13 @@ function GameBody({ game }: { game: GameView }) {
                 <dd>{formatRelative(game.lastModified)}</dd>
               </div>
               <div>
-                <dt>Versions</dt>
+                <dt>Backups</dt>
                 <dd>{game.backupCount}</dd>
               </div>
             </dl>
           )}
 
-          {game.roots.length > 0 && (
-            <div className="locations">
-              <h3 className="section-label">Save location{game.roots.length > 1 ? 's' : ''}</h3>
-              {game.roots.map((r) => (
-                <div className="location" key={r.path}>
-                  <span className="mono selectable location-path" title={r.template}>
-                    {r.path}
-                  </span>
-                  <Button size="sm" variant="ghost" label="Open folder" icon={<FolderOpen size={14} />} onClick={() => api.openPath(r.path)} />
-                </div>
-              ))}
-              {game.registryKeys.length > 0 && <div className="faint location-note">Also includes {plural(game.registryKeys.length, 'registry key')}.</div>}
-            </div>
-          )}
+          <SaveLocations game={game} />
 
           <CoverControls game={game} />
 

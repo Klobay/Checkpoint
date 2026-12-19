@@ -100,7 +100,7 @@ export function SaveCard({ save, history, expanded, switching, disabled, disable
           <Button
             size="sm"
             variant="ghost"
-            label={expanded ? 'Hide history' : 'Show history'}
+            label={expanded ? 'Hide earlier backups' : 'Earlier backups'}
             icon={<ChevronDown size={14} className={`chevron${expanded ? ' is-open' : ''}`} />}
             onClick={onToggle}
             aria-expanded={expanded}

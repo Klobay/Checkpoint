@@ -367,8 +367,8 @@ impl ArchiveReader {
                     None => {
                         let name = path.file_name().unwrap_or_default().to_string_lossy();
                         return Err(Error::msg(format!(
-                            "{name} is part of a Checkpoint history folder and can't be opened on its own. In Checkpoint, open the \
-                             game's History and use Export to make a copy that can."
+                            "{name} is part of a Checkpoint backups folder and can't be opened on its own. In Checkpoint, open the \
+                             game's earlier backups and use Save as a file to make a copy that can."
                         )));
                     }
                 }
@@ -401,14 +401,14 @@ impl ArchiveReader {
             None => Box::new(
                 self.zip
                     .by_name(&entry_name(f))
-                    .map_err(|_| Error::msg(format!("This backup is incomplete: {} is missing from it. Pick another version.", f.path)))?,
+                    .map_err(|_| Error::msg(format!("This backup is incomplete: {} is missing from it. Pick another backup.", f.path)))?,
             ),
         };
         let mut hw = HashingWriter { inner: out, hasher: Sha256::new() };
         io::copy(&mut entry, &mut hw)?;
         if hex::encode(hw.hasher.finalize()) != f.sha256.to_lowercase() {
             return Err(Error::msg(format!(
-                "This backup is damaged: {} doesn't match what was saved. Pick another version. Details: checksum mismatch",
+                "This backup is damaged: {} doesn't match what was saved. Pick another backup. Details: checksum mismatch",
                 f.path
             )));
         }

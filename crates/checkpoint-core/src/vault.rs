@@ -267,7 +267,7 @@ impl Vault {
             let parent_ok = root.parent().is_some_and(|p| p.is_dir());
             if !parent_ok {
                 return Err(Error::msg(format!(
-                    "The history folder {} isn't available. Is the drive connected? You can pick another folder in Settings.",
+                    "The backups folder {} isn't available. Is the drive connected? You can pick another folder in Settings.",
                     root.display()
                 )));
             }
@@ -542,7 +542,7 @@ impl Vault {
             }
             let newest = mine.iter().find(|e| e.slot == slot).expect("slot has versions");
             ArchiveReader::open(&newest.path).and_then(|mut r| r.verify()).map_err(|e| {
-                Error::msg(format!("Older versions were kept because the newest one couldn't be read back. {e}"))
+                Error::msg(format!("Older backups were kept because the newest one couldn't be read back. {e}"))
             })?;
         }
         for id in &removed {

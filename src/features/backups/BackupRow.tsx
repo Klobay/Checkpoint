@@ -9,7 +9,7 @@ import { errorText } from '../../lib/errors';
 const KIND: Record<BackupEntry['kind'], string | null> = {
   manual: null,
   scheduled: 'Automatic',
-  safety: 'Safety copy',
+  safety: 'Before restore',
   imported: 'Imported',
 };
 
@@ -53,8 +53,8 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
       title: 'Delete this backup?',
       body: (
         <>
-          The {formatDateTime(entry.created)} backup of <strong>{entry.title}</strong> ({plural(entry.fileCount, 'file')},{' '}
-          {formatBytes(entry.size)}) will be permanently removed from the vault. Your current saves are not affected.
+          The {formatDateTime(entry.created)} backup of <strong>{entry.title}</strong> ({plural(entry.fileCount, 'file')}, {formatBytes(entry.size)}) will be
+          permanently deleted. Your current saves are not affected.
         </>
       ),
       confirmLabel: 'Delete backup',
@@ -112,26 +112,31 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
       </div>
       <div className="backup-meta">
         {(entry.pinned || protectedUntil) && (
-          <span className="tag" title={entry.pinned ? 'Pinned: never removed automatically' : 'Kept for 30 days'}>
+          <span className="tag" title={entry.pinned ? 'Kept forever: never removed automatically' : 'Kept for 30 days'}>
             <Pin size={11} />
-            {entry.pinned ? 'Pinned' : 'Kept 30 days'}
+            {entry.pinned ? 'Kept forever' : 'Kept 30 days'}
           </span>
         )}
         {kind && <span className={`tag${entry.kind === 'safety' ? ' tag-info' : ''}`}>{kind}</span>}
         <span className="mono faint backup-size">{formatBytes(entry.size)}</span>
       </div>
       <div className="backup-actions">
-        <Button size="sm" variant="ghost" icon={<RotateCcw size={14} />} onClick={() => openRestore({ archive: entry.path, mode: 'vault', gameKey: entry.gameKey })}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<RotateCcw size={14} />}
+          onClick={() => openRestore({ archive: entry.path, mode: 'vault', gameKey: entry.gameKey })}
+        >
           Restore
         </Button>
         <Button
           size="sm"
           variant="ghost"
-          label={entry.pinned ? 'Unpin' : 'Pin (never remove automatically)'}
+          label={entry.pinned ? 'Stop keeping forever' : 'Keep forever'}
           icon={entry.pinned ? <PinOff size={14} /> : <Pin size={14} />}
           onClick={() => api.setBackupPinned(entry.id, !entry.pinned)}
         />
-        <Button size="sm" variant="ghost" label="Export archive" icon={<Share size={14} />} onClick={doExport} />
+        <Button size="sm" variant="ghost" label="Save as a file" icon={<Share size={14} />} onClick={doExport} />
         <Button size="sm" variant="ghost" label="Delete" icon={<Trash2 size={14} />} onClick={doDelete} className="danger-hover" />
       </div>
     </div>

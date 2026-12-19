@@ -3,7 +3,7 @@ import type { Api, GameView, LibraryPayload, Progress, UpdateInfo } from '../api
 import { errorText } from '../lib/errors';
 import type { Launcher } from '../lib/library';
 
-export type Route = 'library' | 'game' | 'vault' | 'backup' | 'import' | 'activity' | 'settings';
+export type Route = 'library' | 'game' | 'backup' | 'import' | 'activity' | 'settings';
 
 export interface ToastInput {
   tone?: 'success' | 'danger' | 'info';
@@ -164,7 +164,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
           toast({ tone: 'info', title: 'Nothing changed since the last backup', detail: game.title });
           return 'unchanged';
         }
-        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved to history` });
+        toast({ tone: 'success', title: `${game.title} backed up`, detail: `${e.fileCount} files saved` });
         await refresh();
         return 'saved';
       } catch (err) {

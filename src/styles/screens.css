@@ -357,8 +357,44 @@ kbd {
   display: grid;
   gap: 6px;
 }
-.locations .section-label {
-  margin-bottom: 4px;
+.locations-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--t-med) var(--ease),
+    background var(--t-med) var(--ease);
+}
+.locations-toggle:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.locations-toggle:disabled {
+  cursor: default;
+}
+.locations-title {
+  font-weight: 500;
+}
+.locations-status {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.locations-list {
+  overflow: hidden;
+}
+.locations-inner {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
 }
 .location {
   display: flex;

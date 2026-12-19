@@ -588,7 +588,7 @@ export function createMockApi(): Api {
     },
     async restoreAppBackup(path) {
       const b = appBackups.find((x) => x.path === path);
-      if (!b) throw new Error("That settings backup isn't in your history folder. Pick one from the list.");
+      if (!b) throw new Error("That settings backup isn't in your backups folder. Pick one from the list.");
       await wait(500);
       log({ kind: 'restore', title: 'Checkpoint settings restored', detail: `From ${b.machine}`, ok: true });
       libraryChanged();

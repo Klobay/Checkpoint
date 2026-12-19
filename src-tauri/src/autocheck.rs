@@ -80,7 +80,7 @@ impl AppState {
                 let _ = vault.set_review(key, true);
                 self.activity(
                     ActivityKind::Error,
-                    &format!("{title} needs a look"),
+                    &format!("Which save is {title}?"),
                     &format!(
                         "The save folder changed after you switched to {active}, but {title} hasn't run since, so \
                          the files probably came from Steam Cloud or another PC. Open {title} in Checkpoint and \

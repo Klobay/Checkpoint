@@ -33,8 +33,12 @@ export function Storage() {
       const freed = await api.freeUpSpace();
       toast(
         freed > 0
-          ? { tone: 'success', title: `${formatBytes(freed)} freed`, detail: 'Older versions were thinned out. Pinned versions and safety copies were kept.' }
-          : { tone: 'info', title: 'Nothing to free up', detail: 'Your history is already as small as it can be with these settings.' },
+          ? {
+              tone: 'success',
+              title: `${formatBytes(freed)} freed`,
+              detail: 'Older automatic backups were removed. Backups you made, ones kept forever and the newest of each save stay.',
+            }
+          : { tone: 'info', title: 'Nothing to free up', detail: 'Your backups already take as little space as they can with these settings.' },
       );
     } catch (e) {
       toast({ tone: 'danger', title: "Couldn't free up space", detail: errorText(e) });
@@ -56,7 +60,7 @@ export function Storage() {
           <dd>{formatBytes(report.total)}</dd>
         </div>
         <div>
-          <dt>Versions</dt>
+          <dt>Backups</dt>
           <dd>
             {versions} <span className="faint">of {plural(report.games.length, 'game')}</span>
           </dd>
@@ -75,7 +79,7 @@ export function Storage() {
           {rows.map((g) => (
             <li key={g.gameKey}>
               <span className="truncate">{g.title}</span>
-              <span className="faint">{plural(g.versions, 'version')}</span>
+              <span className="faint">{plural(g.versions, 'backup')}</span>
               <span className="storage-bar" aria-hidden="true">
                 <span style={{ width: `${Math.max(2, (g.bytes / biggest) * 100)}%` }} />
               </span>
@@ -90,8 +94,8 @@ export function Storage() {
         </button>
       )}
       <p className="settings-note">
-        Files that didn't change between versions are kept once, so a new version only takes the space of what changed. Free up space thins out older versions
-        of every game; pinned versions and safety copies stay.
+        Files that didn't change between backups are kept once, so a new backup only takes the space of what changed. Free up space removes older automatic
+        backups of every game; backups you made, ones kept forever and the newest of each save stay.
       </p>
     </div>
   );

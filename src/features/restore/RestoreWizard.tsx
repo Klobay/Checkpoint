@@ -19,7 +19,7 @@ type Step = 'identify' | 'destination' | 'review' | 'running' | 'done';
 const STEPS: { id: Step; label: string }[] = [
   { id: 'identify', label: 'Identify' },
   { id: 'destination', label: 'Destination' },
-  { id: 'review', label: 'Review changes' },
+  { id: 'review', label: 'Check changes' },
   { id: 'done', label: 'Restore' },
 ];
 
@@ -148,7 +148,7 @@ export function RestoreWizard() {
       try {
         await api.importArchive(restore.archive);
       } catch (e) {
-        toast({ tone: 'danger', title: 'Could not add the archive to history', detail: errorText(e) });
+        toast({ tone: 'danger', title: 'Could not keep a copy of the file', detail: errorText(e) });
       }
     }
     const p = await loadPlan(restore.archive, preview.matchedKey, {});
@@ -243,8 +243,13 @@ export function RestoreWizard() {
         <Button variant="ghost" onClick={close}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={() => setStep('review')} disabled={!plan || loading || plan.roots.some((r) => !r.target)} icon={<ArrowRight size={16} />}>
-          Review changes
+        <Button
+          variant="primary"
+          onClick={() => setStep('review')}
+          disabled={!plan || loading || plan.roots.some((r) => !r.target)}
+          icon={<ArrowRight size={16} />}
+        >
+          Check changes
         </Button>
       </>
     );
@@ -313,7 +318,10 @@ export function RestoreWizard() {
             ) : (
               preview && (
                 <div className="identify">
-                  <Cover game={{ key: preview.matchedKey ?? preview.archiveKey, title: preview.title, hasArt: false, steamId: preview.steamId }} className="identify-cover" />
+                  <Cover
+                    game={{ key: preview.matchedKey ?? preview.archiveKey, title: preview.title, hasArt: false, steamId: preview.steamId }}
+                    className="identify-cover"
+                  />
                   <div className="identify-body">
                     <h3>{preview.title}</h3>
                     <div className="faint">
@@ -328,7 +336,11 @@ export function RestoreWizard() {
                     <ul className="checks">
                       <li className={preview.matchedKey ? 'ok' : 'warn'}>
                         {preview.matchedKey ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-                        <span>{preview.matchedKey ? MATCH_TEXT[preview.matchedBy ?? 'key'] : "Not in your library. The saves can still be restored to the folders they came from."}</span>
+                        <span>
+                          {preview.matchedKey
+                            ? MATCH_TEXT[preview.matchedBy ?? 'key']
+                            : 'Not in your library. The saves can still be restored to the folders they came from.'}
+                        </span>
                       </li>
                       <li className={preview.installed ? 'ok' : 'info'}>
                         {preview.installed ? <HardDrive size={16} /> : <Info size={16} />}
@@ -350,7 +362,13 @@ export function RestoreWizard() {
                       )}
                     </ul>
                     {!preview.inVault && (
-                      <Switch id="keep-copy" checked={keepCopy} onChange={setKeepCopy} label="Keep a copy in history" hint="Adds this archive to the game's versions." />
+                      <Switch
+                        id="keep-copy"
+                        checked={keepCopy}
+                        onChange={setKeepCopy}
+                        label="Keep a copy in the game's backups"
+                        hint="So you can restore it again later without the file."
+                      />
                     )}
                   </div>
                 </div>
@@ -366,7 +384,8 @@ export function RestoreWizard() {
             ) : (
               <div className="destination">
                 <p className="muted">
-                  {plan.label ? `“${plan.label}” · ` : ''}Backup from {formatRelative(plan.created)} on <span className="mono">{plan.sourceMachine}</span>. Files go here:
+                  {plan.label ? `“${plan.label}” · ` : ''}Backup from {formatRelative(plan.created)} on <span className="mono">{plan.sourceMachine}</span>.
+                  Files go here:
                 </p>
                 {plan.roots.map((r, i) => (
                   <div key={i} className={`dest-row${r.target ? '' : ' is-missing'}`}>
@@ -411,8 +430,10 @@ export function RestoreWizard() {
                 <div className="callout callout-warning">
                   <AlertTriangle size={16} />
                   <span>
-                    <strong>{plural(counts.newer, 'file')} on this PC {counts.newer === 1 ? 'is' : 'are'} newer than the backup.</strong> Restoring replaces{' '}
-                    {counts.newer === 1 ? 'it' : 'them'} with the older version. A safety copy is saved first, so you can undo.
+                    <strong>
+                      {plural(counts.newer, 'file')} on this PC {counts.newer === 1 ? 'is' : 'are'} newer than the backup.
+                    </strong>{' '}
+                    Restoring replaces {counts.newer === 1 ? 'it' : 'them'} with the older ones. Your current files are backed up first, so you can undo.
                   </span>
                 </div>
               )}
@@ -423,8 +444,12 @@ export function RestoreWizard() {
                   checked={safety || plan.overwrites > 0}
                   onChange={setSafety}
                   disabled={plan.overwrites > 0}
-                  label="Save a safety copy first"
-                  hint={plan.overwrites > 0 ? 'Required because existing files will be replaced. Kept in history for 30 days.' : 'Nothing will be replaced, so this is optional.'}
+                  label="Back up the current files first"
+                  hint={
+                    plan.overwrites > 0
+                      ? 'Required because existing files will be replaced. Kept for 30 days.'
+                      : 'Nothing will be replaced, so this is optional.'
+                  }
                 />
               </div>
             </div>
@@ -436,7 +461,7 @@ export function RestoreWizard() {
                 <span>Restoring {plan?.game.title}</span>
                 <span className="mono faint">{progress?.op === 'restore' ? `${progress.done} / ${progress.total}` : ''}</span>
               </div>
-              <span className="faint">Saving a safety copy, then writing each file safely. Don't start the game yet.</span>
+              <span className="faint">Backing up the current files, then writing each file safely. Don't start the game yet.</span>
             </div>
           )}
 
@@ -448,8 +473,7 @@ export function RestoreWizard() {
                   <h3>The restore stopped part-way</h3>
                   <p className="muted">{errorText(outcome.failed)}</p>
                   <p className="muted">
-                    {plural(outcome.written, 'file')} were written before it stopped.{' '}
-                    {outcome.safetyBackup ? 'Undo puts your previous saves back from the safety copy.' : ''}
+                    {plural(outcome.written, 'file')} were written before it stopped. {outcome.safetyBackup ? 'Undo puts your previous saves back.' : ''}
                   </p>
                 </>
               ) : (
@@ -458,7 +482,7 @@ export function RestoreWizard() {
                   <h3>{plan?.game.title} restored</h3>
                   <p className="muted">
                     {plural(outcome.written, 'file')} written{outcome.skipped ? `, ${outcome.skipped} already identical` : ''}.
-                    {outcome.safetyBackup ? ' Your previous saves are kept as a safety copy in history.' : ''}
+                    {outcome.safetyBackup ? ' Your previous saves are kept as a backup for 30 days.' : ''}
                   </p>
                 </>
               )}

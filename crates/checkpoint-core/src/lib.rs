@@ -11,7 +11,7 @@ pub enum Error {
     Yaml(#[from] serde_yaml::Error),
     #[error("A file Checkpoint saved earlier can't be read; it may be damaged. Try again, or pick another backup. Details: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("This backup file is damaged or isn't a Checkpoint backup. Pick another version, or check the file finished copying. Details: {0}")]
+    #[error("This backup file is damaged or isn't a Checkpoint backup. Pick another backup, or check the file finished copying. Details: {0}")]
     Zip(#[from] zip::result::ZipError),
     #[error("{0}")]
     Msg(String),

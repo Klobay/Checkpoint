@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BackToSettings } from '../Settings/BackToSettings';
 import { AnimatePresence, motion } from 'motion/react';
 import { FileArchive, FolderSearch, RotateCcw, Settings2, Upload, X } from 'lucide-react';
 import { useApp } from '../../app/store';
@@ -49,9 +50,10 @@ export function Import() {
 
   return (
     <div className="import">
+      <BackToSettings />
       <header className="page-head">
         <div>
-          <h1>Restore from an archive</h1>
+          <h1>Open a backup file</h1>
           <div className="page-sub">Bring saves over from another PC, a USB drive or an old installation.</div>
         </div>
       </header>
@@ -79,7 +81,9 @@ export function Import() {
       >
         <span className="dropzone-icon">{over ? <Upload size={26} /> : <FileArchive size={26} />}</span>
         <span className="dropzone-title">{over ? 'Drop to inspect the archive' : 'Drop a .checkpoint file here'}</span>
-        <span className="dropzone-sub">A single game or a backup file from the Backup page. Checkpoint checks every file and shows exactly what will change before anything is written.</span>
+        <span className="dropzone-sub">
+          A single game or a backup file from the Backup page. Checkpoint checks every file and shows exactly what will change before anything is written.
+        </span>
         <span className="btn btn-secondary dropzone-btn">
           <FolderSearch size={16} />
           <span>Choose file…</span>
@@ -95,10 +99,10 @@ export function Import() {
             <strong>Locate.</strong> Save folders are found on this PC; you can pick another folder for any of them.
           </li>
           <li>
-            <strong>Review.</strong> Every file is listed as new, identical or replaced, with dates from both sides.
+            <strong>Check.</strong> Every file is listed as new, identical or replaced, with dates from both sides.
           </li>
           <li>
-            <strong>Restore safely.</strong> Anything replaced is copied to history first, and one click undoes the restore.
+            <strong>Restore safely.</strong> Anything replaced is backed up first, and one click undoes the restore.
           </li>
         </ol>
       </section>
@@ -110,7 +114,9 @@ export function Import() {
             <motion.div className="recent-row" key={e.id} {...stagger(i)}>
               <span className={`dot ${e.ok ? 'dot-success' : 'dot-danger'}`} />
               <span>{e.title}</span>
-              <span className="mono faint truncate" title={e.detail}>{e.ok ? e.detail : errorText(e.detail)}</span>
+              <span className="mono faint truncate" title={e.detail}>
+                {e.ok ? e.detail : errorText(e.detail)}
+              </span>
               <span className="faint">{formatRelative(e.at)}</span>
             </motion.div>
           ))}

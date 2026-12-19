@@ -1,10 +1,10 @@
 import type { SaveView, Store } from '../api';
 import { formatBytes, formatRelative, plural } from './format';
 
-/** "Updated 2 h ago · 3 versions · 1.2 MB" */
+/** "Updated 2 h ago · 3 backups · 1.2 MB" */
 export function saveMeta(s: SaveView, now = Date.now()): string {
   if (!s.updated) return 'No files yet';
-  return `Updated ${formatRelative(s.updated, now)} · ${plural(s.versions, 'version')} · ${formatBytes(s.size)}`;
+  return `Updated ${formatRelative(s.updated, now)} · ${plural(s.versions, 'backup')} · ${formatBytes(s.size)}`;
 }
 
 /** Body of the switch confirmation. */

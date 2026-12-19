@@ -91,7 +91,7 @@ impl ObjectStore {
         let path = self.path(hash);
         let file = File::open(&path).map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
-                Error::msg(format!("A file of this version is missing from the history folder ({}). Pick another version.", path.display()))
+                Error::msg(format!("A file of this backup is missing from the backups folder ({}). Pick another backup.", path.display()))
             } else {
                 Error::from(e)
             }

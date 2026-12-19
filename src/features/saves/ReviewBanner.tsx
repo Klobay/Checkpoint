@@ -36,9 +36,8 @@ export function ReviewBanner({ game, saves, onResolved }: { game: GameView; save
       <div className="folder-review-body">
         <strong>Which save is in the folder now?</strong>
         <p>
-          The save folder changed after you switched{active ? ` to ${active.name}` : ''}, but {game.title} hasn't run since.
-          The files probably came from Steam Cloud or another PC. Nothing was overwritten. Choose where to keep them; the
-          save you pick keeps its earlier versions in its history.
+          The save folder changed after you switched{active ? ` to ${active.name}` : ''}, but {game.title} hasn't run since. The files probably came from Steam
+          Cloud or another PC. Nothing was overwritten. Choose where to keep them; the save you pick keeps its earlier backups.
         </p>
         {naming ? (
           <form

@@ -144,7 +144,7 @@ fn stored_archive_copied_out_alone_explains_itself() {
     let loose = dir.path().join("loose.checkpoint");
     fs::copy(&dest, &loose).unwrap();
     let err = ArchiveReader::open(&loose).err().unwrap().to_string();
-    assert!(err.contains("Export"), "{err}");
+    assert!(err.contains("Save as a file"), "{err}");
 }
 
 #[test]

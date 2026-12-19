@@ -29,8 +29,8 @@ export function flip(from: Box, to: Box) {
   return { x: from.left - to.left, y: from.top - to.top, scaleX: from.width / to.width, scaleY: from.height / to.height };
 }
 
-/** Sidebar order; a game's page counts as the Library. */
-const ORDER: Route[] = ['library', 'vault', 'backup', 'import', 'activity', 'settings'];
+/** Screen order: Library, then Settings and the screens opened from it. A game's page counts as the Library. */
+const ORDER: Route[] = ['library', 'settings', 'backup', 'import', 'activity'];
 const place = (r: Route | null) => ORDER.indexOf(r === 'game' ? 'library' : (r ?? 'library'));
 
 export type ScreenTransition = { kind: 'slide' | 'fade' | 'expand' | 'collapse'; dir: number; clip: string | null };

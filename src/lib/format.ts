@@ -53,7 +53,7 @@ export function statusLine(g: { status: GameStatus; lastBackup: string | null },
     case 'noSaves':
       return 'No saves found';
     case 'needsReview':
-      return 'Needs a look';
+      return 'Which save is this?';
   }
 }
 

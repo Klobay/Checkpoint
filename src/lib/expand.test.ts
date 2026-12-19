@@ -21,7 +21,8 @@ describe('flip', () => {
 describe('screenTransition', () => {
   const origin = { key: 'celeste', card: CARD, screen: SCREEN };
   it('slides the new page up when going down the sidebar, down when going up', () => {
-    expect(screenTransition('backup', 'vault', null, null, false)).toEqual({ kind: 'slide', dir: 1, clip: null });
+    expect(screenTransition('backup', 'settings', null, null, false)).toEqual({ kind: 'slide', dir: 1, clip: null });
+    expect(screenTransition('settings', 'activity', null, null, false)).toEqual({ kind: 'slide', dir: -1, clip: null });
     expect(screenTransition('library', 'settings', null, null, false)).toEqual({ kind: 'slide', dir: -1, clip: null });
   });
   it('grows the game page out of the clicked card, and shrinks it back', () => {

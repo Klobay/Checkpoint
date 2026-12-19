@@ -3,16 +3,18 @@
 A Windows desktop app that backs up and restores video game saves.
 
 Checkpoint finds the games on your PC, works out where each one keeps its saves, and copies
-those saves into a history of versioned backups. Any backup can be exported as a single
-`.checkpoint` file and restored on another PC. Before a restore writes anything, Checkpoint
-shows every file it will change and saves a safety copy of your current saves.
+those saves into backups. Any backup can be saved as a single `.checkpoint` file and restored on
+another PC. Before a restore writes anything, Checkpoint shows every file it will change and backs
+up your current saves first.
 
 ## What it does
 
-The sidebar holds the sections (Library, History, Backup, Import, Activity) and Settings. The Library shows
+The sidebar holds two places: Library and Settings. The Library shows
 every game as a cover, with your launchers as tags above them (Steam, Epic Games, Added by you…);
-click a cover to open the game's page with its saves, launcher and save locations. Games that need
-a backup, a restore or an answer from you appear under the bell at the top right.
+click a cover to open the game's page with its saves, their earlier backups, the launcher and a
+**Where are the saves?** row (Found · 2 folders) that opens to the folders. Games that need a
+backup, a restore or an answer from you appear under the bell at the top right. Settings starts
+with **Move to another PC** (make a backup file, open a backup file) and links to Activity.
 
 - **Finds your games.** It reads the Steam, Epic Games, GOG Galaxy and Ubisoft Connect libraries,
   the Windows list of installed programs, and common game folders on every drive. You can add your
@@ -28,25 +30,26 @@ a backup, a restore or an answer from you appear under the bell at the top right
   Saves are found even for games that are no longer installed.
 - **Lets you add games by hand.** If a game isn't detected, add it and choose its save folders.
   Typing a name suggests matching known games, so the backups link to the right game.
-- **Backs up many games at once.** The Backup page lists every game. Tick games one by one,
+- **Backs up many games at once.** Settings › Move to another PC › **Make a backup file…** lists every game. Tick games one by one,
   tick a whole launcher with its tag and **Select all**, or show only the games that changed.
   Games that changed since their last backup start ticked. Turn on **Include Checkpoint settings**
-  to save your settings and the games you added by hand into history too (the last 10 are kept);
+  to save your settings and the games you added by hand into the backups folder too (the last 10 are kept);
   **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page lists
   what went wrong and keeps that game ticked so you can try again.
 
   Each run also writes one backup file, such as `Checkpoint backup 2026-12-18.checkpoint`, to the
   folder shown under **Save to** (Documents\Checkpoint\Backups by default). Copy that file to another
-  PC and open it: the Import page lists the games inside and restores them one by one.
-- **History is the backup store.** Every backup, by hand, on a schedule or from the Backup page,
-  becomes a version in History. History is what you restore from; the backup file is a copy of the
-  latest versions to carry elsewhere.
+  PC and choose **Open a backup file…**: Checkpoint lists the games inside and restores them one by one.
+- **The backups folder holds every backup.** Every backup, by hand, on a schedule or for a backup
+  file, is kept in the backups folder. That is what you restore from; the backup file is a copy of
+  the latest backups to carry elsewhere.
 - **Removes games you don't want.** On a game's page, press and hold **Remove**. **Remove** hides
   the game until it is reinstalled or its saves change. **Remove permanently** hides it for good:
   scans and database updates never bring it back. Adding the game by hand brings it back, and
   Settings › Removed games lists them all with **Bring back**. Backups are kept either way.
-- **Keeps versions.** Each backup is a new version. You can label versions, pin the ones you
-  want to keep, and choose how many unpinned versions to keep per save (10 by default).
+- **Keeps earlier backups.** Each backup is kept under its save as an earlier backup. You can label
+  backups, choose **Keep forever** on the ones you want, and choose how many automatic backups to keep
+  per save (5 by default).
 - **Keeps several saves per game and switches between them.** Each game has a list of named
   saves, such as "Endgame" and "Mid-game". The one in the game's folder is marked
   **Playing now**. Choose **Switch** on another save and Checkpoint:
@@ -72,14 +75,14 @@ a backup, a restore or an answer from you appear under the bell at the top right
   Checkpoint says "Progress saved to" that save.
 - **Updates the save you are playing.** Each time Checkpoint opens or its window comes back to the
   front, it checks for new progress and backs it up into the save marked Playing now. Older states
-  stay in that save's history. Games that are running are skipped until they close. **Back up now**
-  makes no new version when nothing changed since the last one.
+  stay in that save's earlier backups. Games that are running are skipped until they close. **Back up now**
+  makes no new backup when nothing changed since the last one.
 - **Works with cloud saves.** Steam Cloud and other launchers may change the save folder after a
   switch, for example when you also play on another PC or a Steam Deck. Before storing anything in
   the save marked Playing now, Checkpoint checks what the folder holds:
   - if it is exactly one of your other saves, that save is marked Playing now;
   - if the files changed but the game hasn't run since the switch, the game is marked
-    **Needs a look** and Checkpoint asks which save the files belong to (or keeps them as a new
+    **Which save is this?** and Checkpoint asks which save the files belong to (or keeps them as a new
     save). Nothing is overwritten while it waits.
 
   Checkpoint learns that a game ran by seeing its program while the app is open, and, for Steam
@@ -98,16 +101,16 @@ a backup, a restore or an answer from you appear under the bell at the top right
   or freeing space. The technical message is kept in Activity.
 - **Backs up on a schedule.** While the app or its tray icon is running, games whose saves
   changed are backed up every few hours (every 6 hours by default).
-- **Moves saves between PCs.** Export a version as a `.checkpoint` file. On the other PC, open
-  the file or drop it on the Import screen. Checkpoint identifies the game, checks whether
+- **Moves saves between PCs.** Choose **Save as a file** on a backup to get a `.checkpoint` file. On
+  the other PC, open the file or choose **Open a backup file…** in Settings. Checkpoint identifies the game, checks whether
   it is installed, finds the save folder and walks you through the restore.
 - **Restores safely.** Every file is checked against its SHA-256 hash before it is written.
   Files are written one at a time and each write is atomic. Anything that would be replaced
-  is first copied to history as a safety backup kept for 30 days. A restore can be undone.
+  is first backed up, and that backup from before the restore is kept for 30 days. A restore can be undone.
 
 ## The `.checkpoint` format
 
-A `.checkpoint` file holds either one game's backup or a backup file from the Backup page.
+A `.checkpoint` file holds either one game's backup or a backup file of many games.
 One game's backup is a zip archive:
 
 ```
@@ -120,7 +123,7 @@ so an archive made on one PC restores correctly on a PC with a different user na
 layout. Paths inside an archive are validated: an entry that tries to leave its save folder
 is rejected.
 
-A backup file from the Backup page is a zip archive of those:
+A backup file of many games is a zip archive of those:
 
 ```
 bundle.json            source PC, date, and the games inside
@@ -132,31 +135,31 @@ settings.json          Checkpoint's settings and added games (when included)
 
 | What | Where |
 | --- | --- |
-| History (every backup version) | `Documents\Checkpoint\Vault` by default; change it in Settings |
+| Backups folder (every backup) | `Documents\Checkpoint\Vault` by default; change it in Settings |
 | Settings, added games, removed games, activity log, covers, scan report | `%APPDATA%\app.checkpoint.desktop` |
-| Backup files from the Backup page | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
-| Copies of your settings and added games (Backup page) | `_checkpoint` folder in the history folder |
+| Backup files of many games | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
+| Copies of your settings and added games | `_checkpoint` folder in the backups folder |
 
-Each game's versions are in their own folder in the history folder. A file that didn't change
-between versions is kept only once, in the `objects` folder, so a version only takes the space of
-what changed. To move or copy the history, take the whole folder, `objects` included. To take a
-single version elsewhere, use **Export** on it: that makes a complete `.checkpoint` file that opens
-on any PC. If `index.json` is lost, Checkpoint rebuilds it from the versions.
+Each game's backups are in their own folder in the backups folder. A file that didn't change
+between backups is kept only once, in the `objects` folder, so a backup only takes the space of
+what changed. To move or copy the backups, take the whole folder, `objects` included. To take a
+single backup elsewhere, use **Save as a file** on it: that makes a complete `.checkpoint` file that
+opens on any PC. If `index.json` is lost, Checkpoint rebuilds it from the backups.
 
 Backups you make yourself and imported ones are never removed automatically, and neither are
-pinned versions, safety copies (for 30 days) or the newest version of each save. Of the automatic
+backups kept forever, backups made before a restore (for 30 days) or the newest backup of each save. Of the automatic
 backups, each save keeps the newest ones (5 by default, set in Settings) plus one a day for the last
-week. Before anything is removed, Checkpoint reads the newest version back and checks every file; if
+week. Before anything is removed, Checkpoint reads the newest backup back and checks every file; if
 that check fails, it keeps everything and says so in Activity.
-**Free up space** in Settings › History applies this to every game at once and shows what each game
-takes. Histories made by earlier versions of Checkpoint are converted to this layout in the
+**Free up space** in Settings › Backups folder applies this to every game at once and shows what each game
+takes. Backups made by earlier versions of Checkpoint are converted to this layout in the
 background the first time the new version starts.
 
 ## Keyboard
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+1` to `Ctrl+6` | Library, History, Backup, Import, Activity, Settings |
+| `Ctrl+1`, `Ctrl+2` | Library, Settings |
 | Arrow keys, `Home` `End` | Move between games in the Library |
 | `Enter` | Open the selected game |
 | `Esc` or `Backspace` | Leave a game's page |

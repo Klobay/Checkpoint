@@ -18,9 +18,9 @@ const save = (over: Partial<SaveView> = {}): SaveView => ({
 });
 
 describe('saveMeta', () => {
-  it('summarises when, how many versions and size', () => {
-    expect(saveMeta(save(), NOW)).toBe('Updated 2 h ago · 3 versions · 1.2 MB');
-    expect(saveMeta(save({ versions: 1 }), NOW)).toBe('Updated 2 h ago · 1 version · 1.2 MB');
+  it('summarises when, how many backups and size', () => {
+    expect(saveMeta(save(), NOW)).toBe('Updated 2 h ago · 3 backups · 1.2 MB');
+    expect(saveMeta(save({ versions: 1 }), NOW)).toBe('Updated 2 h ago · 1 backup · 1.2 MB');
   });
   it('says when a save has no files yet', () => {
     expect(saveMeta(save({ updated: null, versions: 0, size: 0 }), NOW)).toBe('No files yet');
