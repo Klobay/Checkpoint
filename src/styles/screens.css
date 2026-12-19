@@ -1933,3 +1933,44 @@ kbd {
 .update-text .update-badge {
   margin-left: 0;
 }
+
+/* ---------- Settings: storage ---------- */
+.storage {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.storage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.storage-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px minmax(60px, 140px) 72px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 2px;
+  font-size: 13px;
+}
+.storage-list .faint {
+  font-size: 12px;
+}
+.storage-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+.storage-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--orange);
+}
+.storage-size {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

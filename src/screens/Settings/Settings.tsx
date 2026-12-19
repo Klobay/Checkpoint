@@ -11,6 +11,7 @@ import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { UpdateDot } from '../../components/UpdateDot';
+import { Storage } from './Storage';
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -186,7 +187,8 @@ export function SettingsScreen() {
             Use the default location
           </button>
         )}
-        <p className="settings-note">Existing backups stay in the old folder. Move them yourself if you want them in the new one.</p>
+        <p className="settings-note">Existing backups stay in the old folder. To bring them along, move everything in it, including the objects folder.</p>
+        <Storage />
       </Section>
 
       <Section title="Automatic backups" desc="Checkpoint backs up games whose saves changed. It runs while the app is open or in the tray.">
@@ -220,7 +222,10 @@ export function SettingsScreen() {
             />
           </label>
         </div>
-        <p className="settings-note">Pinned backups and safety copies are never removed automatically.</p>
+        <p className="settings-note">
+          Beyond these, one version a day is kept for the last week and one a week for the last month. Pinned backups and safety copies are never removed
+          automatically.
+        </p>
         <Switch
           id="tray"
           checked={s.tray}

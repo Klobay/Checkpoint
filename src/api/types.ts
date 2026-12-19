@@ -1,16 +1,6 @@
 // Mirrors the Rust types serialized by src-tauri (camelCase).
 
-export type Store =
-  | 'steam'
-  | 'epic'
-  | 'gog'
-  | 'ea'
-  | 'ubisoft'
-  | 'battlenet'
-  | 'xbox'
-  | 'other'
-  | 'manual'
-  | 'savesonly';
+export type Store = 'steam' | 'epic' | 'gog' | 'ea' | 'ubisoft' | 'battlenet' | 'xbox' | 'other' | 'manual' | 'savesonly';
 
 export type GameStatus = 'protected' | 'changed' | 'neverBackedUp' | 'restorable' | 'noSaves' | 'needsReview';
 
@@ -322,6 +312,10 @@ export interface Api {
   installUpdate(): Promise<void>;
   /** Open the latest release on GitHub, for portable copies. */
   openReleasesPage(): Promise<void>;
+  /** What the history takes on disk, per game (biggest first). */
+  storageReport(): Promise<StorageReport>;
+  /** Thin old versions of every game and remove files no version uses. Returns bytes freed. */
+  freeUpSpace(): Promise<number>;
   onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
@@ -348,4 +342,16 @@ export interface Api {
   onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void };
+}
+
+export interface GameStorage {
+  gameKey: string;
+  title: string;
+  versions: number;
+  bytes: number;
+}
+
+export interface StorageReport {
+  total: number;
+  games: GameStorage[];
 }

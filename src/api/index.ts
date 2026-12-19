@@ -13,7 +13,7 @@ async function createTauriApi(): Promise<Api> {
   const dialog = await import('@tauri-apps/plugin-dialog');
   const win = getCurrentWindow();
 
-  const sub = <T,>(event: string, cb: (payload: T) => void) => {
+  const sub = <T>(event: string, cb: (payload: T) => void) => {
     let off: (() => void) | null = null;
     let cancelled = false;
     listen<T>(event, (e) => cb(e.payload)).then((u) => (cancelled ? u() : (off = u)));
@@ -101,6 +101,8 @@ async function createTauriApi(): Promise<Api> {
     pendingUpdate: () => invoke('pending_update'),
     installUpdate: () => invoke('install_update'),
     openReleasesPage: () => invoke('open_releases_page'),
+    storageReport: () => invoke('storage_report'),
+    freeUpSpace: () => invoke('free_up_space'),
     onUpdateAvailable: (cb) => sub('update-available', cb),
     onUpdateProgress: (cb) => sub('update-progress', cb),
     onProgress: (cb) => sub('progress', cb),
