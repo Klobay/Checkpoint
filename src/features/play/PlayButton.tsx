@@ -8,11 +8,11 @@ import { canPlay, playLabel, PLAY_WAIT_MS } from './play';
 import { ProgramPicker } from './ProgramPicker';
 
 /** Start the game with the save being played; shows "Playing" while it runs. */
-export function PlayButton({ game }: { game: GameView }) {
+export function PlayButton({ game, primary = false }: { game: GameView; primary?: boolean }) {
   const { api, toast, refresh } = useApp();
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [picker, setPicker] = useState<{ candidates: string[] | null; thenPlay: boolean } | null>(null);
+  const [picker, setPicker] = useState<string[] | null>(null);
 
   // Starting ends when the game shows up, or after the wait.
   useEffect(() => {
@@ -28,7 +28,7 @@ export function PlayButton({ game }: { game: GameView }) {
     setBusy(true);
     try {
       const r = await api.playGame(game.key, program);
-      if (r.kind === 'pick') setPicker({ candidates: r.candidates, thenPlay: true });
+      if (r.kind === 'pick') setPicker(r.candidates);
       else if (r.kind === 'review') toast({ tone: 'danger', title: `${game.title} wasn't started`, detail: r.message });
       else {
         setStarting(true);
@@ -41,22 +41,16 @@ export function PlayButton({ game }: { game: GameView }) {
     }
   };
 
-  const pick = async (program: string) => {
-    const thenPlay = picker?.thenPlay;
+  const pick = (program: string) => {
     setPicker(null);
-    if (thenPlay) return play(program);
-    try {
-      await api.setProgram(game.key, program);
-      toast({ tone: 'success', title: 'Program saved', detail: `Play starts ${program.split(/[\\/]/).pop()}.` });
-    } catch (e) {
-      toast({ tone: 'danger', title: "Couldn't save the program", detail: errorText(e) });
-    }
+    play(program);
   };
 
   const label = playLabel(game, starting);
   return (
     <>
       <Button
+        variant={primary ? 'primary' : 'secondary'}
         icon={game.running ? <Gamepad2 size={16} /> : <Play size={16} />}
         onClick={() => play()}
         loading={busy}
@@ -65,12 +59,31 @@ export function PlayButton({ game }: { game: GameView }) {
       >
         {label}
       </Button>
-      {game.launch === 'program' && !game.running && (
-        <button className="play-change" onClick={() => setPicker({ candidates: null, thenPlay: false })}>
-          Change program
-        </button>
-      )}
-      <ProgramPicker game={game} candidates={picker?.candidates ?? null} open={picker !== null} onClose={() => setPicker(null)} onPick={pick} />
+      <ProgramPicker game={game} candidates={picker} open={picker !== null} onClose={() => setPicker(null)} onPick={pick} />
+    </>
+  );
+}
+
+/** Pick again which program Play starts (games started from their folder). */
+export function ChangeProgram({ game }: { game: GameView }) {
+  const { api, toast } = useApp();
+  const [open, setOpen] = useState(false);
+  if (game.launch !== 'program' || game.running) return null;
+  const pick = async (program: string) => {
+    setOpen(false);
+    try {
+      await api.setProgram(game.key, program);
+      toast({ tone: 'success', title: 'Program saved', detail: `Play starts ${program.split(/[\\/]/).pop()}.` });
+    } catch (e) {
+      toast({ tone: 'danger', title: "Couldn't save the program", detail: errorText(e) });
+    }
+  };
+  return (
+    <>
+      <button className="play-change" onClick={() => setOpen(true)}>
+        Change program
+      </button>
+      <ProgramPicker game={game} candidates={null} open={open} onClose={() => setOpen(false)} onPick={pick} />
     </>
   );
 }

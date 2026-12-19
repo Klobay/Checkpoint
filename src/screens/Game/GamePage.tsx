@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { PlayButton } from '../../features/play/PlayButton';
-import { CLOSE_FIRST } from '../../features/play/play';
+import { ChangeProgram, PlayButton } from '../../features/play/PlayButton';
+import { canPlay, CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
 import { ArrowLeft, FolderOpen, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useApp } from '../../app/store';
@@ -74,6 +74,8 @@ function GameBody({ game }: { game: GameView }) {
 
   const restoreLatest = () => latest && openRestore({ archive: latest.path, mode: 'vault', gameKey: game.key });
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
+  // When the game can be played and its saves are on disk, Play is the main action.
+  const playFirst = canPlay(game) && ['protected', 'changed', 'neverBackedUp'].includes(game.status);
   const primary =
     game.status === 'restorable' ? (
       <Button
@@ -94,6 +96,7 @@ function GameBody({ game }: { game: GameView }) {
         phase={busy ? 'running' : (flash ?? 'idle')}
         progress={progress?.op === 'backup' && progress.label === game.title ? progress.done / Math.max(1, progress.total) : null}
         icon={<Save size={16} />}
+        variant={playFirst ? 'secondary' : 'primary'}
         runningLabel={`Backing up ${game.title}`}
         doneLabel={`${game.title} backed up`}
         onClick={async () => {
@@ -133,8 +136,9 @@ function GameBody({ game }: { game: GameView }) {
           <p className="detail-explain">{explain(game)}</p>
 
           <div className="detail-actions">
+            {playFirst && <PlayButton game={game} primary />}
             {primary}
-            <PlayButton game={game} />
+            {!playFirst && <PlayButton game={game} />}
             {game.status !== 'restorable' && (
               <Button icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest || game.running} title={game.running ? CLOSE_FIRST : undefined}>
                 Restore…
@@ -146,6 +150,7 @@ function GameBody({ game }: { game: GameView }) {
               </Button>
             )}
             <RemoveGame game={game} disabled={game.running} />
+            <ChangeProgram game={game} />
           </div>
         </div>
       </header>
