@@ -1,8 +1,12 @@
 //! The vault: where backups live. Each backup is a `.checkpoint` archive in
 //! `<vault>/<game-slug>/`. `index.json` caches metadata and user edits (labels,
 //! pins); it is rebuilt from the archives when missing or out of date.
+//!
+//! File contents are kept once in `<vault>/objects` (see [`crate::objects`]); each
+//! version's archive holds only its manifest. Older vaults held full archives:
+//! [`Vault::compact`] converts them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -11,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::archive::{self, ArchiveGame, ArchiveMeta, ArchiveReader, ArchiveSource};
+use crate::objects::{self, ObjectStore};
 use crate::detect::SaveSet;
 use crate::{Error, Result};
 
@@ -24,6 +29,12 @@ fn main_slot() -> String {
     MAIN_SLOT.to_string()
 }
 pub const SAFETY_PIN_DAYS: i64 = 30;
+/// Objects touched this recently are never cleaned up: a backup may be about to use them.
+const CLEANUP_GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+/// Beyond the newest versions, one a day is kept for this many days…
+const DAILY_DAYS: i64 = 7;
+/// …then one a week until this many days.
+const WEEKLY_DAYS: i64 = 35;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -128,6 +139,47 @@ impl BackupEntry {
     }
 }
 
+/// What one game's history takes on disk.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStorage {
+    pub game_key: String,
+    pub title: String,
+    pub versions: usize,
+    pub bytes: u64,
+}
+
+/// Which of one game's versions thinning removes (ids). `entries` newest first.
+/// Per save: the newest `keep` stay; of the rest, the newest of each day stays for
+/// the last week and the newest of each week until five weeks; others go.
+/// Pinned versions and safety copies still within their 30 days are never removed.
+pub fn thin(entries: &[BackupEntry], keep: usize, now: DateTime<Utc>) -> Vec<String> {
+    let mut per_slot: BTreeMap<&str, Vec<&BackupEntry>> = BTreeMap::new();
+    for e in entries.iter().filter(|e| !e.is_protected(now)) {
+        per_slot.entry(e.slot.as_str()).or_default().push(e);
+    }
+    let mut dropped = Vec::new();
+    for list in per_slot.into_values() {
+        let mut seen = HashSet::new();
+        for e in list.into_iter().skip(keep) {
+            let days = (now - e.created).num_days();
+            let bucket = if days < 1 {
+                None
+            } else if days < DAILY_DAYS {
+                Some(('d', days))
+            } else if days < WEEKLY_DAYS {
+                Some(('w', days / 7))
+            } else {
+                None
+            };
+            if !bucket.is_some_and(|b| seen.insert(b)) {
+                dropped.push(e.id.clone());
+            }
+        }
+    }
+    dropped
+}
+
 pub struct BackupRequest<'a> {
     pub game: ArchiveGame,
     pub saves: &'a SaveSet,
@@ -199,6 +251,27 @@ impl Vault {
         Ok(Vault { root: root.to_path_buf(), lock: Mutex::new(()) })
     }
 
+    pub fn objects(&self) -> ObjectStore {
+        ObjectStore::new(self.root.join(objects::DIR))
+    }
+
+    /// Every version archive on disk, readable or not.
+    fn archive_files(&self) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for game_dir in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
+            if game_dir.file_name() == objects::DIR || !game_dir.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            for f in std::fs::read_dir(game_dir.path()).into_iter().flatten().flatten() {
+                let p = f.path();
+                if p.extension().and_then(|e| e.to_str()) == Some(archive::EXTENSION) {
+                    out.push(p);
+                }
+            }
+        }
+        out
+    }
+
     fn load_index(&self) -> Index {
         let Ok(s) = std::fs::read_to_string(self.root.join(INDEX)) else { return Index::default() };
         let mut idx: Index = serde_json::from_str(&s).unwrap_or_default();
@@ -258,7 +331,7 @@ impl Vault {
         idx.entries.retain(|e| e.path.is_file());
         let mut changed = before != idx.entries.len();
         for game_dir in std::fs::read_dir(&self.root)?.filter_map(|e| e.ok()) {
-            if !game_dir.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            if game_dir.file_name() == objects::DIR || !game_dir.file_type().map(|t| t.is_dir()).unwrap_or(false) {
                 continue;
             }
             for f in std::fs::read_dir(game_dir.path())?.filter_map(|e| e.ok()) {
@@ -316,7 +389,15 @@ impl Vault {
         })
     }
 
+    /// Delete a version, then the files no other version uses.
     pub fn delete(&self, id: &str) -> Result<()> {
+        self.remove(id)?;
+        self.gc()?;
+        Ok(())
+    }
+
+    /// Delete a version's archive and index entry (its files stay until [`Vault::gc`]).
+    fn remove(&self, id: &str) -> Result<()> {
         let _g = self.lock.lock().unwrap();
         let mut idx = self.sync()?;
         let Some(pos) = idx.entries.iter().position(|e| e.id == id) else { return Ok(()) };
@@ -342,7 +423,7 @@ impl Vault {
         let dir = self.root.join(slug(&req.game.title));
         let path = dir.join(format!("{}-{}.{}", created.format("%Y%m%d-%H%M%S"), &id[..8], archive::EXTENSION));
         let fp = fingerprint(req.saves);
-        let m = archive::write_archive(
+        let m = archive::write_stored_archive(
             &path,
             ArchiveMeta {
                 game: req.game.clone(),
@@ -355,6 +436,7 @@ impl Vault {
                 slot_name,
             },
             req.saves,
+            &self.objects(),
             progress,
         )?;
         let entry = BackupEntry {
@@ -402,8 +484,11 @@ impl Vault {
         let id = uuid::Uuid::new_v4().simple().to_string();
         let dest = dir.join(format!("{}-{}.{}", m.created.format("%Y%m%d-%H%M%S"), &id[..8], archive::EXTENSION));
         let tmp = dest.with_extension("partial");
-        std::fs::copy(path, &tmp)?;
+        // A version from another history folder brings its files along.
+        archive::write_standalone(path, &tmp)?;
         std::fs::rename(&tmp, &dest)?;
+        // Keep its files once, like every other version. If that fails it stays whole.
+        let _ = archive::convert_to_stored(&dest, &self.objects());
         let mut entry = Self::entry_from_archive(&dest)?;
         entry.id = id;
         if entry.kind != BackupKind::Safety {
@@ -418,22 +503,86 @@ impl Vault {
         Ok(entry)
     }
 
-    /// Delete unprotected backups of `game_key` beyond the newest `keep` in each save.
-    /// Returns deleted ids.
+    /// Thin out `game_key`'s versions (see [`thin`]) and clean up. Returns deleted ids.
     pub fn apply_retention(&self, game_key: &str, keep: usize) -> Result<Vec<String>> {
-        let now = Utc::now();
-        let mut per_slot: BTreeMap<String, Vec<BackupEntry>> = BTreeMap::new();
-        for e in self.list()?.into_iter().filter(|e| e.game_key == game_key && !e.is_protected(now)) {
-            per_slot.entry(e.slot.clone()).or_default().push(e); // newest first
+        let mine: Vec<BackupEntry> = self.list()?.into_iter().filter(|e| e.game_key == game_key).collect();
+        let removed = thin(&mine, keep, Utc::now());
+        for id in &removed {
+            self.remove(id)?;
         }
-        let mut removed = Vec::new();
-        for list in per_slot.into_values() {
-            for e in list.into_iter().skip(keep) {
-                self.delete(&e.id)?;
-                removed.push(e.id);
-            }
+        if !removed.is_empty() {
+            self.gc()?;
         }
         Ok(removed)
+    }
+
+    /// Delete stored files that no version uses. Skipped entirely when any version
+    /// can't be read, since its files can't be told apart. Returns bytes freed.
+    pub fn gc(&self) -> Result<u64> {
+        let mut used = HashSet::new();
+        for path in self.archive_files() {
+            let Ok(r) = ArchiveReader::open(&path) else { return Ok(0) };
+            if r.is_stored() {
+                used.extend(r.manifest.files.iter().map(|f| f.sha256.to_lowercase()));
+            }
+        }
+        self.objects().gc(&used, CLEANUP_GRACE)
+    }
+
+    /// Convert versions saved as full archives (by older versions of Checkpoint) so
+    /// their files are kept once. A version that fails its checks stays as it is.
+    /// Returns how many were converted.
+    pub fn compact(&self) -> Result<usize> {
+        let objects = self.objects();
+        let mut converted = 0;
+        for e in self.list()? {
+            if archive::convert_to_stored(&e.path, &objects).unwrap_or(false) {
+                converted += 1;
+            }
+        }
+        Ok(converted)
+    }
+
+    /// What each game's history takes on disk, biggest first. A file shared by
+    /// two games counts for both.
+    pub fn storage(&self) -> Result<Vec<GameStorage>> {
+        let objects = self.objects();
+        let mut games: BTreeMap<String, (GameStorage, HashSet<String>)> = BTreeMap::new();
+        for e in self.list()? {
+            let (g, hashes) = games.entry(e.game_key.clone()).or_insert_with(|| {
+                (GameStorage { game_key: e.game_key.clone(), title: e.title.clone(), versions: 0, bytes: 0 }, HashSet::new())
+            });
+            g.versions += 1;
+            g.bytes += std::fs::metadata(&e.path).map(|m| m.len()).unwrap_or(0);
+            if let Ok(r) = ArchiveReader::open(&e.path) {
+                if r.is_stored() {
+                    hashes.extend(r.manifest.files.iter().map(|f| f.sha256.to_lowercase()));
+                }
+            }
+        }
+        let mut out: Vec<GameStorage> = games
+            .into_values()
+            .map(|(mut g, hashes)| {
+                g.bytes += objects.sizes(&hashes);
+                g
+            })
+            .collect();
+        out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+        Ok(out)
+    }
+
+    /// Convert old versions, thin every game and clean up. Returns bytes freed.
+    pub fn free_up_space(&self, keep: usize) -> Result<u64> {
+        let before = self.usage()?;
+        self.compact()?;
+        let mut keys: Vec<String> = self.list()?.into_iter().map(|e| e.game_key).collect();
+        keys.sort();
+        keys.dedup();
+        for key in keys {
+            self.apply_retention(&key, keep)?;
+        }
+        self.gc()?;
+        Ok(before.saturating_sub(self.usage()?))
     }
 
     fn load_slots(&self) -> SlotsFile {
@@ -574,10 +723,12 @@ impl Vault {
             return Err(Error::msg("This is the save you're playing now. Switch to another save before deleting it."));
         }
         for e in self.list()?.into_iter().filter(|e| e.game_key == game_key && e.slot == id) {
-            self.delete(&e.id)?;
+            self.remove(&e.id)?;
         }
         state.slots.retain(|s| s.id != id);
-        self.store_slots(game_key, &state)
+        self.store_slots(game_key, &state)?;
+        self.gc()?;
+        Ok(())
     }
 
     pub fn set_active(&self, game_key: &str, id: &str) -> Result<()> {
@@ -599,9 +750,10 @@ impl Vault {
         self.edit(backup_id, |e| e.slot = slot.to_string())
     }
 
-    /// Total bytes used by archives in the vault.
+    /// Total bytes used by the history: version archives plus stored files.
     pub fn usage(&self) -> Result<u64> {
-        Ok(self.list()?.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum())
+        let archives: u64 = self.list()?.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
+        Ok(archives + self.objects().size())
     }
 }
 
