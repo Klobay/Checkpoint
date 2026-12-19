@@ -17,11 +17,13 @@ interface Props {
   onSwitch(): void;
   /** False for games whose saves can't be swapped safely (Xbox app). */
   canSwitch: boolean;
+  /** Shown on Switch and Delete when they are disabled. */
+  disabledReason?: string;
   onRename(name: string): void;
   onDelete(): void;
 }
 
-export function SaveCard({ save, history, expanded, switching, disabled, canSwitch, onToggle, onSwitch, onRename, onDelete }: Props) {
+export function SaveCard({ save, history, expanded, switching, disabled, disabledReason, canSwitch, onToggle, onSwitch, onRename, onDelete }: Props) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(save.name);
   const input = useRef<HTMLInputElement>(null);
@@ -86,6 +88,7 @@ export function SaveCard({ save, history, expanded, switching, disabled, canSwit
             icon={<ArrowLeftRight size={14} />}
             loading={switching}
             disabled={disabled || !save.latestId}
+            title={disabled ? disabledReason : undefined}
             onClick={onSwitch}
           >
             {switching ? 'Switching…' : 'Switch'}

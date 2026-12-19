@@ -8,6 +8,7 @@ import type {
   AppBackupInfo,
   BatchResult,
   BatchStep,
+  SessionSaved,
   Api,
   BackupEntry,
   GameStatus,
@@ -237,6 +238,9 @@ const games: GameView[] = seeds.map((s) => {
     activeSave: 'Main save',
     saveCount: 1,
     canSwitch: s.store !== 'xbox',
+    running: false,
+    launch: s.store === 'xbox' || s.store === 'savesonly' || !s.installDir ? null : s.store === 'steam' || s.store === 'epic' ? 'url' : 'program',
+    steamCloud: s.store === 'steam' && s.title === 'Elden Ring',
   };
 });
 
@@ -310,6 +314,10 @@ let activity: ActivityEntry[] = [
 const progressSubs = new Set<(p: Progress) => void>();
 const librarySubs = new Set<() => void>();
 const batchSubs = new Set<(s: BatchStep) => void>();
+const sessionSubs = new Set<(s: SessionSaved) => void>();
+/** Programs picked for games that start from their folder (browser preview). */
+const programs = new Map<string, string>();
+const candidatesOf = (g: GameView) => [`${g.installDir}\\${g.title.replace(/\W+/g, '')}.exe`, `${g.installDir}\\Launcher.exe`];
 let appBackups: AppBackupInfo[] = [
   { path: `${U}\\Documents\\Checkpoint\\Vault\\_checkpoint\\settings-old.json`, created: iso(52 * HOUR), machine: 'DESKTOP-ANA', customCount: 1 },
 ];
@@ -453,6 +461,39 @@ export function createMockApi(): Api {
     async backupGame(key, label = null) {
       if (games.find((x) => x.key === key)?.status === 'protected') return null;
       return storeBackup(key, label);
+    },
+    async playGame(key, program = null) {
+      const g = games.find((x) => x.key === key)!;
+      if (!g.launch) throw new Error(`Checkpoint can't start ${g.title}.`);
+      if (g.running) throw new Error(`${g.title} is already running.`);
+      if (program) programs.set(key, program);
+      if (g.launch === 'program' && !programs.has(key)) return { kind: 'pick', candidates: candidatesOf(g) };
+      if (g.status === 'needsReview')
+        return {
+          kind: 'review',
+          message: `Checkpoint found files in ${g.title}'s save folder that it can't match to one of your saves. Choose which save they belong to (at the top of ${g.title}'s page), then try again.`,
+        };
+      // The preview "plays" for a few seconds, then stores the progress.
+      setTimeout(() => {
+        g.running = true;
+        libraryChanged();
+      }, 1500);
+      setTimeout(async () => {
+        g.running = false;
+        g.status = 'changed';
+        await storeBackup(key);
+        sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
+      }, 9000);
+      return { kind: 'launched' };
+    },
+    async programCandidates(key) {
+      return candidatesOf(games.find((x) => x.key === key)!);
+    },
+    async chosenProgram(key) {
+      return programs.get(key) ?? null;
+    },
+    async setProgram(key, program) {
+      programs.set(key, program);
     },
     async backupAllChanged() {
       const out: BackupEntry[] = [];
@@ -723,6 +764,9 @@ export function createMockApi(): Api {
         activeSave: 'Main save',
         saveCount: 1,
         canSwitch: true,
+        running: false,
+        launch: installDir ? 'program' : null,
+        steamCloud: false,
       });
       return payload();
     },
@@ -1026,6 +1070,13 @@ export function createMockApi(): Api {
     onLibraryUpdated(cb) {
       librarySubs.add(cb);
       return () => librarySubs.delete(cb);
+    },
+    onSessionSaved(cb) {
+      sessionSubs.add(cb);
+      return () => sessionSubs.delete(cb);
+    },
+    onSessionFailed() {
+      return () => {};
     },
     onBatchStep(cb) {
       batchSubs.add(cb);

@@ -29,15 +29,19 @@ describe('saveMeta', () => {
 
 describe('switchMessage', () => {
   it('explains what happens to both saves', () => {
-    const m = switchMessage({ title: 'Hades', store: 'epic' }, 'Main save', 'Mid-game');
+    const m = switchMessage({ title: 'Hades', store: 'epic', steamCloud: false }, 'Main save', 'Mid-game');
     expect(m).toContain('Your progress in Main save is kept');
     expect(m).toContain('Mid-game');
     expect(m).toContain('Close Hades');
     expect(m).not.toContain('Steam');
   });
-  it('mentions Steam Cloud for Steam games', () => {
-    const m = switchMessage({ title: 'Elden Ring', store: 'steam' }, 'Endgame', 'Mid-game');
-    expect(m).toContain('choose the local files');
+  it('mentions Steam Cloud for games it syncs', () => {
+    const m = switchMessage({ title: 'Elden Ring', store: 'steam', steamCloud: true }, 'Endgame', 'Mid-game');
+    expect(m).toContain('If Steam asks which files to keep, choose the ones on this PC.');
     expect(m).toContain('If you also play on another PC or Steam Deck, let it sync first.');
+  });
+  it('leaves Steam Cloud out for Steam games it does not sync', () => {
+    const m = switchMessage({ title: 'Tiny Courier', store: 'steam', steamCloud: false }, 'Main save', 'Mid-game');
+    expect(m).not.toContain('Steam');
   });
 });

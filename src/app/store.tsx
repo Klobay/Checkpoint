@@ -214,6 +214,11 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     api.pendingUpdate().then((u) => u && setUpdate(u));
     const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
+    const offSaved = api.onSessionSaved((s) => {
+      toast({ tone: 'success', title: s.save ? `Progress saved to ${s.save}` : 'Progress saved', detail: s.title });
+      refresh();
+    });
+    const offFailed = api.onSessionFailed((s) => toast({ tone: 'danger', title: `Couldn't save progress in ${s.title}`, detail: s.error }));
     const offProg = api.onProgress((p) => {
       setProgress(p);
       window.clearTimeout(progressTimer.current);
@@ -221,6 +226,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     });
     return () => {
       offLib();
+      offSaved();
+      offFailed();
       offUpdate();
       offProg();
     };

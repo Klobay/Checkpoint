@@ -1771,11 +1771,13 @@ kbd {
   font-size: 13.5px;
   line-height: 1.5;
 }
-.remove-options {
+.remove-options,
+.program-options {
   display: grid;
   gap: 8px;
 }
-.remove-option {
+.remove-option,
+.program-option {
   display: grid;
   gap: 3px;
   text-align: left;
@@ -1787,17 +1789,20 @@ kbd {
     border-color var(--t-fast) var(--ease),
     background-color var(--t-fast) var(--ease);
 }
-.remove-option strong {
+.remove-option strong,
+.program-option strong {
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
 }
-.remove-option span {
+.remove-option span,
+.program-option span {
   font-size: 12.5px;
   color: var(--text-2);
   line-height: 1.45;
 }
-.remove-option:hover:not(:disabled) {
+.remove-option:hover:not(:disabled),
+.program-option:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--hover);
 }
@@ -1808,9 +1813,26 @@ kbd {
   border-color: color-mix(in srgb, var(--danger) 55%, transparent);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
-.remove-option:disabled {
+.remove-option:disabled,
+.program-option:disabled {
   opacity: 0.5;
   cursor: progress;
+}
+.program-option span {
+  word-break: break-all;
+}
+.program-option.is-current {
+  border-color: color-mix(in srgb, var(--orange) 55%, transparent);
+}
+.play-change {
+  align-self: center;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.play-change:hover {
+  color: var(--text);
 }
 .remove-foot {
   display: flex;

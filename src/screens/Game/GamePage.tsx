@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { PlayButton } from '../../features/play/PlayButton';
+import { CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
 import { ArrowLeft, FolderOpen, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useApp } from '../../app/store';
@@ -74,7 +76,13 @@ function GameBody({ game }: { game: GameView }) {
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
   const primary =
     game.status === 'restorable' ? (
-      <Button variant="primary" icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest}>
+      <Button
+        variant="primary"
+        icon={<RotateCcw size={16} />}
+        onClick={restoreLatest}
+        disabled={!latest || game.running}
+        title={game.running ? CLOSE_FIRST : undefined}
+      >
         Restore latest backup
       </Button>
     ) : game.status === 'needsReview' ? null : game.status === 'noSaves' ? (
@@ -126,8 +134,9 @@ function GameBody({ game }: { game: GameView }) {
 
           <div className="detail-actions">
             {primary}
+            <PlayButton game={game} />
             {game.status !== 'restorable' && (
-              <Button icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest}>
+              <Button icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest || game.running} title={game.running ? CLOSE_FIRST : undefined}>
                 Restore…
               </Button>
             )}
@@ -136,7 +145,7 @@ function GameBody({ game }: { game: GameView }) {
                 Add folder
               </Button>
             )}
-            <RemoveGame game={game} />
+            <RemoveGame game={game} disabled={game.running} />
           </div>
         </div>
       </header>
