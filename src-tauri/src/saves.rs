@@ -201,6 +201,8 @@ impl AppState {
                 let _ = vault.apply_retention(key, self.settings().retention);
                 if let Some(g) = &scanned {
                     let fresh = self.fresh_saves(g);
+                    // The written files carry today's date: don't count them as new progress.
+                    let _ = checkpoint_core::autosave::settle(&vault, key, &fresh);
                     if let Some(c) = self.scanned.lock().unwrap().iter_mut().find(|x| x.info.key == key) {
                         c.saves = fresh;
                     }

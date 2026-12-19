@@ -12,7 +12,7 @@ use crate::detect::{detect_installed, detect_saves_only, find_saves, InstalledGa
 use crate::manifest::{Manifest, ManifestIndex};
 use crate::paths::templatize;
 use crate::platform::Platform;
-use crate::vault::{fingerprint, BackupEntry, SlotState, MAIN_SLOT, MAIN_SLOT_NAME};
+use crate::vault::{fingerprint, in_step, BackupEntry, SlotState, MAIN_SLOT, MAIN_SLOT_NAME};
 use crate::Result;
 
 pub const ACTIVITY_CAP: usize = 500;
@@ -424,7 +424,9 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             } else {
                 match latest {
                     None => GameStatus::NeverBackedUp,
-                    Some(b) if b.fingerprint == fingerprint(&g.saves) => GameStatus::Protected,
+                    Some(b) if in_step(b, slots.get(&g.info.key).and_then(|s| s.settled.as_ref()), &fingerprint(&g.saves)) => {
+                        GameStatus::Protected
+                    }
                     Some(_) => GameStatus::Changed,
                 }
             };

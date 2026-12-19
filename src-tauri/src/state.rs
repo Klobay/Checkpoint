@@ -324,6 +324,14 @@ impl AppState {
         }
     }
 
+    /// After files were written into a game's save folder: when they are the newest
+    /// backup of the save being played, their new dates don't count as progress.
+    pub fn settle(&self, key: &str) {
+        let (Some(game), Ok(vault)) = (self.find_scanned(key), self.vault()) else { return };
+        let saves = self.fresh_saves(&game);
+        let _ = checkpoint_core::autosave::settle(&vault, key, &saves);
+    }
+
     /// Name of the game's program if it is running.
     pub fn running_program(&self, install_dir: Option<&Path>) -> Option<String> {
         install_dir.and_then(|d| checkpoint_core::switch::running_program(self.platform.as_ref(), d))

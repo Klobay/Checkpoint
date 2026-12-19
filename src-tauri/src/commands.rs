@@ -236,6 +236,7 @@ pub async fn apply_restore(app: AppHandle, state: S<'_>, plan: RestorePlan, safe
             ),
             Some(err) => st.activity(ActivityKind::Error, &format!("Restore of {title} stopped"), err, false),
         }
+        st.settle(&plan.game.key);
         st.scan(&a);
         Ok(out)
     })
@@ -252,6 +253,9 @@ pub async fn undo_restore(app: AppHandle, state: S<'_>, outcome: RestoreOutcome)
         let vault = st.vault()?;
         restore::undo(&outcome, &vault, st.platform.as_ref()).map_err(|e| e.to_string())?;
         st.activity(ActivityKind::Restore, "Restore undone", "Your previous saves are back.", true);
+        if let Some(key) = outcome.safety_backup.as_ref().map(|b| b.game_key.clone()) {
+            st.settle(&key);
+        }
         st.scan(&a);
         Ok(())
     })

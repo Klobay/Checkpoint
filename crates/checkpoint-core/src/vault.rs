@@ -106,6 +106,18 @@ pub struct SlotState {
     /// The folder changed in a way Checkpoint can't place; the user decides.
     #[serde(default)]
     pub review: bool,
+    /// The folder as a restore or switch left it: same content as a backup, new dates.
+    #[serde(default)]
+    pub settled: Option<Settled>,
+}
+
+/// A save folder whose files match backup `backup` but carry new dates (restored
+/// files get today's date). Its fingerprint then counts as backed up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settled {
+    pub backup: String,
+    pub fingerprint: String,
 }
 
 /// Left on a game by a switch: when, to which save, and whether it was played since.
@@ -125,6 +137,8 @@ struct GameSlots {
     switched: Option<SwitchMark>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     review: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settled: Option<Settled>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -209,6 +223,12 @@ pub fn fingerprint(saves: &SaveSet) -> String {
     rows.sort();
     rows.extend(saves.registry_keys.iter().map(|k| format!("reg|{k}")));
     hex::encode(Sha256::digest(rows.join("\n").as_bytes()))[..16].to_string()
+}
+
+/// The save folder (fingerprint `fp`) holds what `latest` holds: same dates, or
+/// the same content left by a restore or switch (`settled`).
+pub fn in_step(latest: &BackupEntry, settled: Option<&Settled>, fp: &str) -> bool {
+    latest.fingerprint == fp || settled.is_some_and(|s| s.backup == latest.id && s.fingerprint == fp)
 }
 
 /// Folder-safe slug: lowercase ASCII letters/digits separated by `-`.
@@ -602,6 +622,7 @@ impl Vault {
                 slots: state.slots.clone(),
                 switched: state.switched.clone(),
                 review: state.review,
+                settled: state.settled.clone(),
             },
         );
         let tmp = self.root.join("slots.json.partial");
@@ -638,7 +659,7 @@ impl Vault {
 
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
-        let (switched, review) = (stored.switched, stored.review);
+        let (switched, review, settled) = (stored.switched, stored.review, stored.settled);
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -665,7 +686,7 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        SlotState { active, slots, switched, review }
+        SlotState { active, slots, switched, review, settled }
     }
 
     fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
@@ -697,6 +718,11 @@ impl Vault {
 
     pub fn set_review(&self, game_key: &str, review: bool) -> Result<()> {
         self.update_state(game_key, |s| s.review = review)
+    }
+
+    /// Record (or clear) the folder state a restore or switch left (see [`Settled`]).
+    pub fn mark_settled(&self, game_key: &str, settled: Option<Settled>) -> Result<()> {
+        self.update_state(game_key, |s| s.settled = settled)
     }
 
     pub fn create_slot(&self, game_key: &str, name: &str) -> Result<Slot> {

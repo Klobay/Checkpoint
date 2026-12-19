@@ -11,7 +11,7 @@ use crate::detect::SaveSet;
 use crate::paths::PathContext;
 use crate::platform::Platform;
 use crate::restore::{self, RestorePlan};
-use crate::vault::{fingerprint, BackupEntry, BackupKind, BackupRequest, Vault};
+use crate::vault::{fingerprint, in_step, BackupEntry, BackupKind, BackupRequest, Vault};
 use crate::{Error, Result};
 
 pub struct SwitchRequest<'a> {
@@ -86,7 +86,7 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
 
     // 1. Keep the progress that is in the folder now.
     let from_latest = vault.latest_in_slot(&key, &from)?;
-    let changed = from_latest.as_ref().map_or(true, |b| b.fingerprint != fingerprint(req.live));
+    let changed = from_latest.as_ref().map_or(true, |b| !in_step(b, state.settled.as_ref(), &fingerprint(req.live)));
     let saved_progress = if !req.live.is_empty() && changed {
         Some(vault.backup(
             BackupRequest {

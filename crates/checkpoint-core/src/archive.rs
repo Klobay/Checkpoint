@@ -416,6 +416,7 @@ impl ArchiveReader {
     }
 
     /// Extract one file to `dest` atomically: temp file in the same folder, verify, rename.
+    /// The file gets the current time, not the date it had when it was backed up.
     pub fn extract_to(&mut self, f: &ArchiveFile, dest: &Path) -> Result<()> {
         let parent = dest.parent().ok_or_else(|| Error::msg("invalid destination"))?;
         std::fs::create_dir_all(parent)?;
@@ -425,8 +426,8 @@ impl ArchiveReader {
             self.copy_verified(f, &mut out)?;
             out.sync_all()?;
             drop(out);
-            let mtime = filetime_from(f.modified);
-            let _ = std::fs::File::options().write(true).open(&tmp).and_then(|h| h.set_modified(mtime));
+            // The file keeps today's date: launchers' cloud sync compares dates, and an
+            // old date can make it put its own copy back over the restored one.
             std::fs::rename(&tmp, dest)?;
             Ok(())
         })();
@@ -444,10 +445,6 @@ impl ArchiveReader {
         }
         Ok(())
     }
-}
-
-fn filetime_from(t: DateTime<Utc>) -> std::time::SystemTime {
-    std::time::SystemTime::from(t)
 }
 
 #[cfg(test)]
