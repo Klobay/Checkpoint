@@ -38,3 +38,4 @@ pub mod explain;
 pub mod app_backup;
 pub mod bundle;
 pub mod sessions;
+pub mod launch;

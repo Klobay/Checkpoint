@@ -9,6 +9,7 @@ mod batch;
 mod saves;
 mod scheduler;
 mod sessions;
+mod play;
 mod state;
 mod updates;
 
@@ -133,6 +134,10 @@ pub fn run() {
             commands::update_manifest,
             commands::startup_archive,
             saves::list_saves,
+            play::play_game,
+            play::program_candidates_of,
+            play::chosen_program,
+            play::set_program,
             saves::create_save,
             saves::rename_save,
             saves::delete_save,

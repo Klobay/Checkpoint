@@ -36,6 +36,14 @@ pub fn libraries(steam: &Path) -> Vec<PathBuf> {
     libs
 }
 
+/// Steam Cloud keeps this game's saves: a `remotecache.vdf` exists for it under any
+/// Steam user on this PC.
+pub fn has_cloud(steam: &Path, appid: &str) -> bool {
+    std::fs::read_dir(steam.join("userdata"))
+        .map(|users| users.flatten().any(|u| u.path().join(appid).join("remotecache.vdf").is_file()))
+        .unwrap_or(false)
+}
+
 /// When Steam last started this game, from any Steam user on this PC
 /// (`userdata/<user>/config/localconfig.vdf`, `apps/<appid>/LastPlayed`).
 pub fn last_played(steam: &Path, appid: &str) -> Option<chrono::DateTime<chrono::Utc>> {

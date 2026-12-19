@@ -136,10 +136,15 @@ impl AppState {
             Err(e) => (vec![], Default::default(), Some(e), 0),
         };
         let mut games = library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed());
+        let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref());
         let sessions = self.sessions.lock().unwrap();
         for g in &mut games {
             g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
             g.running = sessions.is_open(&g.key);
+            g.steam_cloud = match (&steam, g.steam_id) {
+                (Some(root), Some(id)) => checkpoint_core::detect::steam::has_cloud(root, &id.to_string()),
+                _ => false,
+            };
         }
         drop(sessions);
         LibraryPayload {

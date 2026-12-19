@@ -1,7 +1,7 @@
 //! App state on disk (settings, manually added games, activity log) and the
 //! library: scanning everything and turning it into what the UI shows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -189,6 +189,13 @@ impl AppStore {
         all.truncate(ACTIVITY_CAP);
         self.write("activity.json", &all)?;
         Ok(entry)
+    }
+    /// The program the user picked to start each game (game key to path).
+    pub fn load_programs(&self) -> BTreeMap<String, PathBuf> {
+        self.read("programs.json")
+    }
+    pub fn save_programs(&self, programs: &BTreeMap<String, PathBuf>) -> Result<()> {
+        self.write("programs.json", programs)
     }
     pub fn load_scan_cache(&self) -> Vec<ScannedGame> {
         self.read("scan-cache.json")
@@ -387,6 +394,12 @@ pub struct GameView {
     /// A program from the game's install folder is running (filled in by the app).
     #[serde(default)]
     pub running: bool,
+    /// How Play starts the game: "url" (a launcher link) or "program"; `None`: no Play.
+    #[serde(default)]
+    pub launch: Option<String>,
+    /// Steam Cloud keeps this game's saves (filled in by the app).
+    #[serde(default)]
+    pub steam_cloud: bool,
 }
 
 /// Combine scan results with the vault's backups into one entry per game,
@@ -458,6 +471,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 save_count: save_info(&g.info.key).1,
                 can_switch: g.info.store != Store::Xbox,
                 running: false,
+                launch: crate::launch::launch_kind(g.info.store, g.info.store_id.as_deref(), &g.info.install_dir).map(String::from),
+                steam_cloud: false,
             }
         })
         .collect();
@@ -490,6 +505,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             save_count: save_info(key).1,
             can_switch: true,
             running: false,
+            launch: None,
+            steam_cloud: false,
         });
     }
     views.sort_by_key(|v| v.title.to_lowercase());
