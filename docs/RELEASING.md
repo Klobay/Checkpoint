@@ -10,11 +10,12 @@ Make the signing key. The app installs only updates signed with it, so nobody el
 users a fake update.
 
 ```bash
-npx tauri signer generate -w "%USERPROFILE%\.tauri\checkpoint.key"
+npx tauri signer generate --ci -w "%USERPROFILE%\.tauri\checkpoint.key"
 ```
 
-Choose a password, or press Enter for none. Keep `checkpoint.key` and the password safe and
-never upload them. If you lose them, people have to reinstall by hand to get later updates.
+`--ci` makes a key without a password. Keep `checkpoint.key` safe and never upload it: anyone
+with it could sign updates as you. If you lose it, people have to reinstall by hand to get later
+updates.
 
 ## Each release
 
@@ -30,7 +31,7 @@ never upload them. If you lose them, people have to reinstall by hand to get lat
    npm run release -- "Covers for more games and a clearer Installed tab"
    ```
 
-   It asks for the key password, builds, and puts 3 files in `release\v0.2.0`:
+   It builds (asking for the key's password only if it has one) and puts 3 files in `release\v0.2.0`:
    `Checkpoint_0.2.0_x64-setup.exe`, `Checkpoint_0.2.0_x64_portable.exe` and `latest.json`.
 
 3. Upload them: open https://github.com/Klobay/Checkpoint/releases/new, type the tag

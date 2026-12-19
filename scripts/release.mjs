@@ -2,10 +2,10 @@
 // Usage: npm run release -- "What changed in this version"
 //
 // Needs the signing key made once with:
-//   npx tauri signer generate -w "%USERPROFILE%\.tauri\checkpoint.key"
+//   npx tauri signer generate --ci -w "%USERPROFILE%\.tauri\checkpoint.key"
 // (or set CHECKPOINT_KEY to the key file's path).
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -43,12 +43,31 @@ const pubFile = `${keyFile}.pub`;
 if (!existsSync(keyFile) || !existsSync(pubFile)) {
   fail(
     `The signing key wasn't found at ${keyFile}.\n` +
-      'Make it once with:\n  npx tauri signer generate -w "%USERPROFILE%\\.tauri\\checkpoint.key"',
+      'Make it once with:\n  npx tauri signer generate --ci -w "%USERPROFILE%\\.tauri\\checkpoint.key"',
   );
 }
 
+/** True when the key signs with this password; a quick test before the long build. */
+function keyWorks(password) {
+  const probe = join(tmpdir(), `checkpoint-key-test-${process.pid}.txt`);
+  writeFileSync(probe, 'test');
+  const r = spawnSync('npx', ['tauri', 'signer', 'sign', '-f', JSON.stringify(keyFile), JSON.stringify(probe)], {
+    shell: true,
+    stdio: 'ignore',
+    env: { ...process.env, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password },
+  });
+  rmSync(probe, { force: true });
+  rmSync(`${probe}.sig`, { force: true });
+  return r.status === 0;
+}
+
 if (!skipBuild) {
-  const password = process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? (await askHidden('Signing key password (press Enter if it has none): '));
+  // A key made without a password needs no question.
+  let password = process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '';
+  if (!keyWorks(password)) {
+    password = await askHidden('Signing key password: ');
+    if (!keyWorks(password)) fail('That password is wrong for the key.');
+  }
   console.log(`\nBuilding Checkpoint ${version}. This takes a few minutes…\n`);
   const run = spawnSync('npx', ['tauri', 'build', '--config', 'src-tauri/tauri.release.conf.json'], {
     stdio: 'inherit',
@@ -61,7 +80,7 @@ if (!skipBuild) {
       CHECKPOINT_UPDATER_PUBKEY: readFileSync(pubFile, 'utf8').trim(),
     },
   });
-  if (run.status !== 0) fail('The build failed. Read the messages above; a wrong key password is the usual cause.');
+  if (run.status !== 0) fail('The build failed. Read the messages above.');
 }
 
 const bundle = join('target', 'release', 'bundle');
