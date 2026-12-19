@@ -30,6 +30,7 @@ pub mod archive;
 pub mod vault;
 pub mod restore;
 pub mod library;
+pub mod objects;
 pub mod switch;
 pub mod import_files;
 pub mod autosave;
