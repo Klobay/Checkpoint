@@ -26,7 +26,8 @@ pub struct Settings {
     pub scan_roots: Vec<PathBuf>,
     /// Scheduled backup interval; `None` = off.
     pub schedule_hours: Option<u32>,
-    /// Unpinned versions kept per game.
+    /// Automatic backups kept per save (beyond one a day for a week). Backups made by
+    /// hand, pinned ones and the newest of each save are never removed.
     pub retention: usize,
     /// Look up missing cover art online (Steam store, GOG catalog).
     pub download_art: bool,
@@ -46,7 +47,7 @@ impl Default for Settings {
             vault_dir: None,
             scan_roots: vec![],
             schedule_hours: Some(6),
-            retention: 10,
+            retention: 5,
             download_art: true,
             backup_dir: None,
             tray: false,

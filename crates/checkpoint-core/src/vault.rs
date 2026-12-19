@@ -31,10 +31,8 @@ fn main_slot() -> String {
 pub const SAFETY_PIN_DAYS: i64 = 30;
 /// Objects touched this recently are never cleaned up: a backup may be about to use them.
 const CLEANUP_GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
-/// Beyond the newest versions, one a day is kept for this many days…
+/// Beyond the newest automatic versions, one a day is kept for this many days.
 const DAILY_DAYS: i64 = 7;
-/// …then one a week until this many days.
-const WEEKLY_DAYS: i64 = 35;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -164,29 +162,24 @@ pub struct GameStorage {
 }
 
 /// Which of one game's versions thinning removes (ids). `entries` newest first.
-/// Per save: the newest `keep` stay; of the rest, the newest of each day stays for
-/// the last week and the newest of each week until five weeks; others go.
-/// Pinned versions and safety copies still within their 30 days are never removed.
+/// Never removed: backups made by hand or imported, pinned ones, safety copies still
+/// within their 30 days, and the newest backup of each save. Of the automatic ones
+/// (and expired safety copies), per save the newest `keep` stay, plus the newest of
+/// each day for the last week; others go.
 pub fn thin(entries: &[BackupEntry], keep: usize, now: DateTime<Utc>) -> Vec<String> {
     let mut per_slot: BTreeMap<&str, Vec<&BackupEntry>> = BTreeMap::new();
-    for e in entries.iter().filter(|e| !e.is_protected(now)) {
+    for e in entries {
         per_slot.entry(e.slot.as_str()).or_default().push(e);
     }
     let mut dropped = Vec::new();
     for list in per_slot.into_values() {
+        let newest = list[0].id.as_str();
+        let automatic = list.iter().filter(|e| matches!(e.kind, BackupKind::Scheduled | BackupKind::Safety) && !e.is_protected(now));
         let mut seen = HashSet::new();
-        for e in list.into_iter().skip(keep) {
+        for e in automatic.skip(keep).filter(|e| e.id != newest) {
             let days = (now - e.created).num_days();
-            let bucket = if days < 1 {
-                None
-            } else if days < DAILY_DAYS {
-                Some(('d', days))
-            } else if days < WEEKLY_DAYS {
-                Some(('w', days / 7))
-            } else {
-                None
-            };
-            if !bucket.is_some_and(|b| seen.insert(b)) {
+            let day = (1..DAILY_DAYS).contains(&days).then_some(days);
+            if !day.is_some_and(|d| seen.insert(d)) {
                 dropped.push(e.id.clone());
             }
         }
@@ -524,9 +517,22 @@ impl Vault {
     }
 
     /// Thin out `game_key`'s versions (see [`thin`]) and clean up. Returns deleted ids.
+    /// First the newest version of every save that loses versions is read back and
+    /// checked; if that fails, nothing is removed and the error is returned.
     pub fn apply_retention(&self, game_key: &str, keep: usize) -> Result<Vec<String>> {
         let mine: Vec<BackupEntry> = self.list()?.into_iter().filter(|e| e.game_key == game_key).collect();
         let removed = thin(&mine, keep, Utc::now());
+        let mut checked = HashSet::new();
+        for id in &removed {
+            let Some(slot) = mine.iter().find(|e| &e.id == id).map(|e| e.slot.as_str()) else { continue };
+            if !checked.insert(slot) {
+                continue;
+            }
+            let newest = mine.iter().find(|e| e.slot == slot).expect("slot has versions");
+            ArchiveReader::open(&newest.path).and_then(|mut r| r.verify()).map_err(|e| {
+                Error::msg(format!("Older versions were kept because the newest one couldn't be read back. {e}"))
+            })?;
+        }
         for id in &removed {
             self.remove(id)?;
         }
@@ -599,7 +605,8 @@ impl Vault {
         keys.sort();
         keys.dedup();
         for key in keys {
-            self.apply_retention(&key, keep)?;
+            // A game whose newest version fails its check keeps everything; the others still go.
+            let _ = self.apply_retention(&key, keep);
         }
         self.gc()?;
         Ok(before.saturating_sub(self.usage()?))

@@ -205,7 +205,7 @@ export function SettingsScreen() {
             />
           </div>
           <label className="field">
-            <span className="field-label">Versions kept per save</span>
+            <span className="field-label">Automatic backups kept per save</span>
             <input
               className="input"
               type="number"
@@ -223,8 +223,8 @@ export function SettingsScreen() {
           </label>
         </div>
         <p className="settings-note">
-          Beyond these, one version a day is kept for the last week and one a week for the last month. Pinned backups and safety copies are never removed
-          automatically.
+          Beyond these, one a day is kept for the last week. Backups you make yourself, pinned ones, safety copies and the newest backup of each save are never
+          removed automatically.
         </p>
         <Switch
           id="tray"

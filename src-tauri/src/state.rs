@@ -233,7 +233,7 @@ impl AppState {
             // The switch's files are now stored as progress in the save being played.
             let _ = vault.clear_switch(key);
         }
-        let _ = vault.apply_retention(key, self.settings().retention);
+        self.thin(&vault, key, &title);
         // Keep the cached scan in step with what was archived.
         if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
             g.saves = saves;
@@ -321,6 +321,13 @@ impl AppState {
             .collect();
         for k in keys {
             self.reconcile_key(&k);
+        }
+    }
+
+    /// Thin a game's history; a failed check is reported and keeps every version.
+    pub fn thin(&self, vault: &checkpoint_core::vault::Vault, key: &str, title: &str) {
+        if let Err(e) = vault.apply_retention(key, self.settings().retention) {
+            self.activity(ActivityKind::Error, &format!("Old backups of {title} were kept"), &e.to_string(), false);
         }
     }
 

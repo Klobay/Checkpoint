@@ -280,7 +280,7 @@ let settings: Settings = {
   vaultDir: null,
   scanRoots: ['G:\\Games'],
   scheduleHours: 6,
-  retention: 10,
+  retention: 5,
   downloadArt: true,
   backupDir: null,
   autoUpdateCheck: true,

@@ -29,8 +29,12 @@ fn req<'a>(s: &'a SaveSet, kind: BackupKind, label: Option<&str>) -> BackupReque
 const KEY: &str = "Hollow Knight";
 
 fn backup_in(vault: &Vault, dir: &Path, content: &str, slot: Option<&str>) -> BackupEntry {
+    backup_kind(vault, dir, content, slot, BackupKind::Manual)
+}
+
+fn backup_kind(vault: &Vault, dir: &Path, content: &str, slot: Option<&str>, kind: BackupKind) -> BackupEntry {
     let s = saves(dir, content);
-    let mut r = req(&s, BackupKind::Manual, None);
+    let mut r = req(&s, kind, None);
     r.slot = slot.map(String::from);
     let e = vault.backup(r, &mut |_, _| {}).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(5));
@@ -81,7 +85,7 @@ fn retention_keeps_pinned_and_latest_n() {
     let mut ids = vec![];
     for i in 0..5 {
         let s = saves(dir.path(), &format!("v{i}"));
-        ids.push(vault.backup(req(&s, BackupKind::Manual, None), &mut |_, _| {}).unwrap().id);
+        ids.push(vault.backup(req(&s, BackupKind::Scheduled, None), &mut |_, _| {}).unwrap().id);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     vault.set_pinned(&ids[0], true).unwrap();
@@ -229,11 +233,11 @@ fn retention_is_per_slot() {
     let dir = tempfile::tempdir().unwrap();
     let vault = Vault::open(&dir.path().join("Vault")).unwrap();
     for i in 0..3 {
-        backup_in(&vault, dir.path(), &format!("m{i}"), None);
+        backup_kind(&vault, dir.path(), &format!("m{i}"), None, BackupKind::Scheduled);
     }
     let mid = vault.create_slot(KEY, "Mid").unwrap();
     for i in 0..2 {
-        backup_in(&vault, dir.path(), &format!("d{i}"), Some(&mid.id));
+        backup_kind(&vault, dir.path(), &format!("d{i}"), Some(&mid.id), BackupKind::Scheduled);
     }
     assert_eq!(vault.apply_retention(KEY, 1).unwrap().len(), 3);
     let left = vault.list().unwrap();
@@ -369,7 +373,7 @@ fn entry_at(slot: &str, hours_ago: i64, now: DateTime<Utc>) -> BackupEntry {
 }
 
 #[test]
-fn thinning_keeps_recent_then_one_a_day_then_one_a_week() {
+fn thinning_keeps_recent_then_one_a_day() {
     let now = Utc::now();
     // Newest first, as the vault lists them.
     let hours = [1, 2, 3, 5, 30, 31, 50, 26 * 24, 8 * 24, 9 * 24, 10 * 24, 16 * 24, 40 * 24];
@@ -381,15 +385,60 @@ fn thinning_keeps_recent_then_one_a_day_then_one_a_week() {
         kept,
         vec![
             "main-1", // newest two always stay
-            "main-2", "main-30",  // one for yesterday (newest of 30 and 31)
-            "main-50",  // one for the day before
-            "main-192", // 8 days: week 1 (newest of 8, 9 and 10 days)
-            "main-384", // 16 days: week 2
-            "main-624", // 26 days: week 3
+            "main-2", "main-30", // one for yesterday (newest of 30 and 31)
+            "main-50", // one for the day before; nothing older than a week
         ]
     );
 }
 
+#[test]
+fn thinning_never_drops_manual_or_imported() {
+    let now = Utc::now();
+    let entries: Vec<BackupEntry> = [1, 2, 3, 40 * 24]
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let mut e = entry_at("main", *h, now);
+            e.kind = if i % 2 == 0 { BackupKind::Manual } else { BackupKind::Imported };
+            e
+        })
+        .collect();
+    assert!(thin(&entries, 1, now).is_empty());
+}
+
+#[test]
+fn thinning_keeps_newest_of_each_save() {
+    let now = Utc::now();
+    let entries = vec![entry_at("main", 1, now), entry_at("other", 2, now), entry_at("main", 3 * 24 * 10, now)];
+    assert_eq!(thin(&entries, 0, now), vec!["main-720".to_string()]);
+}
+
+#[test]
+fn thinning_counts_expired_safety_copies_as_automatic() {
+    let now = Utc::now();
+    let mut old_safety = entry_at("main", 40 * 24, now);
+    old_safety.kind = BackupKind::Safety;
+    old_safety.pinned_until = Some(now - Duration::days(10));
+    let entries = vec![entry_at("main", 1, now), old_safety];
+    assert_eq!(thin(&entries, 1, now), vec!["main-960".to_string()]);
+}
+
+#[test]
+fn retention_skips_when_newest_is_damaged() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    for i in 0..3 {
+        backup_kind(&vault, dir.path(), &format!("v{i}"), None, BackupKind::Scheduled);
+    }
+    // Damage the newest version's stored file.
+    let newest = &vault.list().unwrap()[0];
+    let reader = crate::archive::ArchiveReader::open(&newest.path).unwrap();
+    let sha = reader.manifest.files[0].sha256.to_lowercase();
+    let object = object_files(&vault).into_iter().find(|p| p.file_name().unwrap().to_string_lossy() == sha).unwrap();
+    fs::write(object, b"garbage").unwrap();
+    assert!(vault.apply_retention(KEY, 1).is_err());
+    assert_eq!(vault.list().unwrap().len(), 3, "nothing removed while the newest can't be read back");
+}
 #[test]
 fn thinning_leaves_protected_versions_and_counts_each_save_apart() {
     let now = Utc::now();

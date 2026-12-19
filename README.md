@@ -132,8 +132,11 @@ what changed. To move or copy the history, take the whole folder, `objects` incl
 single version elsewhere, use **Export** on it: that makes a complete `.checkpoint` file that opens
 on any PC. If `index.json` is lost, Checkpoint rebuilds it from the versions.
 
-Each save keeps its newest versions (10 by default, set in Settings), then one a day for the last
-week and one a week for the last month. Pinned versions and safety copies are never removed.
+Backups you make yourself and imported ones are never removed automatically, and neither are
+pinned versions, safety copies (for 30 days) or the newest version of each save. Of the automatic
+backups, each save keeps the newest ones (5 by default, set in Settings) plus one a day for the last
+week. Before anything is removed, Checkpoint reads the newest version back and checks every file; if
+that check fails, it keeps everything and says so in Activity.
 **Free up space** in Settings › History applies this to every game at once and shows what each game
 takes. Histories made by earlier versions of Checkpoint are converted to this layout in the
 background the first time the new version starts.
