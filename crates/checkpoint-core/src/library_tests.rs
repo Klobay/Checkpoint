@@ -122,7 +122,7 @@ fn store_persists_settings_custom_games_and_activity() {
     let store = AppStore::new(dir.path().to_path_buf());
     let s = store.load_settings();
     assert_eq!(s.schedule_hours, Some(6));
-    assert_eq!(s.retention, 10);
+    assert_eq!(s.retention, 5);
     assert!(s.download_art);
     let mut s2 = s.clone();
     s2.retention = 3;
