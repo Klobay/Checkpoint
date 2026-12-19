@@ -71,6 +71,7 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Provide visible keyboard focus and respect reduced-motion preferences.
 - Toggles: the thumb stretches when pressed and squashes as it travels. It never leaves the track.
 - Long actions (backing up, restoring): the button becomes its own progress bar, fills, folds into a circle and draws a check (a cross if it failed), then turns back into the button. The morph is 220ms; the check draws after it.
+- The app opens with its logo (about 2.5s, the one motion longer than the game page): the white pole draws up from its base, the orange flag is hoisted up it and waves in stepped frames at 2 frames a second, like an old game, then the view flies into the flag until it fills the window and the Library shows through it. A click or key skips to the end. Not shown with reduced motion.
 - Opening a game is a container transform: the page opens out of the card it was clicked on, the cover rides along to its spot on the page, and going back folds the page into the cover and back into its grid spot (420ms, the one longer motion, because it covers the whole window).
 - Pages slide in the direction of the sidebar: going down the list moves content up, going up moves it down.
 - Counts and sizes (history size, backups, selected games) count up to their new value in 500ms; they never animate on first load.

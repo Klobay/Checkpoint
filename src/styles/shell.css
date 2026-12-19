@@ -525,3 +525,13 @@
     opacity: 0;
   }
 }
+
+/* ---------- Opening ---------- */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+}
+.splash-mark { width: 112px; height: 112px; overflow: visible; }

@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { useApp, type Route } from './store';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
 import { Toasts } from './Toasts';
+import { SPLASH_ZOOM, Splash } from './Splash';
 import { Library } from '../screens/Library/Library';
 import { Vault } from '../screens/Vault/Vault';
 import { Backup } from '../screens/Backup/Backup';
@@ -28,8 +29,14 @@ const SCREENS: Record<Route, () => React.JSX.Element | null> = {
 };
 const ORDER: Route[] = ['library', 'vault', 'backup', 'import', 'activity', 'settings'];
 
+type Intro = 'splash' | 'reveal' | 'done';
+const prefersReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function App() {
+  // The opening plays once per launch; with reduced motion the app is simply there.
+  const [intro, setIntro] = useState<Intro>(() => (prefersReduced() ? 'done' : 'splash'));
+  const reveal = useCallback(() => setIntro('reveal'), []);
+  const finish = useCallback(() => setIntro('done'), []);
   const { route, prevRoute, navigate, selectedKey } = useApp();
   const reduced = useReducedMotion() ?? false;
   const t = screenTransition(route, prevRoute, selectedKey, getExpandOrigin(), reduced);
@@ -53,7 +60,20 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="shell">
+      <motion.div
+        className="shell"
+        initial={false}
+        animate={
+          intro === 'splash'
+            ? { opacity: 0, scale: 1.06 }
+            : {
+                opacity: 1,
+                scale: 1,
+                // Comes through as the flag that filled the window dissolves.
+                transition: { delay: SPLASH_ZOOM.duration * SPLASH_ZOOM.filled * 0.8, duration: 0.5, ease: [0.2, 0.8, 0.2, 1] },
+              }
+        }
+      >
         <div className="ambient" aria-hidden="true" />
         <Sidebar />
         <div className="main">
@@ -73,11 +93,12 @@ export function App() {
             </motion.main>
           </AnimatePresence>
         </div>
-      </div>
+      </motion.div>
       <RestoreWizard />
       <AddGameDialog />
       <ConfirmDialog />
       <Toasts />
+      {intro !== 'done' && <Splash onReveal={reveal} onDone={finish} />}
     </MotionConfig>
   );
 }
