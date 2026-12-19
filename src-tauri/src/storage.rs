@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use checkpoint_core::archive;
 use checkpoint_core::library::ActivityKind;
 use checkpoint_core::vault::GameStorage;
 use serde::Serialize;
@@ -52,12 +53,22 @@ pub async fn free_up_space(app: AppHandle, state: State<'_, Arc<AppState>>) -> R
 pub fn carry_over(app: AppHandle, state: Arc<AppState>) {
     std::thread::spawn(move || {
         let Ok(vault) = state.vault() else { return };
-        let _w = state.work.lock().unwrap();
+        let Ok(list) = vault.list() else { return };
+        let objects = vault.objects();
         let before = vault.usage().unwrap_or(0);
-        let converted = vault.compact().unwrap_or(0);
+        let mut converted = 0;
+        for e in list {
+            // One version at a time, so backups and restores don't wait for all of it,
+            // and a version deleted meanwhile isn't written back.
+            let _w = state.work.lock().unwrap();
+            if e.path.is_file() && archive::convert_to_stored(&e.path, &objects).unwrap_or(false) {
+                converted += 1;
+            }
+        }
         if converted == 0 {
             return;
         }
+        let _w = state.work.lock().unwrap();
         let _ = vault.gc();
         let freed = before.saturating_sub(vault.usage().unwrap_or(before));
         state.activity(

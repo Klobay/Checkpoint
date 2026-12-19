@@ -75,7 +75,13 @@ impl ObjectStore {
             touch(&dest);
         } else {
             std::fs::create_dir_all(dest.parent().unwrap_or(&self.dir))?;
-            std::fs::rename(&tmp, &dest)?;
+            if let Err(e) = std::fs::rename(&tmp, &dest) {
+                let _ = std::fs::remove_file(&tmp);
+                // Another backup stored the same contents a moment ago: that copy will do.
+                if !dest.is_file() {
+                    return Err(e.into());
+                }
+            }
         }
         Ok((hash, size))
     }

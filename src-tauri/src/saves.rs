@@ -248,7 +248,11 @@ pub async fn rename_save(app: AppHandle, state: S<'_>, game_key: String, save_id
 #[tauri::command]
 pub async fn delete_save(app: AppHandle, state: S<'_>, game_key: String, save_id: String) -> R<()> {
     let st = state.inner().clone();
-    let r = blocking(move || st.vault()?.delete_slot(&game_key, &save_id).map_err(e2s)).await;
+    let r = blocking(move || {
+        let _w = st.work.lock().unwrap();
+        st.vault()?.delete_slot(&game_key, &save_id).map_err(e2s)
+    })
+    .await;
     changed(&app);
     r
 }
