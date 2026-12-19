@@ -158,8 +158,8 @@ npm run tauri build
 ```
 
 The installers are written to `target/release/bundle/nsis` and `target/release/bundle/msi`, and the
-portable app is `target/release/checkpoint.exe`. Releases and updates are described in
-[docs/RELEASING.md](docs/RELEASING.md).
+portable app is `target/release/checkpoint.exe`. To publish a release that installed copies
+update to, use `npm run release` as described in [docs/RELEASING.md](docs/RELEASING.md).
 
 To work on the interface in a normal browser, run `npm run dev` and open
 `http://localhost:1420`. Outside the app window the UI uses built-in sample data

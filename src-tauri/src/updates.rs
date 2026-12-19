@@ -1,5 +1,5 @@
 //! App updates from this repository's GitHub releases. The signing key's public half is
-//! built in by the release workflow (`CHECKPOINT_UPDATER_PUBKEY`); a build without it
+//! built in by `npm run release` (`CHECKPOINT_UPDATER_PUBKEY`); a build without it
 //! (e.g. `npm run tauri dev`) says updates aren't set up instead of failing.
 
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use crate::state::AppState;
 
 const PUBKEY: Option<&str> = option_env!("CHECKPOINT_UPDATER_PUBKEY");
 const NOT_SET_UP: &str =
-    "Updates aren't set up in this build of Checkpoint. Install a release build to get updates automatically.";
+    "This copy of Checkpoint can't update itself. Install it from the releases page once, and later updates arrive here automatically.";
 
 /// Where a portable copy downloads its new version.
 pub const RELEASES_PAGE: &str = "https://github.com/Klobay/Checkpoint/releases/latest";
