@@ -180,7 +180,7 @@ const log = (e: Omit<ActivityEntry, 'id' | 'at'>) => {
 
 const removed: (RemovedGame & { game: GameView })[] = [];
 const bundles = new Map<string, BundleInfo>();
-const MOCK_UPDATE: UpdateInfo = { version: '0.2.0', notes: 'Covers for more games, a clearer Installed tab, and backup files.', date: new Date().toISOString() };
+const MOCK_UPDATE: UpdateInfo = { version: '0.2.0', notes: 'Covers for more games, a clearer Installed tab, and backup files.', date: new Date().toISOString(), portable: false };
 let mockUpdate: UpdateInfo | null = null;
 const updateSubs = new Set<(u: UpdateInfo) => void>();
 const updateProgressSubs = new Set<(p: UpdateProgress) => void>();
@@ -717,6 +717,7 @@ export function createMockApi(): Api {
     async pendingUpdate() {
       return mockUpdate;
     },
+    async openReleasesPage() {},
     async installUpdate() {
       const total = 9_400_000;
       for (let done = 0; done <= total; done += 940_000) {

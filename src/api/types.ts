@@ -165,6 +165,8 @@ export interface UpdateInfo {
   version: string;
   notes: string | null;
   date: string | null;
+  /** This copy runs without being installed, so the new version is downloaded by hand. */
+  portable: boolean;
 }
 
 export interface UpdateProgress {
@@ -318,6 +320,8 @@ export interface Api {
   pendingUpdate(): Promise<UpdateInfo | null>;
   /** Download, install and restart into the pending update. */
   installUpdate(): Promise<void>;
+  /** Open the latest release on GitHub, for portable copies. */
+  openReleasesPage(): Promise<void>;
   onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;

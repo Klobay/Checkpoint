@@ -112,6 +112,7 @@ pub fn run() {
             updates::check_update,
             updates::pending_update,
             updates::install_update,
+            updates::open_releases_page,
             batch::default_backup_file,
             batch::inspect_bundle,
             batch::extract_bundle_game,

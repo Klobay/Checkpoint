@@ -1,7 +1,8 @@
-//! App updates from the public releases repository. The signing key's public half is
+//! App updates from this repository's GitHub releases. The signing key's public half is
 //! built in by the release workflow (`CHECKPOINT_UPDATER_PUBKEY`); a build without it
 //! (e.g. `npm run tauri dev`) says updates aren't set up instead of failing.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -14,19 +15,40 @@ const PUBKEY: Option<&str> = option_env!("CHECKPOINT_UPDATER_PUBKEY");
 const NOT_SET_UP: &str =
     "Updates aren't set up in this build of Checkpoint. Install a release build to get updates automatically.";
 
+/// Where a portable copy downloads its new version.
+pub const RELEASES_PAGE: &str = "https://github.com/Klobay/Checkpoint/releases/latest";
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
     pub version: String,
     pub notes: Option<String>,
     pub date: Option<String>,
+    /// This copy runs without being installed: the update is downloaded by hand.
+    pub portable: bool,
+}
+
+/// An installed copy sits next to the NSIS uninstaller or under Program Files (MSI).
+/// Anything else is the portable .exe, which the updater's installer would not replace.
+pub fn is_installed_at(exe: &Path, program_dirs: &[PathBuf]) -> bool {
+    let dir = exe.parent().unwrap_or(exe);
+    dir.join("uninstall.exe").is_file() || program_dirs.iter().any(|p| !p.as_os_str().is_empty() && exe.starts_with(p))
+}
+
+fn portable() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let dirs: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+        .iter()
+        .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
+        .collect();
+    !is_installed_at(&exe, &dirs)
 }
 
 #[derive(Default)]
 pub struct Pending(pub Mutex<Option<Update>>);
 
 fn info(u: &Update) -> UpdateInfo {
-    UpdateInfo { version: u.version.clone(), notes: u.body.clone(), date: u.date.map(|d| d.to_string()) }
+    UpdateInfo { version: u.version.clone(), notes: u.body.clone(), date: u.date.map(|d| d.to_string()), portable: portable() }
 }
 
 /// Ask the releases repository for a newer version. Remembers it for `install_update`
@@ -65,6 +87,9 @@ struct UpdateProgress {
 /// Download and install the pending update, then restart into it.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    if portable() {
+        return Err("This copy of Checkpoint is portable, so it can't update itself. Download the new version from the releases page.".into());
+    }
     let update = app.state::<Pending>().0.lock().unwrap().take();
     let update = match update {
         Some(u) => u,
@@ -88,6 +113,13 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+/// Open the latest release in the browser, for portable copies.
+#[tauri::command]
+pub fn open_releases_page(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(RELEASES_PAGE, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Check at startup and once a day while the app runs, when the setting is on.
 pub fn start(app: AppHandle, state: Arc<AppState>) {
     tauri::async_runtime::spawn(async move {
@@ -99,4 +131,29 @@ pub fn start(app: AppHandle, state: Arc<AppState>) {
             tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nsis_install_is_not_portable() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("uninstall.exe"), b"").unwrap();
+        assert!(is_installed_at(&dir.path().join("checkpoint.exe"), &[]));
+    }
+
+    #[test]
+    fn program_files_install_is_not_portable() {
+        let pf = PathBuf::from(r"C:\Program Files");
+        assert!(is_installed_at(&pf.join("Checkpoint").join("checkpoint.exe"), &[pf]));
+    }
+
+    #[test]
+    fn loose_exe_is_portable() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("Checkpoint_0.2.0_x64_portable.exe");
+        assert!(!is_installed_at(&exe, &[PathBuf::from(r"C:\Program Files"), PathBuf::new()]));
+    }
 }

@@ -1,13 +1,15 @@
 name: release
 
-# Push a tag like v0.2.0 to build signed Windows installers and publish them, with the
-# updater's latest.json, to the public Klobay/Checkpoint-releases repository. Installed
-# copies of Checkpoint read that latest.json to find updates. See docs/RELEASING.md.
+# Push a tag like v0.2.0 to build Checkpoint for Windows and publish it as a GitHub release in
+# this repository: the installer, an MSI, a portable .exe, and the updater's latest.json.
+# Installed copies of Checkpoint read that latest.json to find updates. See docs/RELEASING.md.
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   release:
@@ -18,21 +20,24 @@ jobs:
       - name: Check the tag matches the app version
         shell: bash
         run: |
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} doesn't match the app version ${version} in src-tauri/tauri.conf.json." >&2
-            exit 1
-          fi
-      - name: Check the release secrets are set
+          tag="${GITHUB_REF_NAME#v}"
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          cargo=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          for pair in "src-tauri/tauri.conf.json:$conf" "package.json:$pkg" "Cargo.toml:$cargo"; do
+            if [ "${pair#*:}" != "$tag" ]; then
+              echo "Tag v$tag doesn't match version ${pair#*:} in ${pair%%:*}. Run: npm run set-version -- $tag" >&2
+              exit 1
+            fi
+          done
+      - name: Check the signing key is set
         shell: bash
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TOKEN: ${{ secrets.RELEASES_TOKEN }}
           PUBKEY: ${{ vars.UPDATER_PUBKEY }}
         run: |
           missing=""
           [ -z "$KEY" ] && missing="$missing TAURI_SIGNING_PRIVATE_KEY(secret)"
-          [ -z "$TOKEN" ] && missing="$missing RELEASES_TOKEN(secret)"
           [ -z "$PUBKEY" ] && missing="$missing UPDATER_PUBKEY(variable)"
           if [ -n "$missing" ]; then
             echo "Missing:$missing. Follow docs/RELEASING.md." >&2
@@ -49,20 +54,27 @@ jobs:
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Built into the app so it can verify downloaded updates.
           CHECKPOINT_UPDATER_PUBKEY: ${{ vars.UPDATER_PUBKEY }}
         with:
-          owner: Klobay
-          repo: Checkpoint-releases
           tagName: ${{ github.ref_name }}
           releaseName: Checkpoint ${{ github.ref_name }}
-          releaseBody: See the notes below for what changed. Installed copies of Checkpoint offer this update in Settings › About.
+          # Also shown in the app, next to the update, through latest.json.
+          releaseBody: ${{ github.event.head_commit.message || 'Bug fixes and improvements.' }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
           # Also builds the signed update files (.sig) the updater needs.
           args: --config src-tauri/tauri.release.conf.json
+      - name: Add the portable .exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          name="Checkpoint_${GITHUB_REF_NAME#v}_x64_portable.exe"
+          cp target/release/checkpoint.exe "$name"
+          gh release upload "$GITHUB_REF_NAME" "$name" --clobber

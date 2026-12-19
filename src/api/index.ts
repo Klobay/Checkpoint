@@ -100,6 +100,7 @@ async function createTauriApi(): Promise<Api> {
     checkUpdate: () => invoke('check_update'),
     pendingUpdate: () => invoke('pending_update'),
     installUpdate: () => invoke('install_update'),
+    openReleasesPage: () => invoke('open_releases_page'),
     onUpdateAvailable: (cb) => sub('update-available', cb),
     onUpdateProgress: (cb) => sub('update-progress', cb),
     onProgress: (cb) => sub('progress', cb),

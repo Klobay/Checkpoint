@@ -1,18 +1,33 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Download, FileText, FolderOpen, Plus, RefreshCw, X } from 'lucide-react';
-import { useApp } from '../../app/store';
-import type { AppInfo, RemovedGame, Settings } from '../../api';
-import { Button } from '../../components/Button';
-import { Switch } from '../../components/Switch';
-import { Select } from '../../components/Select';
-import { formatRelative } from '../../lib/format';
-import { errorText } from '../../lib/errors';
-import { dur, ease } from '../../lib/motion';
-import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
-import { UpdateDot } from '../../components/UpdateDot';
+import { useEffect, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  Download,
+  FileText,
+  FolderOpen,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { useApp } from "../../app/store";
+import type { AppInfo, RemovedGame, Settings } from "../../api";
+import { Button } from "../../components/Button";
+import { Switch } from "../../components/Switch";
+import { Select } from "../../components/Select";
+import { formatRelative } from "../../lib/format";
+import { errorText } from "../../lib/errors";
+import { dur, ease } from "../../lib/motion";
+import { ProgressButton, useDoneFlash } from "../../components/ProgressButton";
+import { UpdateDot } from "../../components/UpdateDot";
 
-function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
+function Section({
+  title,
+  desc,
+  children,
+}: {
+  title: string;
+  desc?: string;
+  children: ReactNode;
+}) {
   return (
     <section className="settings-section">
       <div className="settings-intro">
@@ -25,10 +40,10 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
 }
 
 const SCHEDULES: { value: string; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: '1', label: 'Every hour' },
-  { value: '6', label: 'Every 6 hours' },
-  { value: '24', label: 'Once a day' },
+  { value: "off", label: "Off" },
+  { value: "1", label: "Every hour" },
+  { value: "6", label: "Every 6 hours" },
+  { value: "24", label: "Once a day" },
 ];
 
 export function SettingsScreen() {
@@ -49,9 +64,18 @@ export function SettingsScreen() {
     try {
       const u = await api.checkUpdate();
       setUpdate(u);
-      if (!u) toast({ tone: 'success', title: 'Checkpoint is up to date', detail: info ? `Version ${info.version}` : undefined });
+      if (!u)
+        toast({
+          tone: "success",
+          title: "Checkpoint is up to date",
+          detail: info ? `Version ${info.version}` : undefined,
+        });
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not check for updates', detail: errorText(e) });
+      toast({
+        tone: "danger",
+        title: "Could not check for updates",
+        detail: errorText(e),
+      });
     } finally {
       setCheckingApp(false);
     }
@@ -59,13 +83,19 @@ export function SettingsScreen() {
   const install = async () => {
     setInstalling(true);
     setInstallProgress(null);
-    const off = api.onUpdateProgress((p) => setInstallProgress(p.total ? p.done / p.total : null));
+    const off = api.onUpdateProgress((p) =>
+      setInstallProgress(p.total ? p.done / p.total : null),
+    );
     try {
       await api.installUpdate();
-      showFlash('success');
+      showFlash("success");
     } catch (e) {
-      showFlash('error');
-      toast({ tone: 'danger', title: 'The update was not installed', detail: errorText(e) });
+      showFlash("error");
+      toast({
+        tone: "danger",
+        title: "The update was not installed",
+        detail: errorText(e),
+      });
     } finally {
       off();
       setInstalling(false);
@@ -82,10 +112,18 @@ export function SettingsScreen() {
     try {
       await api.restoreRemoved(r.key);
       setRemoved(await api.listRemoved());
-      toast({ tone: 'success', title: `${r.title} is back`, detail: 'It shows in the library again if it is still on this PC.' });
+      toast({
+        tone: "success",
+        title: `${r.title} is back`,
+        detail: "It shows in the library again if it is still on this PC.",
+      });
       refresh();
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not bring the game back', detail: errorText(e) });
+      toast({
+        tone: "danger",
+        title: "Could not bring the game back",
+        detail: errorText(e),
+      });
     }
   };
 
@@ -94,24 +132,31 @@ export function SettingsScreen() {
     setS(next);
     try {
       setS(await api.saveSettings(next));
-      if (message) toast({ tone: 'success', title: message });
+      if (message) toast({ tone: "success", title: message });
       refresh();
     } catch (e) {
       setS(prev);
-      toast({ tone: 'danger', title: 'Setting not saved', detail: errorText(e) });
+      toast({
+        tone: "danger",
+        title: "Setting not saved",
+        detail: errorText(e),
+      });
     }
   };
 
   if (!s) return null;
 
   const pickVault = async () => {
-    const dir = await api.pickFolder('Choose a folder for your history');
-    if (dir) save({ ...s, vaultDir: dir }, 'History folder changed');
+    const dir = await api.pickFolder("Choose a folder for your history");
+    if (dir) save({ ...s, vaultDir: dir }, "History folder changed");
   };
   const addRoot = async () => {
-    const dir = await api.pickFolder('Choose a folder that contains games');
+    const dir = await api.pickFolder("Choose a folder that contains games");
     if (dir && !s.scanRoots.includes(dir)) {
-      await save({ ...s, scanRoots: [...s.scanRoots, dir] }, 'Folder added. Scanning…');
+      await save(
+        { ...s, scanRoots: [...s.scanRoots, dir] },
+        "Folder added. Scanning…",
+      );
       scan();
     }
   };
@@ -119,10 +164,18 @@ export function SettingsScreen() {
     setChecking(true);
     try {
       const n = await api.updateManifest();
-      toast({ tone: 'success', title: 'Save database up to date', detail: `${n.toLocaleString()} games` });
+      toast({
+        tone: "success",
+        title: "Save database up to date",
+        detail: `${n.toLocaleString()} games`,
+      });
       setInfo(await api.appInfo());
     } catch (e) {
-      toast({ tone: 'danger', title: 'Could not update', detail: errorText(e) });
+      toast({
+        tone: "danger",
+        title: "Could not update",
+        detail: errorText(e),
+      });
     } finally {
       setChecking(false);
     }
@@ -136,23 +189,45 @@ export function SettingsScreen() {
         </div>
       </header>
 
-      <Section title="History" desc="Where Checkpoint keeps every version of your saves: scheduled backups, backups you made, and safety copies taken before a restore. A second drive or a synced folder keeps them safe if this drive fails.">
+      <Section
+        title="History"
+        desc="Where Checkpoint keeps every version of your saves: scheduled backups, backups you made, and safety copies taken before a restore. A second drive or a synced folder keeps them safe if this drive fails."
+      >
         <div className="path-row">
-          <span className="mono selectable truncate">{lib?.vaultDir ?? s.vaultDir ?? 'Documents\\Checkpoint\\Vault'}</span>
-          <Button size="sm" variant="ghost" label="Open folder" icon={<FolderOpen size={14} />} onClick={() => lib && api.openPath(lib.vaultDir)} />
+          <span className="mono selectable truncate">
+            {lib?.vaultDir ?? s.vaultDir ?? "Documents\\Checkpoint\\Vault"}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            label="Open folder"
+            icon={<FolderOpen size={14} />}
+            onClick={() => lib && api.openPath(lib.vaultDir)}
+          />
           <Button size="sm" onClick={pickVault}>
             Change…
           </Button>
         </div>
         {s.vaultDir && (
-          <button className="link-btn" onClick={() => save({ ...s, vaultDir: null }, 'Using the default history folder')}>
+          <button
+            className="link-btn"
+            onClick={() =>
+              save({ ...s, vaultDir: null }, "Using the default history folder")
+            }
+          >
             Use the default location
           </button>
         )}
-        <p className="settings-note">Existing backups stay in the old folder. Move them yourself if you want them in the new one.</p>
+        <p className="settings-note">
+          Existing backups stay in the old folder. Move them yourself if you
+          want them in the new one.
+        </p>
       </Section>
 
-      <Section title="Automatic backups" desc="Checkpoint backs up games whose saves changed. It runs while the app is open or in the tray.">
+      <Section
+        title="Automatic backups"
+        desc="Checkpoint backs up games whose saves changed. It runs while the app is open or in the tray."
+      >
         <div className="field-row">
           <div className="field">
             <span className="field-label" id="schedule-label">
@@ -160,9 +235,11 @@ export function SettingsScreen() {
             </span>
             <Select
               labelId="schedule-label"
-              value={s.scheduleHours === null ? 'off' : String(s.scheduleHours)}
+              value={s.scheduleHours === null ? "off" : String(s.scheduleHours)}
               options={SCHEDULES}
-              onChange={(v) => save({ ...s, scheduleHours: v === 'off' ? null : Number(v) })}
+              onChange={(v) =>
+                save({ ...s, scheduleHours: v === "off" ? null : Number(v) })
+              }
             />
           </div>
           <label className="field">
@@ -173,22 +250,50 @@ export function SettingsScreen() {
               min={1}
               max={100}
               value={s.retention}
-              onChange={(e) => setS({ ...s, retention: Number(e.target.value) })}
-              onBlur={() => save({ ...s, retention: Math.max(1, Math.min(100, s.retention || 1)) })}
+              onChange={(e) =>
+                setS({ ...s, retention: Number(e.target.value) })
+              }
+              onBlur={() =>
+                save({
+                  ...s,
+                  retention: Math.max(1, Math.min(100, s.retention || 1)),
+                })
+              }
             />
           </label>
         </div>
-        <p className="settings-note">Pinned backups and safety copies are never removed automatically.</p>
-        <Switch id="tray" checked={s.tray} onChange={(v) => save({ ...s, tray: v })} label="Keep running in the tray" hint="Closing the window hides it, so scheduled backups keep running." />
+        <p className="settings-note">
+          Pinned backups and safety copies are never removed automatically.
+        </p>
+        <Switch
+          id="tray"
+          checked={s.tray}
+          onChange={(v) => save({ ...s, tray: v })}
+          label="Keep running in the tray"
+          hint="Closing the window hides it, so scheduled backups keep running."
+        />
       </Section>
 
-      <Section title="Game folders" desc="Checkpoint checks common game folders on every drive. Add folders where you keep games installed outside a launcher.">
+      <Section
+        title="Game folders"
+        desc="Checkpoint checks common game folders on every drive. Add folders where you keep games installed outside a launcher."
+      >
         <div className="roots">
-          {s.scanRoots.length === 0 && <span className="faint">No extra folders.</span>}
+          {s.scanRoots.length === 0 && (
+            <span className="faint">No extra folders.</span>
+          )}
           {s.scanRoots.map((r) => (
             <div className="path-row" key={r}>
               <span className="mono selectable truncate">{r}</span>
-              <Button size="sm" variant="ghost" label="Remove folder" icon={<X size={14} />} onClick={() => save({ ...s, scanRoots: s.scanRoots.filter((x) => x !== r) })} />
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Remove folder"
+                icon={<X size={14} />}
+                onClick={() =>
+                  save({ ...s, scanRoots: s.scanRoots.filter((x) => x !== r) })
+                }
+              />
             </div>
           ))}
         </div>
@@ -197,22 +302,39 @@ export function SettingsScreen() {
             Add folder…
           </Button>
           {info && (
-            <Button size="sm" variant="ghost" icon={<FileText size={14} />} onClick={() => api.openPath(`${info.dataDir}\\scan-report.txt`)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<FileText size={14} />}
+              onClick={() => api.openPath(`${info.dataDir}\\scan-report.txt`)}
+            >
               Show scan report
             </Button>
           )}
         </div>
-        <p className="settings-note">A game counts as installed when its folder has the game's program in it. The scan report lists every folder checked and what was found.</p>
+        <p className="settings-note">
+          A game counts as installed when its folder has the game's program in
+          it. The scan report lists every folder checked and what was found.
+        </p>
       </Section>
 
-      <Section title="Removed games" desc="Games you took out of the library. Their saves and backups were never touched.">
+      <Section
+        title="Removed games"
+        desc="Games you took out of the library. Their saves and backups were never touched."
+      >
         <div className="roots">
-          {removed.length === 0 && <span className="faint">No removed games.</span>}
+          {removed.length === 0 && (
+            <span className="faint">No removed games.</span>
+          )}
           {removed.map((r) => (
             <div className="path-row" key={r.key}>
               <span className="truncate removed-title">
                 {r.title}
-                <span className="faint"> · {r.permanent ? 'Removed permanently' : 'Removed'} {formatRelative(r.at)}</span>
+                <span className="faint">
+                  {" "}
+                  · {r.permanent ? "Removed permanently" : "Removed"}{" "}
+                  {formatRelative(r.at)}
+                </span>
               </span>
               <Button size="sm" variant="ghost" onClick={() => bringBack(r)}>
                 Bring back
@@ -222,7 +344,10 @@ export function SettingsScreen() {
         </div>
       </Section>
 
-      <Section title="Artwork" desc="Checkpoint looks for each game's cover online, by its store ID or its name. To use your own image, open the game and choose Change cover.">
+      <Section
+        title="Artwork"
+        desc="Checkpoint looks for each game's cover online, by its store ID or its name. To use your own image, open the game and choose Change cover."
+      >
         <Switch
           id="art"
           checked={s.downloadArt}
@@ -232,7 +357,10 @@ export function SettingsScreen() {
         />
       </Section>
 
-      <Section title="Save database" desc="Save locations for known games, from the open Ludusavi project (MIT license), sourced from PCGamingWiki. Checkpoint updates it every time it starts.">
+      <Section
+        title="Save database"
+        desc="Save locations for known games, from the open Ludusavi project (MIT license), sourced from PCGamingWiki. Checkpoint updates it every time it starts."
+      >
         {info && (
           <dl className="facts facts-inline">
             <div>
@@ -241,7 +369,11 @@ export function SettingsScreen() {
             </div>
             <div>
               <dt>Source</dt>
-              <dd>{info.manifestSource === 'updated' ? 'Downloaded update' : 'Included with the app'}</dd>
+              <dd>
+                {info.manifestSource === "updated"
+                  ? "Downloaded update"
+                  : "Included with the app"}
+              </dd>
             </div>
             <div>
               <dt>Last checked</dt>
@@ -249,8 +381,13 @@ export function SettingsScreen() {
             </div>
           </dl>
         )}
-        <Button size="sm" icon={<RefreshCw size={14} className={checking ? 'spin' : ''} />} onClick={checkManifest} disabled={checking}>
-          {checking ? 'Checking…' : 'Check for database updates'}
+        <Button
+          size="sm"
+          icon={<RefreshCw size={14} className={checking ? "spin" : ""} />}
+          onClick={checkManifest}
+          disabled={checking}
+        >
+          {checking ? "Checking…" : "Check for database updates"}
         </Button>
       </Section>
 
@@ -272,8 +409,16 @@ export function SettingsScreen() {
             <motion.div
               className="update-row"
               initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto', transition: { duration: dur.slow, ease } }}
-              exit={{ opacity: 0, height: 0, transition: { duration: dur.fast } }}
+              animate={{
+                opacity: 1,
+                height: "auto",
+                transition: { duration: dur.slow, ease },
+              }}
+              exit={{
+                opacity: 0,
+                height: 0,
+                transition: { duration: dur.fast },
+              }}
             >
               <div className="update-row-inner">
                 <div className="update-text">
@@ -281,25 +426,48 @@ export function SettingsScreen() {
                     <UpdateDot />v{update.version}
                   </span>
                   <strong>Version {update.version} is ready</strong>
-                  {update.notes && <span className="faint">{update.notes}</span>}
+                  {update.portable && (
+                    <span className="faint">
+                      This copy is portable. Download the new version and
+                      replace this file.
+                    </span>
+                  )}
+                  {update.notes && (
+                    <span className="faint">{update.notes}</span>
+                  )}
                 </div>
-                <ProgressButton
-                  phase={installing ? 'running' : (flash ?? 'idle')}
-                  progress={installProgress}
-                  icon={<Download size={16} />}
-                  runningLabel={`Downloading version ${update.version}`}
-                  doneLabel="Restarting"
-                  onClick={install}
-                >
-                  Install and restart
-                </ProgressButton>
+                {update.portable ? (
+                  <Button
+                    variant="primary"
+                    icon={<Download size={16} />}
+                    onClick={() => api.openReleasesPage()}
+                  >
+                    Download
+                  </Button>
+                ) : (
+                  <ProgressButton
+                    phase={installing ? "running" : (flash ?? "idle")}
+                    progress={installProgress}
+                    icon={<Download size={16} />}
+                    runningLabel={`Downloading version ${update.version}`}
+                    doneLabel="Restarting"
+                    onClick={install}
+                  >
+                    Install and restart
+                  </ProgressButton>
+                )}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
         <div className="button-row">
-          <Button size="sm" icon={<RefreshCw size={14} className={checkingApp ? 'spin' : ''} />} onClick={checkApp} disabled={checkingApp || installing}>
-            {checkingApp ? 'Checking…' : 'Check for updates'}
+          <Button
+            size="sm"
+            icon={<RefreshCw size={14} className={checkingApp ? "spin" : ""} />}
+            onClick={checkApp}
+            disabled={checkingApp || installing}
+          >
+            {checkingApp ? "Checking…" : "Check for updates"}
           </Button>
         </div>
         <Switch
@@ -312,7 +480,13 @@ export function SettingsScreen() {
         {info && (
           <div className="path-row">
             <span className="mono faint truncate">{info.dataDir}</span>
-            <Button size="sm" variant="ghost" label="Open app data folder" icon={<FolderOpen size={14} />} onClick={() => api.openPath(info.dataDir)} />
+            <Button
+              size="sm"
+              variant="ghost"
+              label="Open app data folder"
+              icon={<FolderOpen size={14} />}
+              onClick={() => api.openPath(info.dataDir)}
+            />
           </div>
         )}
       </Section>
