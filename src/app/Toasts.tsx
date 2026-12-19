@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AnimatePresence, animate, motion, useAnimate, useMotionValue, type AnimationPlaybackControls } from 'motion/react';
+import { AnimatePresence, animate, motion, useAnimate, useMotionValue, useReducedMotion, type AnimationPlaybackControls } from 'motion/react';
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useApp, type Toast } from './store';
 import { dur, ease } from '../lib/motion';
@@ -23,8 +23,14 @@ function ToastItem({ t }: { t: Toast }) {
   const x = useMotionValue(0);
   const [bar, animateBar] = useAnimate();
   const timer = useRef<AnimationPlaybackControls | null>(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
+    // With reduced motion the bar's animation ends at once, so time the toast by the clock.
+    if (reduced) {
+      const id = window.setTimeout(() => dismissToast(t.id), t.duration);
+      return () => window.clearTimeout(id);
+    }
     const c = animateBar(bar.current, { scaleX: [1, 0] }, { duration: t.duration / 1000, ease: 'linear' });
     timer.current = c;
     c.then(() => dismissToast(t.id));
