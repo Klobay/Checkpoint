@@ -384,6 +384,9 @@ pub struct GameView {
     pub save_count: usize,
     /// False for Xbox app games: their saves live in a store that can't be swapped safely.
     pub can_switch: bool,
+    /// A program from the game's install folder is running (filled in by the app).
+    #[serde(default)]
+    pub running: bool,
 }
 
 /// Combine scan results with the vault's backups into one entry per game,
@@ -454,6 +457,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 active_save: save_info(&g.info.key).0,
                 save_count: save_info(&g.info.key).1,
                 can_switch: g.info.store != Store::Xbox,
+                running: false,
             }
         })
         .collect();
@@ -485,6 +489,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             active_save: save_info(key).0,
             save_count: save_info(key).1,
             can_switch: true,
+            running: false,
         });
     }
     views.sort_by_key(|v| v.title.to_lowercase());

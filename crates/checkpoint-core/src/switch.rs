@@ -45,17 +45,19 @@ fn norm(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
+/// `exe` is inside folder `dir` (any depth). Case and slash direction are ignored.
+pub fn is_inside(exe: &Path, dir: &Path) -> bool {
+    let (e, d) = (norm(exe), norm(dir));
+    !d.is_empty() && e.len() > d.len() && e.starts_with(&d) && e.as_bytes()[d.len()] == b'/'
+}
+
 /// File name of a running program inside `install_dir`, if any.
 pub fn running_program(platform: &dyn Platform, install_dir: &Path) -> Option<String> {
-    let dir = norm(install_dir);
-    if dir.is_empty() {
-        return None;
-    }
-    platform.running_programs().into_iter().find_map(|exe| {
-        let e = norm(&exe);
-        (e.len() > dir.len() && e.starts_with(&dir) && e.as_bytes()[dir.len()] == b'/')
-            .then(|| exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-    })
+    platform
+        .running_programs()
+        .into_iter()
+        .find(|exe| is_inside(exe, install_dir))
+        .map(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
 fn resolved_plan(archive: &Path, ctx: &PathContext) -> Result<RestorePlan> {

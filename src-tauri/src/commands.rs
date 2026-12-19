@@ -41,7 +41,7 @@ pub async fn scan(app: AppHandle, state: S<'_>) -> R<LibraryPayload> {
 pub async fn backup_game(app: AppHandle, state: S<'_>, key: String, label: Option<String>) -> R<Option<BackupEntry>> {
     let st = state.inner().clone();
     let a = app.clone();
-    let r = blocking(move || st.backup_now(&a, &key, label)).await;
+    let r = blocking(move || st.backup_if_new(&a, &key, label, BackupKind::Manual)).await;
     library_changed(&app);
     r
 }

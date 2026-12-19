@@ -31,6 +31,10 @@ pub struct AppState {
     pub startup_archive: Mutex<Option<PathBuf>>,
     /// When `check_now` last ran.
     pub last_check: Mutex<Option<std::time::Instant>>,
+    /// Games being played now (see `sessions.rs`).
+    pub sessions: Mutex<checkpoint_core::sessions::Tracker>,
+    /// A game Play started, and when: checked often until it shows up.
+    pub play_pending: Mutex<Option<(String, std::time::Instant)>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -72,6 +76,8 @@ impl AppState {
             store,
             work: Mutex::new(()),
             last_check: Mutex::new(None),
+            sessions: Mutex::new(Default::default()),
+            play_pending: Mutex::new(None),
             startup_archive: Mutex::new(
                 std::env::args_os()
                     .skip(1)
@@ -130,9 +136,12 @@ impl AppState {
             Err(e) => (vec![], Default::default(), Some(e), 0),
         };
         let mut games = library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed());
+        let sessions = self.sessions.lock().unwrap();
         for g in &mut games {
             g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
+            g.running = sessions.is_open(&g.key);
         }
+        drop(sessions);
         LibraryPayload {
             games,
             scanned_at: *self.scanned_at.lock().unwrap(),
@@ -183,21 +192,31 @@ impl AppState {
         self.backup_into(app, key, label, kind, None)
     }
 
-    /// "Back up now": `None` when the folder holds exactly the newest backup of the
-    /// save being played, so there is nothing new to keep.
-    pub fn backup_now(&self, app: &AppHandle, key: &str, label: Option<String>) -> Result<Option<BackupEntry>, String> {
+    /// Back up the save being played if the folder holds anything new. `None` when it
+    /// holds exactly the newest backup (new dates are then remembered, so the game
+    /// stops showing as changed) or no files at all.
+    pub fn backup_if_new(&self, app: &AppHandle, key: &str, label: Option<String>, kind: BackupKind) -> Result<Option<BackupEntry>, String> {
         let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
         let vault = self.vault()?;
         {
             let _w = self.work.lock().unwrap();
             let saves = self.fresh_saves(&game);
+            if saves.is_empty() {
+                return Ok(None);
+            }
             match self.reconcile(&vault, &game, &saves) {
-                crate::autocheck::Reconciled::UpToDate if !saves.is_empty() => return Ok(None),
+                crate::autocheck::Reconciled::UpToDate => {
+                    let _ = checkpoint_core::autosave::settle(&vault, key, &saves);
+                    if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
+                        g.saves = saves;
+                    }
+                    return Ok(None);
+                }
                 crate::autocheck::Reconciled::Review => return Err(crate::autocheck::review_message(&game.info.title)),
-                _ => {}
+                crate::autocheck::Reconciled::Ready => {}
             }
         }
-        self.backup_into(app, key, label, BackupKind::Manual, None).map(Some)
+        self.backup_into(app, key, label, kind, None).map(Some)
     }
 
     /// Back up one game into `slot` (`None`: the save being played).
@@ -312,17 +331,9 @@ impl AppState {
             .filter(|g| self.running_program(g.install_dir.as_deref()).is_none())
             .map(|g| g.key)
             .collect();
-        keys.iter()
-            // Skip games waiting for the user. Same content with new timestamps (or a save
-            // just recognised) is still backed up, so the game stops showing as changed.
-            .filter(|k| {
-                matches!(
-                    self.reconcile_key(k),
-                    Some(crate::autocheck::Reconciled::Ready | crate::autocheck::Reconciled::UpToDate)
-                )
-            })
-            .filter_map(|k| self.backup_game(app, k, None, kind).ok())
-            .collect()
+        // Games waiting for the user are skipped; same content with new dates is
+        // remembered rather than stored again.
+        keys.iter().filter_map(|k| self.backup_if_new(app, k, None, kind).ok().flatten()).collect()
     }
 
     /// Without scheduled backups, still recognise saves put back by a launcher and

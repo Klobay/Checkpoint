@@ -8,6 +8,7 @@ mod autocheck;
 mod batch;
 mod saves;
 mod scheduler;
+mod sessions;
 mod state;
 mod updates;
 
@@ -70,6 +71,7 @@ pub fn run() {
 
             updates::start(app.handle().clone(), state.clone());
             storage::carry_over(app.handle().clone(), state.clone());
+            sessions::start(app.handle().clone(), state.clone());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })

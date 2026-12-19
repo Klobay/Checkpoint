@@ -102,22 +102,6 @@ impl AppState {
         Some(self.reconcile(&vault, &game, &saves))
     }
 
-    /// Note games that are running after a switch, so their new files count as play.
-    pub fn watch_played(&self) {
-        let Ok(vault) = self.vault() else { return };
-        let Ok(list) = vault.list() else { return };
-        for (key, state) in vault.all_slots(&list) {
-            if !state.switched.as_ref().is_some_and(|m| !m.played) {
-                continue;
-            }
-            let Some(game) = self.find_scanned(&key) else { continue };
-            let dir = (!game.info.install_dir.as_os_str().is_empty()).then(|| game.info.install_dir.as_path());
-            if self.running_program(dir).is_some() {
-                let _ = vault.mark_played(&key);
-            }
-        }
-    }
-
     /// The user said which save the files in the folder belong to.
     pub fn resolve_review(&self, app: &AppHandle, key: &str, choice: ReviewChoice) -> Result<String, String> {
         let vault = self.vault()?;

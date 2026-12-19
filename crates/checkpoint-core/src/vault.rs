@@ -107,6 +107,16 @@ pub struct SlotState {
     /// The folder as a restore or switch left it: same content as a backup, new dates.
     #[serde(default)]
     pub settled: Option<Settled>,
+    /// The newest time the game was seen being played.
+    #[serde(default)]
+    pub last_session: Option<PlaySession>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaySession {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
 }
 
 /// A save folder whose files match backup `backup` but carry new dates (restored
@@ -137,6 +147,8 @@ struct GameSlots {
     review: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     settled: Option<Settled>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_session: Option<PlaySession>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -630,6 +642,7 @@ impl Vault {
                 switched: state.switched.clone(),
                 review: state.review,
                 settled: state.settled.clone(),
+                last_session: state.last_session.clone(),
             },
         );
         let tmp = self.root.join("slots.json.partial");
@@ -666,7 +679,7 @@ impl Vault {
 
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
-        let (switched, review, settled) = (stored.switched, stored.review, stored.settled);
+        let (switched, review, settled, last_session) = (stored.switched, stored.review, stored.settled, stored.last_session);
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -693,7 +706,7 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        SlotState { active, slots, switched, review, settled }
+        SlotState { active, slots, switched, review, settled, last_session }
     }
 
     fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
@@ -725,6 +738,11 @@ impl Vault {
 
     pub fn set_review(&self, game_key: &str, review: bool) -> Result<()> {
         self.update_state(game_key, |s| s.review = review)
+    }
+
+    /// Keep the newest play session of a game.
+    pub fn record_session(&self, game_key: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<()> {
+        self.update_state(game_key, |s| s.last_session = Some(PlaySession { start, end }))
     }
 
     /// Record (or clear) the folder state a restore or switch left (see [`Settled`]).
