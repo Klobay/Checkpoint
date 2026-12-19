@@ -7,10 +7,20 @@ import type { GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
 import { formatRelative, plural } from '../../lib/format';
-import { notifications } from '../../lib/library';
+import { clearedNotices, notifications, type ClearedNotices } from '../../lib/library';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 import { menuMotion, menuOrigin } from '../../lib/menu';
+
+const CLEARED_KEY = 'checkpoint.clearedNotices';
+
+function loadCleared(): ClearedNotices {
+  try {
+    return JSON.parse(localStorage.getItem(CLEARED_KEY) ?? '{}') as ClearedNotices;
+  } catch {
+    return {};
+  }
+}
 
 const noticeIn = {
   hidden: { opacity: 0, y: 4 },
@@ -28,7 +38,17 @@ export function Bell() {
   // The panel lives on <body>: a blur inside the (blurred) top bar would only see the bar.
   const [pos, setPos] = useState({ top: 100, right: 12 });
   const [origin, setOrigin] = useState('100% 0');
-  const n = notifications(lib?.games ?? []);
+  // Cleared notices stay hidden until their game changes; kept between launches.
+  const [cleared, setCleared] = useState<ClearedNotices>(loadCleared);
+  const games = lib?.games ?? [];
+  const n = notifications(games, cleared);
+  const hidden = notifications(games).count - n.count;
+
+  const clearAll = () => {
+    const next = clearedNotices(games);
+    setCleared(next);
+    localStorage.setItem(CLEARED_KEY, JSON.stringify(next));
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -146,14 +166,20 @@ export function Bell() {
               {...menuMotion}
             >
               <div className="bell-head">
-                <span>Notifications</span>
-                {n.count > 0 && <span className="faint">{n.count}</span>}
+                <span>Notifications{n.count > 0 && <span className="faint bell-count">{n.count}</span>}</span>
+                {n.count > 0 && (
+                  <Button size="sm" variant="ghost" onClick={clearAll} disabled={bulk}>
+                    Clear
+                  </Button>
+                )}
               </div>
               {n.count === 0 ? (
                 <div className="bell-empty">
                   <CheckCircle2 size={22} />
                   <span>All caught up</span>
-                  <span className="faint">Every game's saves are backed up.</span>
+                  <span className="faint">
+                    {hidden > 0 ? 'Cleared. A game shows up here again when its saves change.' : "Every game's saves are backed up."}
+                  </span>
                 </div>
               ) : (
                 <motion.div

@@ -320,18 +320,24 @@ export function SettingsScreen() {
       </Section>
 
       <Section title="About">
-        {info && (
-          <dl className="facts facts-inline">
-            <div>
-              <dt>Version</dt>
-              <dd>{info.version}</dd>
-            </div>
-            <div>
-              <dt>This PC</dt>
-              <dd>{info.machine}</dd>
-            </div>
-          </dl>
-        )}
+        <dl className="facts facts-inline">
+          <div>
+            <dt>Version</dt>
+            <dd>{info?.version ?? '…'}</dd>
+          </div>
+          <div>
+            <dt>This PC</dt>
+            <dd className="truncate">{info?.machine ?? '…'}</dd>
+          </div>
+          <div className="facts-action">
+            <dt className="sr-only">Updates</dt>
+            <dd>
+              <Button size="sm" icon={<RefreshCw size={14} className={checkingApp ? 'spin' : ''} />} onClick={checkApp} disabled={checkingApp || installing}>
+                {checkingApp ? 'Checking…' : 'Check for updates'}
+              </Button>
+            </dd>
+          </div>
+        </dl>
         <AnimatePresence initial={false}>
           {update && (
             <motion.div
@@ -377,11 +383,6 @@ export function SettingsScreen() {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="button-row">
-          <Button size="sm" icon={<RefreshCw size={14} className={checkingApp ? 'spin' : ''} />} onClick={checkApp} disabled={checkingApp || installing}>
-            {checkingApp ? 'Checking…' : 'Check for updates'}
-          </Button>
-        </div>
         <Switch
           id="auto-update"
           checked={s.autoUpdateCheck}

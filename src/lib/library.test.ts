@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../api';
-import { filterGames, launcherCounts, notifications } from './library';
+import { clearedNotices, filterGames, launcherCounts, notifications } from './library';
 
 const g = (title: string, store: GameView['store'], status: GameView['status']) => ({ key: title, title, store, status }) as GameView;
 const GAMES = [
@@ -38,5 +38,30 @@ describe('notifications', () => {
     expect(n.backup.map((x) => x.title)).toEqual(['Celeste', 'Signal Drift']);
     expect(n.restore.map((x) => x.title)).toEqual(['Old Game']);
     expect(n.count).toBe(4);
+  });
+});
+
+describe('clearing notifications', () => {
+  const at = (title: string, status: GameView['status'], lastModified: string) => ({ key: title, title, store: 'steam', status, lastModified }) as GameView;
+
+  it('hides every notice that was showing when cleared', () => {
+    const games = [at('Celeste', 'changed', '2026-12-10T10:00:00Z'), at('Hades', 'neverBackedUp', '2026-12-05T10:00:00Z')];
+    expect(notifications(games, clearedNotices(games)).count).toBe(0);
+  });
+
+  it('shows a cleared game again once its saves change', () => {
+    const cleared = clearedNotices([at('Celeste', 'changed', '2026-12-10T10:00:00Z')]);
+    expect(notifications([at('Celeste', 'changed', '2026-12-11T10:00:00Z')], cleared).backup.map((x) => x.title)).toEqual(['Celeste']);
+  });
+
+  it('shows a cleared game again when it needs something different', () => {
+    const cleared = clearedNotices([at('Celeste', 'changed', '2026-12-10T10:00:00Z')]);
+    expect(notifications([at('Celeste', 'needsReview', '2026-12-10T10:00:00Z')], cleared).review.map((x) => x.title)).toEqual(['Celeste']);
+  });
+
+  it('only remembers games that had a notice', () => {
+    expect(Object.keys(clearedNotices([at('Celeste', 'protected', '2026-12-10T10:00:00Z'), at('Hades', 'changed', '2026-12-03T10:00:00Z')]))).toEqual([
+      'Hades',
+    ]);
   });
 });
