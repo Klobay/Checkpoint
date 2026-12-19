@@ -53,11 +53,11 @@ before the new backup is checked.
   - Epic: `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`
   - Ubisoft: `uplay://launch/<id>/0`
   - GOG, EA, Battle.net, games added by hand and games found in folders: the
-    game's program.
+    game's program. If the install folder has more than one likely program, the
+    user picks it once and the choice is remembered per game (settable again from
+    the game page).
   - Xbox / Game Pass: no Play button (their programs live in a protected folder
-    and need the Store's own launch; left for the launcher work). If the install folder has more
-    than one likely program, the user picks it once and the choice is remembered
-    per game (settable again from the game page).
+    and need the Store's own launch; left for the launcher work).
 - **Before launching**, Checkpoint checks the save folder against the newest backup
   of "Playing now", comparing file contents (not dates):
   - matches: launch;
