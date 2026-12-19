@@ -141,6 +141,10 @@ impl AppState {
                     }
                 }
                 out.file = Some(dest.to_path_buf());
+                // Older Backup page files in the same folder: keep the newest few.
+                if let Some(dir) = dest.parent() {
+                    bundle::prune_backup_files(dir, KEEP_BACKUP_FILES);
+                }
             }
             Err(e) => {
                 let msg = e.to_string();
@@ -150,6 +154,9 @@ impl AppState {
         }
     }
 }
+
+/// Backup page files kept in a folder; older ones named the same way are removed.
+const KEEP_BACKUP_FILES: usize = 3;
 
 /// Where the Backup page saves its file by default: the last folder used, else
 /// `Documents\Checkpoint\Backups`, with today's date in the name.

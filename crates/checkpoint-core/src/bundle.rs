@@ -1,5 +1,5 @@
 //! A backup file made on the Backup page: one `.checkpoint` zip that holds several
-//! games' archives (stored as they are, under `games/`) plus, optionally, a copy of
+//! games' standalone archives (under `games/`) plus, optionally, a copy of
 //! Checkpoint's settings. `bundle.json` marks it and lists what is inside.
 
 use std::fs::File;
@@ -57,7 +57,15 @@ pub fn write_bundle(dest: &Path, machine: &str, archives: &[PathBuf], settings: 
         let mut games = Vec::with_capacity(archives.len());
         let mut used = std::collections::HashSet::new();
         for path in archives {
-            let m = ArchiveReader::open(path)?.manifest;
+            let reader = ArchiveReader::open(path)?;
+            let m = reader.manifest.clone();
+            // Versions from the history keep their files elsewhere: put a whole copy in.
+            let standalone = reader.is_stored().then(|| partial.with_extension(format!("game-{}.partial", games.len())));
+            drop(reader);
+            if let Some(tmp) = &standalone {
+                crate::archive::write_standalone(path, tmp)?;
+            }
+            let source = standalone.as_deref().unwrap_or(path);
             let base = crate::vault::slug(&m.game.title);
             let mut name = format!("games/{base}.checkpoint");
             let mut n = 2;
@@ -66,7 +74,11 @@ pub fn write_bundle(dest: &Path, machine: &str, archives: &[PathBuf], settings: 
                 n += 1;
             }
             zip.start_file(&name, stored)?;
-            io::copy(&mut File::open(path)?, &mut zip)?;
+            let copied = io::copy(&mut File::open(source)?, &mut zip);
+            if let Some(tmp) = &standalone {
+                let _ = std::fs::remove_file(tmp);
+            }
+            copied?;
             games.push(BundleGame {
                 key: m.game.key.clone(),
                 title: m.game.title.clone(),
@@ -111,6 +123,37 @@ fn open_zip(path: &Path) -> Result<zip::ZipArchive<File>> {
 }
 
 /// Whether `path` is a multi-game backup file (as opposed to a single game's archive).
+/// Delete older Backup page files in `dir`, keeping the newest `keep`. Only files
+/// named the way the Backup page names them (`Checkpoint backup YYYY-MM-DD.checkpoint`,
+/// maybe with ` (n)`) are touched. Returns the removed paths.
+pub fn prune_backup_files(dir: &Path, keep: usize) -> Vec<PathBuf> {
+    let mut ours: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| is_backup_file_name(&e.file_name().to_string_lossy()))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    ours.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut removed = Vec::new();
+    for (_, p) in ours.into_iter().skip(keep) {
+        if std::fs::remove_file(&p).is_ok() {
+            removed.push(p);
+        }
+    }
+    removed
+}
+
+fn is_backup_file_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("Checkpoint backup ").and_then(|r| r.strip_suffix(".checkpoint")) else { return false };
+    let (date, extra) = rest.split_at(rest.len().min(10));
+    let date_ok = date.len() == 10
+        && date.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
+    let extra_ok = extra.is_empty()
+        || extra.strip_prefix(" (").and_then(|e| e.strip_suffix(')')).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    date_ok && extra_ok
+}
+
 pub fn is_bundle(path: &Path) -> bool {
     open_zip(path).is_ok_and(|mut z| z.by_name(INDEX).is_ok())
 }

@@ -81,3 +81,71 @@ fn bundle_needs_at_least_one_game_or_settings() {
     let dir = tempfile::tempdir().unwrap();
     assert!(write_bundle(&dir.path().join("e.checkpoint"), "PC", &[], None).is_err());
 }
+
+#[test]
+fn bundle_of_history_versions_opens_without_the_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = crate::vault::Vault::open(&dir.path().join("Vault")).unwrap();
+    let src = dir.path().join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(src.join("save.sav"), "in the history").unwrap();
+    let mut saves = SaveSet::default();
+    saves.add_dir("<winAppData>/Game", &src);
+    let e = vault
+        .backup(
+            crate::vault::BackupRequest {
+                game: ArchiveGame { key: "Hades".into(), title: "Hades".into(), steam: None, gog: None },
+                saves: &saves,
+                label: None,
+                kind: crate::vault::BackupKind::Manual,
+                machine: "PC".into(),
+                store: "epic".into(),
+                registry: None,
+                slot: None,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let dest = dir.path().join("usb/Checkpoint backup.checkpoint");
+    let info = write_bundle(&dest, "PC", &[e.path.clone()], None).unwrap();
+    fs::remove_dir_all(dir.path().join("Vault")).unwrap();
+    let out = dir.path().join("restore/hades.checkpoint");
+    extract_game(&dest, &info.games[0].file, &out).unwrap();
+    let mut r = ArchiveReader::open(&out).unwrap();
+    assert!(!r.is_stored());
+    r.verify().unwrap();
+}
+
+#[test]
+fn old_backup_files_are_pruned_to_the_newest_three() {
+    let dir = tempfile::tempdir().unwrap();
+    let names = [
+        "Checkpoint backup 2026-12-01.checkpoint",
+        "Checkpoint backup 2026-12-02.checkpoint",
+        "Checkpoint backup 2026-12-02 (2).checkpoint",
+        "Checkpoint backup 2026-12-03.checkpoint",
+        "Checkpoint backup 2026-12-04.checkpoint",
+        "My own copy.checkpoint",
+        "Checkpoint backup notes.txt",
+    ];
+    for (i, n) in names.iter().enumerate() {
+        let p = dir.path().join(n);
+        fs::write(&p, "x").unwrap();
+        let t = filetime::FileTime::from_unix_time(1_800_000_000 + i as i64 * 60, 0);
+        filetime::set_file_mtime(&p, t).unwrap();
+    }
+    let removed = prune_backup_files(dir.path(), 3);
+    assert_eq!(removed.len(), 2);
+    let mut left: Vec<String> = fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    assert_eq!(
+        left,
+        vec![
+            "Checkpoint backup 2026-12-02 (2).checkpoint",
+            "Checkpoint backup 2026-12-03.checkpoint",
+            "Checkpoint backup 2026-12-04.checkpoint",
+            "Checkpoint backup notes.txt",
+            "My own copy.checkpoint",
+        ]
+    );
+}

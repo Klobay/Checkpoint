@@ -120,7 +120,8 @@ impl AppState {
         let (backups, slots, vault_error, vault_bytes) = match self.vault() {
             Ok(v) => match v.list() {
                 Ok(list) => {
-                    let bytes = list.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
+                    let archives: u64 = list.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
+                    let bytes = archives + v.objects().size();
                     let slots = v.all_slots(&list);
                     (list, slots, None, bytes)
                 }

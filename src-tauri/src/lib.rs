@@ -3,6 +3,7 @@
 mod art;
 mod commands;
 mod manifest_update;
+mod storage;
 mod autocheck;
 mod batch;
 mod saves;
@@ -68,6 +69,7 @@ pub fn run() {
                 .build(app)?;
 
             updates::start(app.handle().clone(), state.clone());
+            storage::carry_over(app.handle().clone(), state.clone());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })
@@ -98,6 +100,8 @@ pub fn run() {
             commands::set_backup_pinned,
             commands::delete_backup,
             commands::export_backup,
+            storage::storage_report,
+            storage::free_up_space,
             commands::inspect_archive,
             commands::import_archive,
             commands::plan_restore,
