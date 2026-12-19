@@ -116,7 +116,8 @@ export function SettingsScreen() {
     try {
       setS(await api.saveSettings(next));
       if (message) toast({ tone: 'success', title: message });
-      refresh();
+      // After the toggle has finished moving: reloading the library mid-animation makes it stutter.
+      window.setTimeout(refresh, 300);
     } catch (e) {
       setS(prev);
       toast({

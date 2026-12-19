@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { motion, useMotionValue, useTransform, useVelocity } from 'motion/react';
 
 interface Props {
   checked: boolean;
@@ -9,9 +9,17 @@ interface Props {
   id?: string;
 }
 
+const TRAVEL = 16;
+// A quick spring: the thumb arrives in about 200 ms without bouncing past the end.
+const SPRING = { type: 'spring', stiffness: 700, damping: 40, mass: 0.8 } as const;
+
 export function Switch({ checked, onChange, disabled, label, hint, id }: Props) {
-  // The squash plays only after the user flips it, not when the page opens.
-  const [moved, setMoved] = useState(false);
+  // The thumb squashes with its own speed: flat while it travels, round when it stops.
+  // It follows the spring, so a quick double flip or a press never makes it jump.
+  const x = useMotionValue(checked ? TRAVEL : 0);
+  const speed = useVelocity(x);
+  const scaleX = useTransform(speed, [-1200, 0, 1200], [1.4, 1, 1.4]);
+  const scaleY = useTransform(speed, [-1200, 0, 1200], [0.8, 1, 0.8]);
   return (
     <label className={`switch-row${disabled ? ' is-disabled' : ''}`} htmlFor={id}>
       <span className="switch-text">
@@ -24,13 +32,12 @@ export function Switch({ checked, onChange, disabled, label, hint, id }: Props) 
         role="switch"
         aria-checked={checked}
         disabled={disabled}
-        className={`switch${checked ? ' is-on' : ''}${moved ? ' has-moved' : ''}`}
-        onClick={() => {
-          setMoved(true);
-          onChange(!checked);
-        }}
+        className={`switch${checked ? ' is-on' : ''}`}
+        onClick={() => onChange(!checked)}
       >
-        <span className="switch-thumb" />
+        <motion.span className="switch-thumb" style={{ x, scaleX, scaleY }} animate={{ x: checked ? TRAVEL : 0 }} transition={SPRING} initial={false}>
+          <span className="switch-dot" />
+        </motion.span>
       </button>
     </label>
   );
