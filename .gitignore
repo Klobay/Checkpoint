@@ -8,3 +8,4 @@ node_modules/
 
 # Files made by npm run release, for uploading to GitHub
 /release/
+/dist-installer
