@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use checkpoint_core::archive::ArchiveGame;
+use checkpoint_core::find::guess;
+use checkpoint_core::find::suggestions::{summarize, wanted_for, Reason};
 use checkpoint_core::library::{self, ActivityKind, AppStore, CustomGame, GameStatus, GameView, ScannedGame, Settings};
 use checkpoint_core::manifest::{Manifest, ManifestIndex};
 use checkpoint_core::platform::{self, Platform};
@@ -138,7 +140,11 @@ impl AppState {
         let mut games = library::hide_removed(library::build_views(&scanned, &backups, &slots), &self.store.load_removed());
         let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref());
         let sessions = self.sessions.lock().unwrap();
+        let guesses = self.store.load_suggestions();
         for g in &mut games {
+            if g.roots.is_empty() {
+                g.suggestions = guesses.for_game(&g.key).into_iter().map(|(p, r)| summarize(&p, r)).collect();
+            }
             g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
             g.running = sessions.is_open(&g.key);
             g.steam_cloud = match (&steam, g.steam_id) {
@@ -174,6 +180,7 @@ impl AppState {
             let _ = self.store.save_removed(&still);
         }
         let _ = self.store.write_text("scan-report.txt", &library::scan_report(self.platform.as_ref(), &settings, &result));
+        self.guess_by_name(&result);
         let count = result.iter().filter(|g| !g.saves.is_empty()).count();
         *self.scanned.lock().unwrap() = result;
         *self.scanned_at.lock().unwrap() = Some(chrono::Utc::now());
@@ -186,6 +193,36 @@ impl AppState {
             true,
         );
         lib
+    }
+
+    /// For games with no save folder found: Steam Cloud's unclear folders and folders
+    /// named like the game become suggestions.
+    fn guess_by_name(&self, games: &[ScannedGame]) {
+        let ctx = self.platform.base_context();
+        let search = guess::search_folders(&ctx);
+        let mut sugg = self.store.load_suggestions();
+        for g in games.iter().filter(|g| wanted_for(g)) {
+            sugg.offer(&g.info.key, &g.cloud_guesses, Reason::Steam);
+            let mut names = vec![g.info.title.clone()];
+            names.extend(g.info.install_dir.file_name().map(|n| n.to_string_lossy().into_owned()));
+            names.extend(guess::program_names(&g.info.install_dir));
+            sugg.offer(&g.info.key, &guess::by_name(&search, &names), Reason::Name);
+        }
+        let _ = self.store.save_suggestions(&sugg);
+    }
+
+    /// A game with no save folder was closed: folders that changed while it ran become
+    /// suggestions. True when there is something new to show.
+    pub fn guess_after_play(&self, key: &str, start: chrono::DateTime<chrono::Utc>, end: chrono::DateTime<chrono::Utc>) -> bool {
+        let Some(game) = self.find_scanned(key) else { return false };
+        if !wanted_for(&game) {
+            return false;
+        }
+        let search = guess::search_folders(&self.platform.base_context());
+        let changed = guess::changed_during(&search, Some(&game.info.install_dir), start, end);
+        let mut sugg = self.store.load_suggestions();
+        let news = sugg.offer(key, &changed, Reason::Played);
+        news && self.store.save_suggestions(&sugg).is_ok()
     }
 
     pub fn find_scanned(&self, key: &str) -> Option<ScannedGame> {

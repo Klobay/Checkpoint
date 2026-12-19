@@ -3,3 +3,4 @@
 
 pub mod steam_cloud;
 pub mod guess;
+pub mod suggestions;

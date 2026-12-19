@@ -35,6 +35,12 @@ struct SessionFailed {
     error: String,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SavesSuggested {
+    title: String,
+}
+
 pub fn start(app: AppHandle, state: Arc<AppState>) {
     tauri::async_runtime::spawn(async move {
         let mut last_poll: Option<Instant> = None;
@@ -93,6 +99,11 @@ impl AppState {
                         let _ = v.record_session(&key, start, end);
                     }
                     self.store_session(app, &key);
+                    // "Find my saves": for a game with no save folder, see what it changed.
+                    if self.guess_after_play(&key, start, end) {
+                        let title = self.title_for(&key).unwrap_or_else(|| key.clone());
+                        let _ = app.emit("saves-suggested", SavesSuggested { title });
+                    }
                 }
             }
         }
