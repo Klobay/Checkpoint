@@ -119,6 +119,17 @@ fn run_payload(line: &str) -> Result<(), String> {
     }
 }
 
+/// Windows keeps the old icon of a program pinned to the taskbar or Start, even after the
+/// program changes. Ask it to look again, so a new logo shows. Failing changes nothing.
+fn refresh_icons() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("ie4uinit.exe").arg("-show").creation_flags(CREATE_NO_WINDOW).status();
+    }
+}
+
 /// Install (or update) Checkpoint. In update mode the window closes when it is done, and
 /// the installer starts Checkpoint again.
 #[tauri::command]
@@ -126,6 +137,7 @@ pub async fn install(app: AppHandle, dir: Option<String>) -> Result<(), String> 
     let update = is_update(&args());
     let line = command_line(dir.as_deref(), update);
     tauri::async_runtime::spawn_blocking(move || run_payload(&line)).await.map_err(|e| e.to_string())??;
+    let _ = tauri::async_runtime::spawn_blocking(refresh_icons).await;
     if update {
         app.exit(0);
     }
