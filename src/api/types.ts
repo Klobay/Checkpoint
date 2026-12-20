@@ -238,6 +238,11 @@ export interface Settings {
   autoUpdateCheck: boolean;
   /** Open in console mode: full screen, for a controller. */
   startConsole: boolean;
+  /** Console mode only: sound effects, their volume (0–100), controller vibration, the clock. */
+  consoleSounds: boolean;
+  consoleVolume: number;
+  consoleVibration: boolean;
+  consoleClock: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }

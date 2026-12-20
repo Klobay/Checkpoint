@@ -40,6 +40,11 @@ pub struct Settings {
     pub auto_update_check: bool,
     /// Open in console mode: full screen, for a controller.
     pub start_console: bool,
+    /// Console mode: sound effects, their volume (0–100), controller vibration, the clock.
+    pub console_sounds: bool,
+    pub console_volume: u8,
+    pub console_vibration: bool,
+    pub console_clock: bool,
     pub manifest_checked: Option<DateTime<Utc>>,
     pub manifest_etag: Option<String>,
 }
@@ -56,6 +61,10 @@ impl Default for Settings {
             tray: false,
             auto_update_check: true,
             start_console: false,
+            console_sounds: true,
+            console_volume: 70,
+            console_vibration: true,
+            console_clock: true,
             manifest_checked: None,
             manifest_etag: None,
         }

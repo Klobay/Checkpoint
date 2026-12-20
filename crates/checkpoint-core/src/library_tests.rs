@@ -329,3 +329,16 @@ fn console_mode_is_off_until_chosen() {
     let old: Settings = serde_json::from_str(r#"{"retention": 3}"#).unwrap();
     assert!(!old.start_console);
 }
+
+#[test]
+fn console_sounds_vibration_and_clock_start_on() {
+    let d = Settings::default();
+    assert!(d.console_sounds && d.console_vibration && d.console_clock);
+    assert_eq!(d.console_volume, 70);
+    let old: Settings = serde_json::from_str(r#"{"retention": 3}"#).unwrap();
+    assert!(old.console_sounds && old.console_vibration && old.console_clock);
+    assert_eq!(old.console_volume, 70);
+    let quiet: Settings = serde_json::from_str(r#"{"consoleSounds": false, "consoleVolume": 0}"#).unwrap();
+    assert!(!quiet.console_sounds);
+    assert_eq!(quiet.console_volume, 0);
+}
