@@ -1,30 +1,75 @@
 # Checkpoint
 
-A Windows desktop app that backs up and restores video game saves.
+A game launcher for Windows that looks after your saves.
 
-Checkpoint finds the games on your PC, works out where each one keeps its saves, and copies
-those saves into backups. Any backup can be saved as a single `.checkpoint` file and restored on
-another PC. Before a restore writes anything, Checkpoint shows every file it will change and backs
-up your current saves first.
+Checkpoint puts the games on your PC in one library (Steam, Epic Games, GOG, Ubisoft Connect, EA,
+Xbox and the ones you installed yourself) and starts them with **Play**. What sets it apart is what
+it does with your saves: every game's saves are backed up, each game can keep several saves that you
+switch between with one click, the progress is stored the moment a game closes, and a cloud that puts
+back the wrong save can't overwrite the one you are playing.
 
-## What it does
+## Your saves
 
-The sidebar holds two places: Library and Settings. The Library shows
-every game as a cover, with your launchers as tags above them (Steam, Epic Games, Added by you…);
-click a cover to open the game's page with its saves, their earlier backups, the launcher and a
-**Where are the saves?** row (Found · 2 folders) that opens to the folders. Games that need a
-backup, a restore or an answer from you appear under the bell at the top right. Settings starts
-with **Move to another PC** (make a backup file, open a backup file) and links to Activity.
+This is the part Checkpoint is built around.
 
-- **Finds your games.** It reads the Steam, Epic Games, GOG Galaxy and Ubisoft Connect libraries,
-  the Windows list of installed programs, and common game folders on every drive. You can add your
-  own game folders in Settings. A game counts as installed only when its folder holds the game's
-  program; a folder left behind after uninstalling (settings, mods, a redistributable) doesn't
-  count, and a Steam game counts only once Steam has finished installing it. **Settings › Show scan
-  report** lists every game found, where, and why it counts as installed or not.
-- **Shows a cover for every game.** Covers come from the Steam library on your PC, then from Steam's
-  store by app ID or by name, then from GOG. Only the game's name or store ID is sent. On a game's
-  page, **Change cover…** uses an image of your own. Turn this off in Settings › Artwork.
+- **Several saves per game, one click to switch.** Each game has a list of named saves, such as
+  "Endgame" and "Mid-game", or one per person who plays on the PC. The one in the game's folder is
+  marked **Playing now**. Choose **Switch** on another save and Checkpoint:
+  1. checks that the game is closed;
+  2. stores your current progress in the save you are leaving;
+  3. puts the chosen save's files back exactly as they were, removing save files that belong only
+     to the other save.
+
+  **Undo** switches back. Add a save from save files you kept somewhere (for example a copied
+  `ER0000.sl2`), from a copy of your current progress, or from a `.checkpoint` file. Click a save's
+  name to rename it. A Checkpoint save is always the game's whole set of save files: games that keep
+  several characters in one file, like Elden Ring, switch all of those characters together. A save
+  made under another Steam account works too: folders named after the account are moved to yours.
+- **Progress is stored when a game closes.** While Checkpoint or its tray icon is running, it notices
+  when a program from a game's install folder runs, however the game was started. About 10 seconds
+  after the game closes, the new progress is backed up into the save marked Playing now and
+  Checkpoint says "Progress saved to" that save. Each time Checkpoint opens or its window comes back
+  to the front, it also checks for new progress. **Back up now** makes no new backup when nothing
+  changed.
+- **Protected from clouds that put back the wrong save.** Steam Cloud, a launcher's sync or a game's
+  own cloud (Forza Horizon's Xbox saves, for one) can change the save folder after a switch. Before
+  storing anything in the save marked Playing now, Checkpoint compares the folder with each save's
+  newest backup:
+  - if it is exactly one of your other saves, that save is marked Playing now;
+  - if most of the files are another save's, nothing is stored, the save you were playing stays as
+    it was, and the game is marked **Which save is this?**;
+  - if the files changed but the game hasn't run since the switch, Checkpoint asks which save they
+    belong to (or keeps them as a new save). Nothing is overwritten while it waits.
+
+  For the first three minutes after a game starts, Checkpoint watches its save folder. If a cloud puts
+  another save back, it tells you right away ("Forza Horizon 5's cloud put back Second account"), so
+  you can quit before playing in the wrong save. From then on, and for EA, Ubisoft, Battle.net and Xbox
+  games, the switch confirmation reminds you to turn off the game's cloud saves first.
+
+  Restored and switched files get today's date, so launchers' cloud sync treats them as the newest
+  copy. If you play on more than one device, let the other one sync first; if Steam asks which files
+  to keep, choose the ones on this PC. Xbox app games keep their saves in a protected store, so
+  switching isn't offered for them; backups and restores still work.
+- **Earlier backups of every save.** Each backup is kept under its save as an earlier backup. You can
+  label backups, choose **Keep forever** on the ones you want, and choose how many automatic backups
+  to keep per save (5 by default). While the app or its tray icon is running, games whose saves
+  changed are also backed up every few hours (every 6 hours by default).
+- **Restores safely.** Every file is checked against its SHA-256 hash before it is written. Files are
+  written one at a time and each write is atomic. Anything that would be replaced is first backed up,
+  and that backup from before the restore is kept for 30 days. A restore can be undone.
+- **Moves saves between PCs.** Choose **Save as a file** on a backup to get a `.checkpoint` file. On
+  the other PC, open the file or choose **Open a backup file…** in Settings. Checkpoint identifies the
+  game, checks whether it is installed, finds the save folder and walks you through the restore.
+- **Backs up many games at once.** Settings › Move to another PC › **Make a backup file…** lists every
+  game. Tick games one by one, tick a whole launcher with its tag and **Select all**, or show only the
+  games that changed. Games that changed since their last backup start ticked. Turn on **Include
+  Checkpoint settings** to save your settings and the games you added by hand too (the last 10 are
+  kept); **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page
+  lists what went wrong and keeps that game ticked so you can try again.
+
+  Each run also writes one backup file, such as `Checkpoint backup 2026-12-18.checkpoint`, to the
+  folder shown under **Save to** (Documents\Checkpoint\Backups by default). Copy that file to another
+  PC and choose **Open a backup file…**: Checkpoint lists the games inside and restores them one by one.
 - **Finds the saves.** Save locations come from the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest),
   which covers about 21,000 games. A copy ships inside the app and is updated every time the app starts.
   Saves are found even for games that are no longer installed. Documents, Saved Games and AppData are
@@ -36,85 +81,48 @@ with **Move to another PC** (make a backup file, open a backup file) and links t
   and crash dumps are ignored). Up to three folders appear under **Where are the saves?** with their
   files, size and last change: **Use this folder** makes one the game's save folder, **Not this one**
   hides it for good. Nothing is added without your answer.
+
+## The launcher
+
+- **One library.** The sidebar holds two places: Library and Settings. The Library shows every game
+  as a cover, with tags above them: All games, **Installed**, and one per launcher (Steam, Epic Games,
+  Added by you…). Click a cover to open the game's page: its banner, **Play**, its saves and their
+  earlier backups, and a **Where are the saves?** row (Found · 2 folders) that opens to the folders.
+  Games that need a backup, a restore or an answer from you appear under the bell at the top right.
+- **Play and Stop.** **Play** starts the game with the save marked Playing now in its folder: Steam,
+  Epic and Ubisoft games through their launcher, other games by their program (if the folder has
+  several, you pick one once). Before starting, it keeps any progress already in the folder. While
+  the game runs, Play turns into **Stop**, which closes the game right away, like ending it in Task
+  Manager (what the game saved is kept; what it hasn't saved yet is lost). Restore, Switch and Remove
+  wait until the game closes.
+- **Console mode.** The gamepad button next to the bell (or `F11`) opens the library full screen, for
+  the sofa: the selected game's banner fills the screen, tabs for Recent, Installed and All games, a
+  row of covers, and a page per game with Play or Stop and its saves to switch between. It works with
+  an Xbox, PlayStation or other controller, the keyboard and the mouse, and the button hints match
+  the controller in use. Leave from its menu or with `Esc`. Settings › Console mode › **Start in
+  console mode** opens Checkpoint straight into it.
+- **Covers and banners for every game.** Covers and banners come from the Steam library on your PC,
+  then from Steam's store by app ID or by name, then from GOG. Only the game's name or store ID is
+  sent. Right-click a cover or a banner to use an image of your own, or to go back to the one found
+  online. Turn the lookup off in Settings › Artwork.
+- **Finds your games.** It reads the Steam, Epic Games, GOG Galaxy and Ubisoft Connect libraries,
+  the Windows list of installed programs, and common game folders on every drive. You can add your
+  own game folders in Settings. A game counts as installed only when its folder holds the game's
+  program; a folder left behind after uninstalling (settings, mods, a redistributable) doesn't
+  count, and a Steam game counts only once Steam has finished installing it. **Settings › Show scan
+  report** lists every game found, where, and why it counts as installed or not.
 - **Lets you add games by hand.** If a game isn't detected, add it and choose its save folders.
   Typing a name suggests matching known games, so the backups link to the right game.
-- **Backs up many games at once.** Settings › Move to another PC › **Make a backup file…** lists every game. Tick games one by one,
-  tick a whole launcher with its tag and **Select all**, or show only the games that changed.
-  Games that changed since their last backup start ticked. Turn on **Include Checkpoint settings**
-  to save your settings and the games you added by hand into the backups folder too (the last 10 are kept);
-  **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page lists
-  what went wrong and keeps that game ticked so you can try again.
-
-  Each run also writes one backup file, such as `Checkpoint backup 2026-12-18.checkpoint`, to the
-  folder shown under **Save to** (Documents\Checkpoint\Backups by default). Copy that file to another
-  PC and choose **Open a backup file…**: Checkpoint lists the games inside and restores them one by one.
-- **The backups folder holds every backup.** Every backup, by hand, on a schedule or for a backup
-  file, is kept in the backups folder. That is what you restore from; the backup file is a copy of
-  the latest backups to carry elsewhere.
 - **Removes games you don't want.** On a game's page, press and hold **Remove**. **Remove** hides
   the game until it is reinstalled or its saves change. **Remove permanently** hides it for good:
   scans and database updates never bring it back. Adding the game by hand brings it back, and
   Settings › Removed games lists them all with **Bring back**. Backups are kept either way.
-- **Keeps earlier backups.** Each backup is kept under its save as an earlier backup. You can label
-  backups, choose **Keep forever** on the ones you want, and choose how many automatic backups to keep
-  per save (5 by default).
-- **Keeps several saves per game and switches between them.** Each game has a list of named
-  saves, such as "Endgame" and "Mid-game". The one in the game's folder is marked
-  **Playing now**. Choose **Switch** on another save and Checkpoint:
-  1. checks that the game is closed;
-  2. stores your current progress in the save you are leaving;
-  3. puts the chosen save's files back exactly as they were, removing save files that belong only
-     to the other save.
-
-  **Undo** switches back. Add a save from save files you kept somewhere (for example a copied
-  `ER0000.sl2`), from a copy of your current progress, or from a `.checkpoint` file. Click a save's
-  name to rename it.
-
-  A Checkpoint save is always the game's whole set of save files. Games that keep several
-  characters in one file, like Elden Ring, switch all of those characters together.
-- **Plays games with the right save.** **Play** on a game's page starts the game with the save
-  marked Playing now in its folder: Steam, Epic and Ubisoft games through their launcher, other
-  games by their program (if the folder has several, you pick one once). Before starting, it keeps
-  any progress already in the folder. While the game runs, Restore, Switch and Remove wait until
-  it closes.
-- **Stores progress when a game closes.** While Checkpoint or its tray icon is running, it notices
-  when a program from a game's install folder runs, however the game was started. About 10 seconds
-  after the game closes, the new progress is backed up into the save marked Playing now and
-  Checkpoint says "Progress saved to" that save.
-- **Updates the save you are playing.** Each time Checkpoint opens or its window comes back to the
-  front, it checks for new progress and backs it up into the save marked Playing now. Older states
-  stay in that save's earlier backups. Games that are running are skipped until they close. **Back up now**
-  makes no new backup when nothing changed since the last one.
-- **Works with cloud saves.** Steam Cloud and other launchers may change the save folder after a
-  switch, for example when you also play on another PC or a Steam Deck. Before storing anything in
-  the save marked Playing now, Checkpoint checks what the folder holds:
-  - if it is exactly one of your other saves, that save is marked Playing now;
-  - if the files changed but the game hasn't run since the switch, the game is marked
-    **Which save is this?** and Checkpoint asks which save the files belong to (or keeps them as a new
-    save). Nothing is overwritten while it waits.
-
-  Checkpoint learns that a game ran by seeing its program while the app is open, and, for Steam
-  games, from Steam's own record. A game that isn't on Steam and was played while Checkpoint was
-  closed gets the question once after a switch. Restored and switched files get today's date, so
-  launchers' cloud sync treats them as the newest copy. If you play on more than one device, let
-  the other one sync first; if Steam asks which files to keep, choose the ones on this PC.
-
-  Xbox app games keep their saves in a protected store, so switching isn't offered for them.
-  Backups and restores still work.
 - **Updates itself.** Settings › About checks for a new version of Checkpoint (automatically once a
   day unless you turn it off). When one is waiting, an orange dot and its version number appear on
-  Settings and in About; **Install and restart** downloads the new installer from GitHub and runs it. Publishing releases is described
-  in [docs/RELEASING.md](docs/RELEASING.md).
+  Settings and in About; **Install and restart** downloads the new installer from GitHub and runs it.
+  Publishing releases is described in [docs/RELEASING.md](docs/RELEASING.md).
 - **Explains problems.** Every error says what happened and what to do, such as closing the game
   or freeing space. The technical message is kept in Activity.
-- **Backs up on a schedule.** While the app or its tray icon is running, games whose saves
-  changed are backed up every few hours (every 6 hours by default).
-- **Moves saves between PCs.** Choose **Save as a file** on a backup to get a `.checkpoint` file. On
-  the other PC, open the file or choose **Open a backup file…** in Settings. Checkpoint identifies the game, checks whether
-  it is installed, finds the save folder and walks you through the restore.
-- **Restores safely.** Every file is checked against its SHA-256 hash before it is written.
-  Files are written one at a time and each write is atomic. Anything that would be replaced
-  is first backed up, and that backup from before the restore is kept for 30 days. A restore can be undone.
 
 ## The `.checkpoint` format
 
@@ -144,7 +152,7 @@ settings.json          Checkpoint's settings and added games (when included)
 | What | Where |
 | --- | --- |
 | Backups folder (every backup) | `Documents\Checkpoint\Vault` by default; change it in Settings |
-| Settings, added games, removed games, save folder suggestions, activity log, covers, scan report | `%APPDATA%\app.checkpoint.desktop` |
+| Settings, added games, removed games, save folder suggestions, activity log, covers and banners, scan report | `%APPDATA%\app.checkpoint.desktop` |
 | Backup files of many games | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
 | Copies of your settings and added games | `_checkpoint` folder in the backups folder |
 
@@ -172,6 +180,10 @@ background the first time the new version starts.
 | `Enter` | Open the selected game |
 | `Esc` or `Backspace` | Leave a game's page |
 | `/` or `Ctrl+K` | Search games |
+| `F11` | Open or leave console mode |
+
+In console mode: arrow keys move, `Q` and `E` change tabs, `Enter` opens or chooses, `P` plays or
+stops, `Esc` goes back (and leaves console mode from its home screen), `M` opens the menu.
 
 ## Building
 
@@ -227,7 +239,7 @@ crates/checkpoint-core/   detection, save paths, archives, vault, restore (pure 
 src-tauri/                Tauri shell: commands, scheduler, tray, cover art, manifest updates
 src/                      React interface
 installer/                Checkpoint's setup window (installs and updates the app)
-scripts/                  set-version and release
+scripts/                  set-version, release, and the logo files (logo.mts)
 docs/superpowers/         design spec and implementation plan
 DESIGN.md                 visual design reference
 ```
