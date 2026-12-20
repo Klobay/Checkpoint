@@ -76,6 +76,7 @@ const KEYS: Record<string, Action> = {
   q: 'lb',
   e: 'rb',
   p: 'x',
+  s: 'y',
   m: 'menu',
 };
 
@@ -90,4 +91,31 @@ export const REPEAT = { delay: 380, every: 110 };
 export function repeatDue(pressedAt: number, lastAt: number, now: number): boolean {
   if (now - pressedAt < REPEAT.delay) return false;
   return lastAt === pressedAt || now - lastAt >= REPEAT.every;
+}
+
+/** How many games the top row of Home holds. */
+export const ROW_SIZE = 10;
+
+/** The top row: the games used most recently (played, or saves changed), then the rest. */
+export function rowGames(list: GameView[], size = ROW_SIZE): GameView[] {
+  return [...list].sort((a, b) => lastUsed(b) - lastUsed(a)).slice(0, size);
+}
+
+/** Below the row: every game of the tab, A to Z. */
+export function gridGames(list: GameView[]): GameView[] {
+  return [...list].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+}
+
+/**
+ * Where a direction goes from game `i` of a grid `cols` wide holding `length` games: the
+ * same place at a side, the last game when the row below is shorter, `'out'` above the top.
+ */
+export function gridMove(i: number, a: 'left' | 'right' | 'up' | 'down', cols: number, length: number): number | 'out' {
+  if (a === 'up') return i < cols ? 'out' : i - cols;
+  if (length === 0) return 0;
+  if (a === 'left') return i % cols === 0 ? i : i - 1;
+  if (a === 'right') return i % cols === cols - 1 || i === length - 1 ? i : i + 1;
+  if (i + cols < length) return i + cols;
+  const lastRow = Math.floor((length - 1) / cols);
+  return Math.floor(i / cols) < lastRow ? length - 1 : i;
 }

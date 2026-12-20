@@ -4,6 +4,26 @@
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   isolation: isolate;
+  transition:
+    transform 220ms var(--ease),
+    opacity 220ms var(--ease);
+}
+/* The desktop steps back while console mode opens over it, and comes forward as it closes. */
+html[data-console='covering'] .shell,
+html[data-console='on'] .shell,
+html[data-console='closing'] .shell {
+  transform: scale(0.97);
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    transition: none;
+  }
+  html[data-console='covering'] .shell,
+  html[data-console='on'] .shell,
+  html[data-console='closing'] .shell {
+    transform: none;
+  }
 }
 /* Soft light behind the sidebar glass. */
 .ambient {
@@ -534,4 +554,8 @@
   display: grid;
   place-items: center;
 }
-.splash-mark { width: 115px; height: 115px; overflow: visible; }
+.splash-mark {
+  width: 115px;
+  height: 115px;
+  overflow: visible;
+}

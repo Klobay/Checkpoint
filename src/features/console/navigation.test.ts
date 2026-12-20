@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../../api';
-import { glyphFamily, keyAction, nextIndex, nextTab, padActions, repeatDue, tabGames } from './navigation';
+import { glyphFamily, gridGames, gridMove, keyAction, nextIndex, nextTab, padActions, repeatDue, rowGames, tabGames } from './navigation';
 
 const g = (title: string, o: Partial<GameView> = {}) => ({ key: title, title, installed: true, lastPlayed: null, lastModified: null, ...o }) as GameView;
 
@@ -66,6 +66,7 @@ describe('keyAction', () => {
     expect(keyAction('q')).toBe('lb');
     expect(keyAction('E')).toBe('rb');
     expect(keyAction('p')).toBe('x');
+    expect(keyAction('s')).toBe('y');
     expect(keyAction('z')).toBe(null);
   });
 });
@@ -76,5 +77,46 @@ describe('repeatDue', () => {
     expect(repeatDue(0, 0, 400)).toBe(true);
     expect(repeatDue(0, 400, 450)).toBe(false);
     expect(repeatDue(0, 400, 520)).toBe(true);
+  });
+});
+
+describe('rowGames and gridGames', () => {
+  const games = Array.from({ length: 14 }, (_, i) =>
+    g(`Game ${String.fromCharCode(90 - i)}`, { lastPlayed: i < 12 ? `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00Z` : null }),
+  );
+  it('puts the 10 most recently used games in the row, newest first', () => {
+    const row = rowGames(games);
+    expect(row).toHaveLength(10);
+    expect(row[0].title).toBe('Game O'); // played Dec 12
+    expect(row[9].title).toBe('Game X'); // played Dec 3
+  });
+  it('fills the row with the rest when few games were used', () => {
+    expect(rowGames([g('B'), g('A', { lastPlayed: '2026-12-01T10:00:00Z' })]).map((x) => x.title)).toEqual(['A', 'B']);
+  });
+  it('lists every game in the grid, A to Z, ignoring case', () => {
+    expect(gridGames([g('beta'), g('Alpha'), g('Gamma')]).map((x) => x.title)).toEqual(['Alpha', 'beta', 'Gamma']);
+  });
+});
+
+describe('gridMove', () => {
+  // 3 columns, 8 games: rows [0 1 2] [3 4 5] [6 7]
+  it('moves within the grid and stays put at the sides', () => {
+    expect(gridMove(4, 'left', 3, 8)).toBe(3);
+    expect(gridMove(3, 'left', 3, 8)).toBe(3);
+    expect(gridMove(5, 'right', 3, 8)).toBe(5);
+    expect(gridMove(7, 'right', 3, 8)).toBe(7);
+    expect(gridMove(1, 'down', 3, 8)).toBe(4);
+    expect(gridMove(4, 'up', 3, 8)).toBe(1);
+  });
+  it('leaves the grid going up from its first row', () => {
+    expect(gridMove(2, 'up', 3, 8)).toBe('out');
+  });
+  it('goes down to the last game when the row below is shorter, and stays on the last row', () => {
+    expect(gridMove(5, 'down', 3, 8)).toBe(7);
+    expect(gridMove(6, 'down', 3, 8)).toBe(6);
+  });
+  it('copes with an empty grid', () => {
+    expect(gridMove(0, 'down', 3, 0)).toBe(0);
+    expect(gridMove(0, 'up', 3, 0)).toBe('out');
   });
 });
