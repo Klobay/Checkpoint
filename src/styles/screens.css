@@ -1442,6 +1442,15 @@ kbd {
 .game-hero-info .detail-explain {
   margin-bottom: 18px;
 }
+.more-btn {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.more-btn.is-open {
+  background: var(--hover);
+  color: var(--text);
+}
 .game-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -1923,20 +1932,6 @@ kbd {
 }
 .program-option.is-current {
   border-color: color-mix(in srgb, var(--orange) 55%, transparent);
-}
-.play-change {
-  align-self: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font-size: 12.5px;
-  color: var(--text-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.play-change:hover {
-  color: var(--text);
 }
 .remove-foot {
   display: flex;

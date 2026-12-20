@@ -659,17 +659,24 @@ select.input {
 .select-option svg {
   color: var(--orange);
 }
-.image-menu-item {
+.popup-menu-item {
   justify-content: flex-start;
   gap: 10px;
   height: 36px;
 }
-.image-menu-item svg {
+.popup-menu-item svg {
   flex: none;
   color: var(--text-2);
 }
-.image-menu-item.is-active svg {
+.popup-menu-item.is-active svg {
   color: var(--orange);
+}
+.popup-menu-item[aria-disabled='true'] {
+  color: var(--text-3);
+  cursor: default;
+}
+.popup-menu-item[aria-disabled='true'] svg {
+  color: var(--text-3);
 }
 .count-up {
   font-variant-numeric: tabular-nums;
