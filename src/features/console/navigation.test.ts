@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../../api';
-import { glyphFamily, keyAction, nextIndex, nextTab, padActions, repeatDue, tabGames } from './console';
+import { glyphFamily, keyAction, nextIndex, nextTab, padActions, repeatDue, tabGames } from './navigation';
 
 const g = (title: string, o: Partial<GameView> = {}) => ({ key: title, title, installed: true, lastPlayed: null, lastModified: null, ...o }) as GameView;
 

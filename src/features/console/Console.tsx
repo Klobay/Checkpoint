@@ -13,7 +13,7 @@ import { usePlay } from '../play/PlayButton';
 import { useSaves } from '../saves/useSaves';
 import { useSwitchSave } from '../saves/useSwitchSave';
 import logo from '../../assets/logo-mark.svg';
-import { nextIndex, nextTab, TABS, tabGames, type Action, type ConsoleTab, type Family } from './console';
+import { nextIndex, nextTab, TABS, tabGames, type Action, type ConsoleTab, type Family } from './navigation';
 import { Glyph } from './Glyph';
 import { useConsoleInput } from './useConsoleInput';
 
