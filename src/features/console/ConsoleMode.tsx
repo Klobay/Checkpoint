@@ -346,7 +346,8 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
   const gridEl = useRef<HTMLUListElement>(null);
   const [cols, setCols] = useState(6);
 
-  // As many columns as fit.
+  // As many columns as fit (measured again when the grid appears or the window changes).
+  const hasGrid = grid.length > 0;
   useLayoutEffect(() => {
     const el = gridEl.current;
     if (!el) return;
@@ -355,13 +356,22 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [hasGrid]);
 
-  // Down into the grid scrolls the focused row of covers into view; back up returns to the top.
+  // Down into the grid brings the focused cover to the middle; back up returns to the top.
+  // Only Home scrolls: the rest of the console stays put.
   useEffect(() => {
+    const sc = scroller.current;
+    if (!sc) return;
     const behavior = reduced ? 'auto' : 'smooth';
-    if (focus.zone === 'row') scroller.current?.scrollTo({ top: 0, behavior });
-    else gridEl.current?.children[focus.grid]?.scrollIntoView({ block: 'center', behavior });
+    const el = gridEl.current?.children[focus.grid] as HTMLElement | undefined;
+    let top = 0;
+    if (focus.zone === 'grid' && el) {
+      const r = el.getBoundingClientRect();
+      top = Math.max(0, sc.scrollTop + (r.top - sc.getBoundingClientRect().top) - (sc.clientHeight - r.height) / 2);
+    }
+    // Nothing returned: newer browsers give back a promise, which isn't a clean-up.
+    sc.scrollTo({ top, behavior });
   }, [focus.zone, focus.grid, reduced]);
 
   const move = (next: Focus, same: boolean) => {

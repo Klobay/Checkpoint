@@ -29,8 +29,8 @@ This is the part Checkpoint is built around.
   when a program from a game's install folder runs, however the game was started. About 10 seconds
   after the game closes, the new progress is backed up into the save marked Playing now and
   Checkpoint says "Progress saved to" that save. Each time Checkpoint opens or its window comes back
-  to the front, it also checks for new progress. **Back up now** makes no new backup when nothing
-  changed.
+  to the front, it also checks for new progress. **Back up now** (in a game's ⋯ menu) makes no new
+  backup when nothing changed.
 - **Protected from clouds that put back the wrong save.** Steam Cloud, a launcher's sync or a game's
   own cloud (Forza Horizon's Xbox saves, for one) can change the save folder after a switch. Before
   storing anything in the save marked Playing now, Checkpoint compares the folder with each save's
@@ -96,12 +96,15 @@ This is the part Checkpoint is built around.
   Manager (what the game saved is kept; what it hasn't saved yet is lost). Restore, Switch and Remove
   wait until the game closes.
 - **Console mode.** The gamepad button next to the bell (or `F11`) opens the library full screen, for
-  the sofa: the selected game's banner fills the screen, tabs for Recent, Installed and All games, a
-  row of covers, and a page per game with Play or Stop and its saves to switch between. It works with
-  an Xbox, PlayStation or other controller, the keyboard and the mouse, and the button hints match
-  the controller in use. Leave from its menu or with `Esc`. Settings › Console mode › **Start in
-  console mode** opens Checkpoint straight into it.
-- **Covers and banners for every game.** Covers and banners come from the Steam library on your PC,
+  the sofa: the selected game's banner and logo fill the screen, tabs for Recent, Installed and All
+  games, a row of your latest games, and below it every game A to Z. Each game has a page with Play
+  or Stop and its saves to switch between (`Y` on a controller jumps straight there). It has its own
+  sound effects and controller vibration, and its menu has settings (sounds, volume, vibration, the
+  clock, starting in console mode) and About. It works with an Xbox, PlayStation or other
+  controller, the keyboard and the mouse, and the button hints match the controller in use. Leave
+  from its menu or with `Esc`.
+- **Covers, banners and logos for every game.** A game's page shows its banner with its logo on
+  it, like a launcher's library page. Covers, banners and logos come from the Steam library on your PC,
   then from Steam's store by app ID or by name, then from GOG. Only the game's name or store ID is
   sent. Right-click a cover or a banner to use an image of your own, or to go back to the one found
   online. Turn the lookup off in Settings › Artwork.
@@ -182,8 +185,9 @@ background the first time the new version starts.
 | `/` or `Ctrl+K` | Search games |
 | `F11` | Open or leave console mode |
 
-In console mode: arrow keys move, `Q` and `E` change tabs, `Enter` opens or chooses, `P` plays or
-stops, `Esc` goes back (and leaves console mode from its home screen), `M` opens the menu.
+In console mode: arrow keys move (down from the row goes into the whole library), `Q` and `E`
+change tabs, `Enter` opens or chooses, `P` plays or stops, `S` opens a game's saves, `Esc` goes back
+(and leaves console mode from its home screen), `M` opens the menu.
 
 ## Building
 
