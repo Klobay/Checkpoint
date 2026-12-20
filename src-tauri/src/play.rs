@@ -95,6 +95,23 @@ pub async fn play_game(app: AppHandle, state: S<'_>, game_key: String, program: 
     r
 }
 
+/// Stop a running game: end its programs, like Task Manager. The session ends at the
+/// next look at running programs, and the progress is stored as after any session.
+#[tauri::command]
+pub async fn stop_game(state: S<'_>, game_key: String) -> R<usize> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let game = st.find_scanned(&game_key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
+        let stopped = checkpoint_core::sessions::stop_game(st.platform.as_ref(), &game.info.install_dir);
+        if stopped == 0 && st.sessions.lock().unwrap().is_open(&game_key) {
+            return Err(format!("Windows didn't let Checkpoint stop {}. Close it from the game or Task Manager.", game.info.title));
+        }
+        Ok(stopped)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Programs in the game's folder that could be the game.
 #[tauri::command]
 pub async fn program_candidates_of(state: S<'_>, game_key: String) -> R<Vec<PathBuf>> {

@@ -1,17 +1,25 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import { LOGO_SIZE, POLE, rects, waveFlag, type PixelRect } from '../lib/logo';
 
-/** The flag's waving frames, in the logo's own coordinates. Shown at 2 frames a second, like an old game. */
-const FLAG = [
-  'M360 216 H776 V288 H712 V360 H776 V432 H712 V504 H776 V560 H360 Z',
-  'M360 216 H496 V192 H640 V216 H776 V288 H712 V360 H776 V432 H712 V504 H776 V560 H640 V536 H496 V560 H360 Z',
-  'M360 216 H496 V240 H640 V216 H776 V288 H712 V360 H776 V432 H712 V504 H776 V560 H640 V584 H496 V560 H360 Z',
-];
-const WAVE = [1, 0, 2, 0];
+/** The flag's waving frames (fly half up, level, down, level). Shown at 2 frames a second, like an old game. */
+const FRAMES = [-1, 0, 1, 0].map((dy) => rects(waveFlag(dy)));
 const FRAME_MS = 500;
+/** The base: the last two rows of the pole's pixels. */
+const BASE_Y = LOGO_SIZE - 2;
+const STAND = rects(POLE).filter((r) => r.y < BASE_Y);
+const BASE = rects(POLE).filter((r) => r.y >= BASE_Y);
+
+const Pixels = ({ list }: { list: PixelRect[] }) => (
+  <>
+    {list.map((r) => (
+      <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
+    ))}
+  </>
+);
 
 // Timeline, in seconds.
-const POLE = { delay: 0.15, duration: 0.45 };
+const POLE_RISE = { delay: 0.15, duration: 0.45 };
 const HOIST = { delay: 0.45, duration: 0.5 };
 const ZOOM_AT = 1.9;
 const ZOOM = 0.7;
@@ -65,41 +73,27 @@ export function Splash({ onReveal, onDone }: { onReveal(): void; onDone(): void 
     >
       <motion.svg
         className="splash-mark"
-        viewBox="192 200 624 624"
+        viewBox={`0 0 ${LOGO_SIZE} ${LOGO_SIZE}`}
+        shapeRendering="crispEdges"
         // Fly toward the middle of the flag.
-        style={{ originX: 0.5, originY: 0.3 }}
+        style={{ originX: 0.6, originY: 0.36 }}
         animate={
           zooming ? { scale: 40, opacity: [1, 1, 0], transition: { duration: ZOOM, ease: plunge, opacity: { duration: ZOOM, times: [0, FILLED, 1] } } } : {}
         }
         onAnimationComplete={() => zooming && onDone()}
       >
-        <motion.rect
-          x="232"
-          y="784"
-          width="304"
-          height="40"
-          rx="20"
-          fill="#383838"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: 0.2 } }}
-        />
-        <motion.rect
-          x="304"
-          y="200"
-          width="56"
-          height="600"
-          rx="28"
-          fill="#F5F5F5"
-          style={{ originY: 1 }}
-          initial={{ scaleY: 0 }}
-          animate={{ scaleY: 1, transition: { ...POLE, ease: rise } }}
-        />
-        <motion.path
-          d={FLAG[WAVE[frame % WAVE.length]]}
-          fill="#FF6A00"
-          initial={{ y: 240, opacity: 0 }}
+        <motion.g initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.2 } }}>
+          <Pixels list={BASE} />
+        </motion.g>
+        <motion.g style={{ originY: 1 }} initial={{ scaleY: 0 }} animate={{ scaleY: 1, transition: { ...POLE_RISE, ease: rise } }}>
+          <Pixels list={STAND} />
+        </motion.g>
+        <motion.g
+          initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1, transition: { ...HOIST, ease: rise, opacity: { delay: HOIST.delay, duration: 0.1 } } }}
-        />
+        >
+          <Pixels list={FRAMES[frame % FRAMES.length]} />
+        </motion.g>
       </motion.svg>
     </motion.div>
   );

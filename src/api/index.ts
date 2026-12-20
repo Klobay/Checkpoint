@@ -29,6 +29,7 @@ async function createTauriApi(): Promise<Api> {
     backupGame: (key, label = null) => invoke('backup_game', { key, label }),
     backupAllChanged: () => invoke('backup_all_changed'),
     playGame: (gameKey, program = null) => invoke('play_game', { gameKey, program }),
+    stopGame: (gameKey) => invoke('stop_game', { gameKey }),
     programCandidates: (gameKey) => invoke('program_candidates_of', { gameKey }),
     chosenProgram: (gameKey) => invoke('chosen_program', { gameKey }),
     setProgram: (gameKey, program) => invoke('set_program', { gameKey, program }),
@@ -71,8 +72,9 @@ async function createTauriApi(): Promise<Api> {
     updateManifest: () => invoke('update_manifest'),
     startupArchive: () => invoke('startup_archive'),
     artUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?v=${version}` : ''),
-    setCover: (key, path) => invoke('set_cover', { key, path }),
-    resetCover: (key) => invoke('reset_cover', { key }),
+    bannerUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?banner&v=${version}` : '?banner'),
+    setCover: (key, path, banner = false) => invoke('set_cover', { key, path, banner }),
+    resetCover: (key, banner = false) => invoke('reset_cover', { key, banner }),
     pickImage: async () => {
       const r = await dialog.open({
         multiple: false,
@@ -116,6 +118,7 @@ async function createTauriApi(): Promise<Api> {
     onSessionSaved: (cb) => sub('session-saved', cb),
     onSessionFailed: (cb) => sub('session-failed', cb),
     onSavesSuggested: (cb) => sub('saves-suggested', cb),
+    onCloudReplaced: (cb) => sub('cloud-replaced', cb),
     onBatchStep: (cb) => sub('backup-batch', cb),
     onFileDrop: (cb) => {
       let off: (() => void) | null = null;
@@ -137,6 +140,7 @@ async function createTauriApi(): Promise<Api> {
       minimize: () => void win.minimize(),
       toggleMaximize: () => void win.toggleMaximize(),
       close: () => void win.close(),
+      setFullscreen: (on) => void win.setFullscreen(on),
     },
   };
 }

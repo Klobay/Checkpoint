@@ -20,6 +20,8 @@ export interface GameView {
   hasArt: boolean;
   /** The user picked this game's cover image. */
   customCover: boolean;
+  /** The user picked the banner image themselves. */
+  customBanner: boolean;
   roots: RootView[];
   registryKeys: string[];
   size: number;
@@ -40,6 +42,10 @@ export interface GameView {
   launch: 'url' | 'program' | null;
   /** Steam Cloud keeps this game's saves. */
   steamCloud: boolean;
+  /** When the game was last played, as far as Checkpoint saw. */
+  lastPlayed: string | null;
+  /** The game or its launcher keeps saves in its own cloud. */
+  ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
   suggestions: SaveSuggestion[];
 }
@@ -72,6 +78,14 @@ export interface SessionFailed {
 }
 
 /** Checkpoint found where a game saves after it closed. */
+export interface CloudReplaced {
+  title: string;
+  /** The save being played. */
+  played: string;
+  /** The save whose files came back. */
+  other: string;
+}
+
 export interface SavesSuggested {
   title: string;
 }
@@ -222,6 +236,8 @@ export interface Settings {
   tray: boolean;
   /** Look for a new version of Checkpoint at startup and once a day. */
   autoUpdateCheck: boolean;
+  /** Open in console mode: full screen, for a controller. */
+  startConsole: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -312,6 +328,8 @@ export interface Api {
   backupAllChanged(): Promise<BackupEntry[]>;
   /** Start the game with the save being played; `program` picks (and remembers) which program. */
   playGame(key: string, program?: string | null): Promise<PlayResult>;
+  /** End the running game's programs; how many were ended. */
+  stopGame(key: string): Promise<number>;
   /** Programs in the game's folder that could be the game. */
   programCandidates(key: string): Promise<string[]>;
   /** The program Play starts, when the user picked one. */
@@ -380,10 +398,13 @@ export interface Api {
   resolveReview(gameKey: string, choice: ReviewChoice): Promise<string>;
   /** URL for a game's cover art (may 404; callers fall back to a monogram). `version` busts the image cache. */
   artUrl(key: string, version?: number): string;
+  /** The game's wide background image. */
+  bannerUrl(key: string, version?: number): string;
   /** Use an image file as the game's cover. */
-  setCover(key: string, path: string): Promise<LibraryPayload>;
+  /** Use the image at `path` as the game's cover, or its banner when `banner`. */
+  setCover(key: string, path: string, banner?: boolean): Promise<LibraryPayload>;
   /** Forget the picked cover and look the game up online again. */
-  resetCover(key: string): Promise<LibraryPayload>;
+  resetCover(key: string, banner?: boolean): Promise<LibraryPayload>;
   pickImage(): Promise<string | null>;
   pickFolder(title: string): Promise<string | null>;
   pickFiles(title: string): Promise<string[]>;
@@ -395,9 +416,10 @@ export interface Api {
   onSessionSaved(cb: (s: SessionSaved) => void): () => void;
   onSessionFailed(cb: (s: SessionFailed) => void): () => void;
   onSavesSuggested(cb: (s: SavesSuggested) => void): () => void;
+  onCloudReplaced(cb: (s: CloudReplaced) => void): () => void;
   onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
-  window: { minimize(): void; toggleMaximize(): void; close(): void };
+  window: { minimize(): void; toggleMaximize(): void; close(): void; setFullscreen(on: boolean): void };
 }
 
 export interface GameStorage {

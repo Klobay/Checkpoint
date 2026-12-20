@@ -9,6 +9,7 @@ import { Cover } from '../../components/Cover';
 import { StatusDot } from '../../components/StatusDot';
 import { plural, statusLine, statusTone } from '../../lib/format';
 import { filterGames, launcherCounts } from '../../lib/library';
+import { useImageMenu } from '../../features/art/ImageMenu';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 import { setExpandOrigin } from '../../lib/expand';
@@ -95,7 +96,8 @@ export function Library() {
           <div className="page-sub">
             {lib ? (
               <>
-                {plural(visible.length, 'game')} · <strong>
+                {plural(visible.length, 'game')} ·{' '}
+                <strong>
                   <CountUp value={backedUp} />
                 </strong>{' '}
                 backed up
@@ -220,6 +222,7 @@ type Entrance = 'rise' | 'fade' | 'none';
 
 function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: number; entrance: Entrance; onOpen(): void }) {
   const tone = statusTone(game.status);
+  const images = useImageMenu(game);
   return (
     <motion.div
       role="listitem"
@@ -244,6 +247,7 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
           onOpen();
         }}
         aria-label={`${game.title}, ${statusLine(game)}`}
+        onContextMenu={images.open('cover')}
         onPointerMove={(e) => {
           // Tilt toward the mouse (at most 6°) and move the highlight with it.
           if (e.pointerType !== 'mouse') return;
@@ -272,6 +276,7 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
           <span className="truncate">{statusLine(game)}</span>
         </div>
       </button>
+      {images.menu}
     </motion.div>
   );
 }

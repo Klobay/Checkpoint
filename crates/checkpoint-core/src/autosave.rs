@@ -76,6 +76,46 @@ pub fn matching_slot(vault: &Vault, game_key: &str, live: &SaveSet) -> Result<Op
     Ok(None)
 }
 
+/// Another save the folder's files came from: more files are identical (same path and
+/// content) to that save's newest backup than to the newest backup of the save being
+/// played. This catches a game's or launcher's cloud putting back the save the player
+/// switched away from, even after the game saved on top of it. `None` with one save.
+pub fn claimed_by(vault: &Vault, game_key: &str, live: &SaveSet) -> Result<Option<String>> {
+    let state = vault.slots(game_key)?;
+    if live.files.is_empty() || state.slots.len() < 2 {
+        return Ok(None);
+    }
+    let hashes: HashMap<String, String> = live
+        .files
+        .iter()
+        .map(|f| (file_key(&live.roots[f.root].template, &f.rel), sha256_file(&f.abs).unwrap_or_default()))
+        .collect();
+    let same = |id: &str| -> Result<usize> {
+        let Some(entry) = vault.latest_in_slot(game_key, id)? else { return Ok(0) };
+        let Ok(reader) = ArchiveReader::open(&entry.path) else { return Ok(0) };
+        let m = reader.manifest;
+        Ok(m.files.iter().filter(|f| hashes.get(&file_key(&m.roots[f.root].template, &f.path)) == Some(&f.sha256)).count())
+    };
+    let mine = same(&state.active)?;
+    let mut best: Option<(String, usize)> = None;
+    let mut tied = false;
+    for slot in state.slots.iter().filter(|s| s.id != state.active) {
+        let n = same(&slot.id)?;
+        match &best {
+            Some((_, b)) if n == *b => tied = true,
+            Some((_, b)) if n < *b => {}
+            _ => {
+                best = Some((slot.id.clone(), n));
+                tied = false;
+            }
+        }
+    }
+    Ok(match best {
+        Some((id, n)) if n > mine && n > 0 && !tied => Some(id),
+        _ => None,
+    })
+}
+
 /// After a restore or switch: when the folder holds exactly the newest backup of the
 /// save being played (new dates, same content), remember its state so it doesn't
 /// count as new progress. Otherwise forget any earlier state. Returns whether it matched.

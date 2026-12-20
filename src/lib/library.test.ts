@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { GameView } from '../api';
 import { clearedNotices, filterGames, launcherCounts, notifications } from './library';
 
-const g = (title: string, store: GameView['store'], status: GameView['status']) => ({ key: title, title, store, status }) as GameView;
+const g = (title: string, store: GameView['store'], status: GameView['status']) =>
+  ({ key: title, title, store, status, installed: store !== 'savesonly' }) as GameView;
 const GAMES = [
   g('Hades', 'epic', 'protected'),
   g('Celeste', 'steam', 'changed'),
@@ -12,9 +13,10 @@ const GAMES = [
 ];
 
 describe('launcherCounts', () => {
-  it('lists all games first, then launchers that have games', () => {
+  it('lists all games first, then installed ones, then launchers that have games', () => {
     expect(launcherCounts(GAMES).map((l) => [l.value, l.label, l.count])).toEqual([
       ['all', 'All games', 5],
+      ['installed', 'Installed', 4],
       ['steam', 'Steam', 2],
       ['epic', 'Epic Games', 1],
       ['manual', 'Added by you', 1],
@@ -28,6 +30,10 @@ describe('filterGames', () => {
     expect(filterGames(GAMES, 'steam', '').map((x) => x.title)).toEqual(['Celeste', 'Elden Ring']);
     expect(filterGames(GAMES, 'all', 'ELD').map((x) => x.title)).toEqual(['Elden Ring']);
     expect(filterGames(GAMES, 'steam', 'hades')).toEqual([]);
+  });
+  it('shows only installed games', () => {
+    expect(filterGames(GAMES, 'installed', '').map((x) => x.title)).toEqual(['Hades', 'Celeste', 'Elden Ring', 'Signal Drift']);
+    expect(filterGames(GAMES, 'installed', 'old')).toEqual([]);
   });
 });
 

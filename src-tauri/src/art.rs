@@ -1,6 +1,7 @@
-//! `art://localhost/<game key>` — serves cover art, first hit wins:
+//! `art://localhost/<game key>` serves a game's cover (portrait), and
+//! `art://localhost/<game key>?banner` its banner (a wide background). First hit wins:
 //!
-//! 1. a cover the user picked (`art/custom/`);
+//! 1. an image the user picked (`art/custom/`);
 //! 2. Steam's own library cache on this PC;
 //! 3. online, when enabled: Steam's store service for the game's Steam app ID (current,
 //!    hashed asset paths included), else a Steam store search by the game's name, else
@@ -49,6 +50,33 @@ fn mime_for(path: &Path) -> &'static str {
     }
 }
 
+/// Which of a game's images.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Portrait library cover.
+    Cover,
+    /// Wide background with no logo or text.
+    Banner,
+}
+
+impl Kind {
+    /// `banner` among the request's query parameters asks for the banner.
+    pub fn from_query(query: Option<&str>) -> Kind {
+        match query.is_some_and(|q| q.split('&').any(|p| p == "banner")) {
+            true => Kind::Banner,
+            false => Kind::Cover,
+        }
+    }
+
+    /// Added to the game's file names in the art folder.
+    fn suffix(self) -> &'static str {
+        match self {
+            Kind::Cover => "",
+            Kind::Banner => "-banner",
+        }
+    }
+}
+
 /// File-name-safe, collision-resistant name for a game key.
 pub fn cache_name(key: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -59,10 +87,14 @@ pub fn cache_name(key: &str) -> String {
     format!("{}-{:012x}", checkpoint_core::vault::slug(key), h & 0xffff_ffff_ffff)
 }
 
-/// The cover the user picked for `key`, if any.
-pub fn custom_cover(cache: &Path, key: &str) -> Option<PathBuf> {
-    let base = cache.join("custom").join(cache_name(key));
+/// The image the user picked for `key`, if any.
+pub fn custom_image(cache: &Path, key: &str, kind: Kind) -> Option<PathBuf> {
+    let base = cache.join("custom").join(format!("{}{}", cache_name(key), kind.suffix()));
     IMAGE_EXTS.iter().map(|e| base.with_extension(e)).find(|p| p.is_file())
+}
+
+pub fn custom_cover(cache: &Path, key: &str) -> Option<PathBuf> {
+    custom_image(cache, key, Kind::Cover)
 }
 
 fn fresh_marker(p: &Path) -> bool {
@@ -82,13 +114,18 @@ fn limiter() -> &'static Semaphore {
 pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let key = percent_decode(&raw);
+    let kind = Kind::from_query(request.uri().query());
     tauri::async_runtime::spawn(async move {
-        for p in custom_cover(&state.art_cache, &key).into_iter().chain(state.art_path(&key)) {
+        let local = match kind {
+            Kind::Cover => state.art_path(&key),
+            Kind::Banner => state.hero_path(&key),
+        };
+        for p in custom_image(&state.art_cache, &key, kind).into_iter().chain(local) {
             if let Ok(bytes) = tokio::fs::read(&p).await {
                 return respond(responder, StatusCode::OK, mime_for(&p), bytes);
             }
         }
-        let name = cache_name(&key);
+        let name = format!("{}{}", cache_name(&key), kind.suffix());
         let cached = state.art_cache.join(format!("{name}.jpg"));
         let missing = state.art_cache.join(format!("{name}.none"));
         if let Ok(bytes) = tokio::fs::read(&cached).await {
@@ -103,7 +140,7 @@ pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSch
             return respond(responder, StatusCode::OK, "image/jpeg", bytes);
         }
         let title = state.title_for(&key);
-        match find_cover(state.steam_id(&key), title.as_deref()).await {
+        match find_image(kind, state.steam_id(&key), title.as_deref()).await {
             Ok(Some(bytes)) => {
                 let _ = tokio::fs::create_dir_all(&state.art_cache).await;
                 let _ = tokio::fs::write(&cached, &bytes).await;
@@ -124,23 +161,23 @@ fn client() -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder().timeout(Duration::from_secs(12)).user_agent("Checkpoint").build()
 }
 
-/// `Ok(None)`: the stores answered and have no cover. `Err`: couldn't ask (offline).
-async fn find_cover(steam_id: Option<u32>, title: Option<&str>) -> Result<Option<Vec<u8>>, reqwest::Error> {
+/// `Ok(None)`: the stores answered and have no such image. `Err`: couldn't ask (offline).
+async fn find_image(kind: Kind, steam_id: Option<u32>, title: Option<&str>) -> Result<Option<Vec<u8>>, reqwest::Error> {
     let c = client()?;
     if let Some(id) = steam_id {
-        if let Some(bytes) = steam_cover(&c, id).await? {
+        if let Some(bytes) = steam_image(&c, kind, id).await? {
             return Ok(Some(bytes));
         }
     }
     let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
     if steam_id.is_none() {
         if let Some(id) = steam_search(&c, title).await? {
-            if let Some(bytes) = steam_cover(&c, id).await? {
+            if let Some(bytes) = steam_image(&c, kind, id).await? {
                 return Ok(Some(bytes));
             }
         }
     }
-    gog_cover(&c, title).await
+    gog_image(&c, kind, title).await
 }
 
 #[derive(Deserialize)]
@@ -162,6 +199,7 @@ struct Assets {
     asset_url_format: Option<String>,
     library_capsule: Option<String>,
     library_capsule_2x: Option<String>,
+    library_hero: Option<String>,
 }
 
 async fn get_image(c: &reqwest::Client, url: &str) -> Result<Option<Vec<u8>>, reqwest::Error> {
@@ -174,8 +212,8 @@ async fn get_image(c: &reqwest::Client, url: &str) -> Result<Option<Vec<u8>>, re
     Ok((is_image && bytes.len() > 1024).then(|| bytes.to_vec()))
 }
 
-/// The portrait library cover for a Steam app, from the store service's asset list.
-async fn steam_cover(c: &reqwest::Client, id: u32) -> Result<Option<Vec<u8>>, reqwest::Error> {
+/// A Steam app's library cover or hero, from the store service's asset list, else the CDN.
+async fn steam_image(c: &reqwest::Client, kind: Kind, id: u32) -> Result<Option<Vec<u8>>, reqwest::Error> {
     let input = format!(
         r#"{{"ids":[{{"appid":{id}}}],"context":{{"language":"english","country_code":"US"}},"data_request":{{"include_assets":true}}}}"#
     );
@@ -190,7 +228,12 @@ async fn steam_cover(c: &reqwest::Client, id: u32) -> Result<Option<Vec<u8>>, re
     let assets = items.and_then(|i| i.response.store_items.into_iter().next()).and_then(|i| i.assets);
     if let Some(a) = assets {
         if let Some(fmt) = &a.asset_url_format {
-            for file in [&a.library_capsule_2x, &a.library_capsule].into_iter().flatten() {
+            // The 1x hero is already 1920 wide; the 2x one is several megabytes.
+            let files = match kind {
+                Kind::Cover => [&a.library_capsule_2x, &a.library_capsule],
+                Kind::Banner => [&a.library_hero, &None],
+            };
+            for file in files.into_iter().flatten() {
                 let url = format!("{STEAM_ASSETS}{}", fmt.replace("${FILENAME}", file));
                 if let Some(bytes) = get_image(c, &url).await? {
                     return Ok(Some(bytes));
@@ -198,7 +241,11 @@ async fn steam_cover(c: &reqwest::Client, id: u32) -> Result<Option<Vec<u8>>, re
             }
         }
     }
-    for file in ["library_600x900_2x.jpg", "library_600x900.jpg"] {
+    let files: &[&str] = match kind {
+        Kind::Cover => &["library_600x900_2x.jpg", "library_600x900.jpg"],
+        Kind::Banner => &["library_hero.jpg"],
+    };
+    for file in files {
         if let Some(bytes) = get_image(c, &format!("{STEAM_CDN}/{id}/{file}")).await? {
             return Ok(Some(bytes));
         }
@@ -241,11 +288,13 @@ struct GogResponse {
 struct GogProduct {
     title: String,
     cover_vertical: Option<String>,
+    galaxy_background_image: Option<String>,
+    cover_horizontal: Option<String>,
     #[serde(default)]
     product_type: String,
 }
 
-async fn gog_cover(c: &reqwest::Client, title: &str) -> Result<Option<Vec<u8>>, reqwest::Error> {
+async fn gog_image(c: &reqwest::Client, kind: Kind, title: &str) -> Result<Option<Vec<u8>>, reqwest::Error> {
     let r: Option<GogResponse> = c
         .get("https://catalog.gog.com/v1/catalog")
         .query(&[("query", format!("like:{title}")), ("limit", "10".into()), ("locale", "en-US".into())])
@@ -258,7 +307,10 @@ async fn gog_cover(c: &reqwest::Client, title: &str) -> Result<Option<Vec<u8>>, 
         r.products
             .into_iter()
             .find(|p| p.product_type != "dlc" && titles_match(title, &p.title))
-            .and_then(|p| p.cover_vertical)
+            .and_then(|p| match kind {
+                Kind::Cover => p.cover_vertical,
+                Kind::Banner => p.galaxy_background_image.or(p.cover_horizontal),
+            })
     }) else {
         return Ok(None);
     };
@@ -308,22 +360,22 @@ pub fn titles_match(title: &str, candidate: &str) -> bool {
     !a.is_empty() && (a == b || strip_edition(title) == strip_edition(candidate))
 }
 
-/// Copy an image the user picked to be the cover for `key`.
-pub fn set_custom(cache: &Path, key: &str, src: &Path) -> Result<(), String> {
+/// Copy an image the user picked to be the cover or banner for `key`.
+pub fn set_custom(cache: &Path, key: &str, kind: Kind, src: &Path) -> Result<(), String> {
     let ext = src.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
     if !IMAGE_EXTS.contains(&ext.as_str()) {
         return Err("Choose a JPG, PNG or WebP image.".into());
     }
     let dir = cache.join("custom");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    clear_custom(cache, key);
-    std::fs::copy(src, dir.join(cache_name(key)).with_extension(ext))
+    clear_custom(cache, key, kind);
+    std::fs::copy(src, dir.join(format!("{}{}", cache_name(key), kind.suffix())).with_extension(ext))
         .map_err(|e| format!("Couldn't copy the image. {}", checkpoint_core::explain::io(&e)))?;
     Ok(())
 }
 
-pub fn clear_custom(cache: &Path, key: &str) {
-    while let Some(p) = custom_cover(cache, key) {
+pub fn clear_custom(cache: &Path, key: &str, kind: Kind) {
+    while let Some(p) = custom_image(cache, key, kind) {
         if std::fs::remove_file(&p).is_err() {
             break;
         }
@@ -386,15 +438,22 @@ mod tests {
             (None, "Frostpunk 2"),
         ];
         for (id, title) in cases {
-            let r = tauri::async_runtime::block_on(find_cover(id, Some(title)));
+            let r = tauri::async_runtime::block_on(find_image(Kind::Cover, id, Some(title)));
             let found = r.as_ref().map(|o| o.as_ref().map(|b| b.len()));
             println!("{title}: {found:?}");
             assert!(matches!(found, Ok(Some(n)) if n > 10_000), "{title}");
         }
-        let gog = tauri::async_runtime::block_on(async { gog_cover(&client().unwrap(), "Cyberpunk 2077").await });
+        let gog = tauri::async_runtime::block_on(async { gog_image(&client().unwrap(), Kind::Cover, "Cyberpunk 2077").await });
         println!("GOG Cyberpunk 2077: {:?}", gog.as_ref().map(|o| o.as_ref().map(|b| b.len())));
         assert!(matches!(gog, Ok(Some(_))));
-        let none = tauri::async_runtime::block_on(find_cover(None, Some("Zzqx Not A Real Game 9481")));
+        for (id, title) in [(Some(1551360), "Forza Horizon 5"), (None, "Hades")] {
+            let r = tauri::async_runtime::block_on(find_image(Kind::Banner, id, Some(title)));
+            println!("banner {title}: {:?}", r.as_ref().map(|o| o.as_ref().map(|b| b.len())));
+            assert!(matches!(r, Ok(Some(n)) if n.len() > 10_000), "banner {title}");
+        }
+        let gog = tauri::async_runtime::block_on(async { gog_image(&client().unwrap(), Kind::Banner, "Cyberpunk 2077").await });
+        assert!(matches!(gog, Ok(Some(_))));
+        let none = tauri::async_runtime::block_on(find_image(Kind::Cover, None, Some("Zzqx Not A Real Game 9481")));
         assert!(matches!(none, Ok(None)));
     }
 
@@ -411,10 +470,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let img = dir.path().join("pic.PNG");
         std::fs::write(&img, b"png").unwrap();
-        assert!(set_custom(dir.path(), "Hades", &dir.path().join("x.txt")).is_err());
-        set_custom(dir.path(), "Hades", &img).unwrap();
+        assert!(set_custom(dir.path(), "Hades", Kind::Cover, &dir.path().join("x.txt")).is_err());
+        set_custom(dir.path(), "Hades", Kind::Cover, &img).unwrap();
         assert!(custom_cover(dir.path(), "Hades").unwrap().ends_with(format!("{}.png", cache_name("Hades"))));
-        clear_custom(dir.path(), "Hades");
+        clear_custom(dir.path(), "Hades", Kind::Cover);
         assert!(custom_cover(dir.path(), "Hades").is_none());
+    }
+
+    #[test]
+    fn banner_and_cover_are_kept_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = dir.path().join("wide.jpg");
+        std::fs::write(&img, b"jpg").unwrap();
+        set_custom(dir.path(), "Hades", Kind::Banner, &img).unwrap();
+        assert!(custom_cover(dir.path(), "Hades").is_none());
+        let banner = custom_image(dir.path(), "Hades", Kind::Banner).unwrap();
+        assert!(banner.ends_with(format!("{}-banner.jpg", cache_name("Hades"))));
+        set_custom(dir.path(), "Hades", Kind::Cover, &img).unwrap();
+        clear_custom(dir.path(), "Hades", Kind::Cover);
+        assert_eq!(custom_image(dir.path(), "Hades", Kind::Banner), Some(banner));
+    }
+
+    #[test]
+    fn banner_is_asked_for_in_the_query() {
+        assert!(Kind::from_query(None) == Kind::Cover);
+        assert!(Kind::from_query(Some("v=3")) == Kind::Cover);
+        assert!(Kind::from_query(Some("banner")) == Kind::Banner);
+        assert!(Kind::from_query(Some("banner&v=3")) == Kind::Banner);
+        assert!(Kind::from_query(Some("v=3&banner")) == Kind::Banner);
     }
 }

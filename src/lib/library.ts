@@ -2,13 +2,15 @@ import type { GameView, Store } from '../api';
 import { storeName } from './format';
 
 /** A sidebar entry: every game, or one launcher. */
-export type Launcher = 'all' | Store;
+export type Launcher = 'all' | 'installed' | Store;
 
 /** Sidebar order. "Added by you" and "Not installed" come last. */
 const ORDER: Store[] = ['steam', 'epic', 'gog', 'ea', 'ubisoft', 'battlenet', 'xbox', 'other', 'manual', 'savesonly'];
 
 export function launcherCounts(games: GameView[]): { value: Launcher; label: string; count: number }[] {
   const out: { value: Launcher; label: string; count: number }[] = [{ value: 'all', label: 'All games', count: games.length }];
+  const installed = games.filter((g) => g.installed).length;
+  if (installed) out.push({ value: 'installed', label: 'Installed', count: installed });
   for (const s of ORDER) {
     const count = games.filter((g) => g.store === s).length;
     if (count) out.push({ value: s, label: storeName(s), count });
@@ -18,7 +20,8 @@ export function launcherCounts(games: GameView[]): { value: Launcher; label: str
 
 export function filterGames(games: GameView[], launcher: Launcher, query: string): GameView[] {
   const q = query.trim().toLowerCase();
-  return games.filter((g) => (launcher === 'all' || g.store === launcher) && (!q || g.title.toLowerCase().includes(q)));
+  const shown = (g: GameView) => launcher === 'all' || (launcher === 'installed' ? g.installed : g.store === launcher);
+  return games.filter((g) => shown(g) && (!q || g.title.toLowerCase().includes(q)));
 }
 
 /** What the bell lists: games waiting for an answer, a backup, or a restore. */

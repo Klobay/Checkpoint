@@ -279,3 +279,53 @@ fn steam_games_launch_by_link_even_without_a_store_id() {
     scanned[0].steam_id = None;
     assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].launch.as_deref(), Some("program"));
 }
+
+#[test]
+fn own_cloud_marks_launchers_that_sync_and_games_a_cloud_overwrote() {
+    let (_dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let mut scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    scanned[0].info.store = Store::Steam;
+    assert!(!build_views(&scanned, &[], &HashMap::new())[0].own_cloud);
+    scanned[0].info.store = Store::Ubisoft;
+    assert!(build_views(&scanned, &[], &HashMap::new())[0].own_cloud);
+    scanned[0].info.store = Store::Steam;
+    let state = crate::vault::SlotState {
+        active: MAIN_SLOT.into(),
+        slots: vec![],
+        switched: None,
+        review: false,
+        settled: None,
+        last_session: None,
+        cloud_replaced: true,
+    };
+    let slots = HashMap::from([(scanned[0].info.key.clone(), state)]);
+    assert!(build_views(&scanned, &[], &slots)[0].own_cloud);
+}
+
+#[test]
+fn last_played_is_when_the_newest_session_ended() {
+    let (_dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].last_played, None);
+    let end = chrono::Utc::now();
+    let state = crate::vault::SlotState {
+        active: MAIN_SLOT.into(),
+        slots: vec![],
+        switched: None,
+        review: false,
+        settled: None,
+        last_session: Some(crate::vault::PlaySession { start: end - chrono::Duration::hours(1), end }),
+        cloud_replaced: false,
+    };
+    let slots = HashMap::from([(scanned[0].info.key.clone(), state)]);
+    assert_eq!(build_views(&scanned, &[], &slots)[0].last_played, Some(end));
+}
+
+#[test]
+fn console_mode_is_off_until_chosen() {
+    assert!(!Settings::default().start_console);
+    let old: Settings = serde_json::from_str(r#"{"retention": 3}"#).unwrap();
+    assert!(!old.start_console);
+}

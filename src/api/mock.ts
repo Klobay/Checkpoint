@@ -226,6 +226,7 @@ const games: GameView[] = seeds.map((s) => {
     installDir: s.installDir ?? null,
     hasArt: s.store !== 'manual',
     customCover: false,
+    customBanner: false,
     roots: (s.roots ?? []).map((p) => ({ template: p.replace(U, '<home>'), path: p })),
     registryKeys: [],
     size: s.status === 'restorable' || s.status === 'noSaves' ? 0 : (s.size ?? 0),
@@ -241,6 +242,13 @@ const games: GameView[] = seeds.map((s) => {
     running: false,
     launch: s.store === 'xbox' || s.store === 'savesonly' || !s.installDir ? null : s.store === 'steam' || s.store === 'epic' ? 'url' : 'program',
     steamCloud: s.store === 'steam' && s.title === 'Elden Ring',
+    lastPlayed:
+      s.title === 'Hades'
+        ? new Date(Date.now() - 3 * 3600_000).toISOString()
+        : s.title === 'Elden Ring'
+          ? new Date(Date.now() - 26 * 3600_000).toISOString()
+          : null,
+    ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
         ? [
@@ -295,6 +303,7 @@ let settings: Settings = {
   downloadArt: true,
   backupDir: null,
   autoUpdateCheck: true,
+  startConsole: false,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -380,6 +389,26 @@ function hash(s: string) {
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;');
 
+/** A wide landscape for the preview's banners, in the cover's colours, with no text. */
+export function mockBanner(title: string): string {
+  const h = hash(title);
+  const hue = h % 360;
+  const hue2 = (hue + 30 + (h % 90)) % 360;
+  const ridge = (y: number, amp: number, seed: number) => {
+    let d = `M0 ${y}`;
+    for (let x = 0; x <= 1920; x += 120) d += ` L${x} ${y - ((hash(title + seed + x) % amp) as number)}`;
+    return d + ' L1920 620 L0 620 Z';
+  };
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1920 620' preserveAspectRatio='xMidYMid slice'>
+<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='hsl(${hue} 40% 26%)'/><stop offset='1' stop-color='hsl(${hue2} 30% 9%)'/></linearGradient></defs>
+<rect width='1920' height='620' fill='url(#g)'/>
+<circle cx='${1100 + (h % 500)}' cy='${200 + (h % 120)}' r='${120 + (h % 60)}' fill='hsl(${hue2} 60% 64%)' opacity='.5'/>
+<path d='${ridge(380, 140, 1)}' fill='hsl(${hue} 25% 17%)'/>
+<path d='${ridge(470, 110, 2)}' fill='hsl(${hue2} 22% 12%)'/>
+<path d='${ridge(560, 70, 3)}' fill='hsl(${hue} 18% 7%)'/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export function mockCover(title: string): string {
   const h = hash(title);
   const hue = h % 360;
@@ -417,6 +446,17 @@ export function mockCover(title: string): string {
 }
 
 export function createMockApi(): Api {
+  const sessionEnd = new Map<string, number>();
+  /** The preview game closed: store the progress, like the app does. */
+  async function endSession(key: string) {
+    const g = games.find((x) => x.key === key)!;
+    sessionEnd.delete(key);
+    g.running = false;
+    g.lastPlayed = new Date().toISOString();
+    g.status = 'changed';
+    await storeBackup(key);
+    sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
+  }
   async function storeBackup(key: string, label: string | null = null): Promise<BackupEntry> {
     const g = games.find((x) => x.key === key)!;
     if (g.status === 'needsReview')
@@ -485,13 +525,18 @@ export function createMockApi(): Api {
         g.running = true;
         libraryChanged();
       }, 1500);
-      setTimeout(async () => {
-        g.running = false;
-        g.status = 'changed';
-        await storeBackup(key);
-        sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
-      }, 9000);
+      sessionEnd.set(
+        key,
+        window.setTimeout(() => endSession(key), 9000),
+      );
       return { kind: 'launched' };
+    },
+    async stopGame(key) {
+      const g = games.find((x) => x.key === key)!;
+      if (!g.running) return 0;
+      window.clearTimeout(sessionEnd.get(key));
+      setTimeout(() => endSession(key), 600);
+      return 1;
     },
     async programCandidates(key) {
       return candidatesOf(games.find((x) => x.key === key)!);
@@ -759,6 +804,7 @@ export function createMockApi(): Api {
         installDir,
         hasArt: false,
         customCover: false,
+        customBanner: false,
         roots: saveDirs.map((p) => ({ template: p, path: p })),
         registryKeys: [],
         size: 12_000,
@@ -774,6 +820,8 @@ export function createMockApi(): Api {
         running: false,
         launch: installDir ? 'program' : null,
         steamCloud: false,
+        lastPlayed: null,
+        ownCloud: false,
         suggestions: [],
       });
       return payload();
@@ -1003,17 +1051,24 @@ export function createMockApi(): Api {
       if (g?.customCover) return mockCover(`${g.title} ★`);
       return g && g.hasArt ? mockCover(g.title) : 'data:,missing';
     },
-    async setCover(key) {
+    bannerUrl(key) {
+      const g = games.find((x) => x.key === key);
+      if (g?.customBanner) return mockBanner(`${g.title} ★`);
+      return g && g.hasArt ? mockBanner(g.title) : 'data:,missing';
+    },
+    async setCover(key, _path, banner = false) {
       await wait(200);
       const g = games.find((x) => x.key === key);
-      if (g) g.customCover = true;
+      if (g && banner) g.customBanner = true;
+      else if (g) g.customCover = true;
       libraryChanged();
       return payload();
     },
-    async resetCover(key) {
+    async resetCover(key, banner = false) {
       await wait(200);
       const g = games.find((x) => x.key === key);
-      if (g) g.customCover = false;
+      if (g && banner) g.customBanner = false;
+      else if (g) g.customCover = false;
       libraryChanged();
       return payload();
     },
@@ -1107,6 +1162,9 @@ export function createMockApi(): Api {
     onSavesSuggested() {
       return () => {};
     },
+    onCloudReplaced() {
+      return () => {};
+    },
     onBatchStep(cb) {
       batchSubs.add(cb);
       return () => batchSubs.delete(cb);
@@ -1114,7 +1172,7 @@ export function createMockApi(): Api {
     onFileDrop() {
       return () => {};
     },
-    window: { minimize() {}, toggleMaximize() {}, close() {} },
+    window: { minimize() {}, toggleMaximize() {}, close() {}, setFullscreen() {} },
   };
   return api;
 }

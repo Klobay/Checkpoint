@@ -14,6 +14,7 @@ import { SettingsScreen } from '../screens/Settings/Settings';
 import { RestoreWizard } from '../features/restore/RestoreWizard';
 import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
+import { ConsoleMode } from '../features/console/Console';
 import { screenVariants } from '../lib/motion';
 import { getExpandOrigin, screenTransition } from '../lib/expand';
 
@@ -36,16 +37,21 @@ export function App() {
   const [intro, setIntro] = useState<Intro>(() => (prefersReduced() ? 'done' : 'splash'));
   const reveal = useCallback(() => setIntro('reveal'), []);
   const finish = useCallback(() => setIntro('done'), []);
-  const { route, prevRoute, navigate, selectedKey } = useApp();
+  const { route, prevRoute, navigate, selectedKey, consoleMode, setConsoleMode } = useApp();
   const reduced = useReducedMotion() ?? false;
   const t = screenTransition(route, prevRoute, selectedKey, getExpandOrigin(), reduced);
   // Growing or shrinking a game's page: both screens stay up, the page on top.
   const layered = t.kind === 'expand' || t.kind === 'collapse';
   const Screen = SCREENS[route];
 
-  // Ctrl+1 and Ctrl+2 jump between the Library and Settings.
+  // Ctrl+1 and Ctrl+2 jump between the Library and Settings; F11 opens or leaves console mode.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F11' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        setConsoleMode(!consoleMode);
+        return;
+      }
       if (!e.ctrlKey || e.altKey || e.shiftKey) return;
       const i = Number(e.key) - 1;
       if (i >= 0 && i < KEYS.length) {
@@ -55,12 +61,14 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [navigate]);
+  }, [navigate, consoleMode, setConsoleMode]);
 
   return (
     <MotionConfig reducedMotion="user">
       <motion.div
         className="shell"
+        // Behind console mode: out of reach of the keyboard and screen readers.
+        inert={consoleMode}
         initial={false}
         animate={
           intro === 'splash'
@@ -93,6 +101,7 @@ export function App() {
           </AnimatePresence>
         </div>
       </motion.div>
+      <ConsoleMode />
       <RestoreWizard />
       <AddGameDialog />
       <ConfirmDialog />

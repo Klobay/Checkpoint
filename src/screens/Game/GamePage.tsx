@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChangeProgram, PlayButton } from '../../features/play/PlayButton';
 import { canPlay, CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
-import { ArrowLeft, FolderPlus, ImageIcon, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
+import { ArrowLeft, FolderPlus, Info, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
@@ -11,11 +11,12 @@ import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
 import { Cover } from '../../components/Cover';
+import { Banner } from '../../components/Banner';
+import { useImageMenu } from '../../features/art/ImageMenu';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { RemoveGame } from './RemoveGame';
 import { SaveLocations } from './SaveLocations';
-import { errorText } from '../../lib/errors';
 import { EXPAND } from '../../lib/motion';
 import { flip, getExpandOrigin, type ScreenTransition } from '../../lib/expand';
 
@@ -55,6 +56,7 @@ export function GamePage() {
 function GameBody({ game }: { game: GameView }) {
   const { backup, backingUp, openRestore, openAddGame, navigate, launcher, lib, progress } = useApp();
   const [flash, showFlash] = useDoneFlash();
+  const images = useImageMenu(game);
   const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
   // Escape or Backspace (outside text fields and dialogs) goes back to the list.
@@ -114,17 +116,17 @@ function GameBody({ game }: { game: GameView }) {
 
   return (
     <div className="game-page">
-      {/* The cover, blurred, as a soft light behind the page header. */}
       <ExpandVeil game={game} />
+      {/* The game's banner behind the page header (right-click the header to change it). */}
       <div className="game-backdrop" aria-hidden="true">
-        <Cover game={game} eager />
+        <Banner game={game} />
       </div>
       <button className="back-link" onClick={() => navigate('library')}>
         <ArrowLeft size={15} />
         {backTo}
       </button>
-      <header className="game-hero">
-        <HeroCover game={game} />
+      <header className="game-hero" onContextMenu={images.open('banner')}>
+        <HeroCover game={game} onContextMenu={images.open('cover')} />
         <div className="game-hero-info">
           <div className="detail-source">
             <span>{storeName(game.store)}</span>
@@ -184,8 +186,6 @@ function GameBody({ game }: { game: GameView }) {
 
           <SaveLocations game={game} />
 
-          <CoverControls game={game} />
-
           {game.store === 'xbox' && (
             <div className="callout callout-info">
               <Info size={16} />
@@ -194,50 +194,7 @@ function GameBody({ game }: { game: GameView }) {
           )}
         </aside>
       </div>
-    </div>
-  );
-}
-
-/** Pick an image for the cover, or go back to the one found online. */
-function CoverControls({ game }: { game: GameView }) {
-  const { api, bumpCover, toast } = useApp();
-  const [busy, setBusy] = useState(false);
-  const run = async (work: () => Promise<unknown>, done: string) => {
-    setBusy(true);
-    try {
-      await work();
-      bumpCover(game.key);
-      toast({ tone: 'success', title: done });
-    } catch (e) {
-      toast({ tone: 'danger', title: "Couldn't change the cover", detail: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const change = async () => {
-    const path = await api.pickImage();
-    if (path) await run(() => api.setCover(game.key, path), 'Cover changed');
-  };
-  return (
-    <div className="cover-controls">
-      <h3 className="section-label">Cover</h3>
-      <p className="faint">{game.customCover ? 'Using an image you picked.' : 'Found online by store ID or name. Pick your own if it looks wrong.'}</p>
-      <div className="button-row">
-        <Button size="sm" icon={<ImageIcon size={14} />} onClick={change} disabled={busy}>
-          Change cover…
-        </Button>
-        {game.customCover && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Undo2 size={14} />}
-            onClick={() => run(() => api.resetCover(game.key), 'Using the cover found online')}
-            disabled={busy}
-          >
-            Use the found cover
-          </Button>
-        )}
-      </div>
+      {images.menu}
     </div>
   );
 }
@@ -246,7 +203,7 @@ function CoverControls({ game }: { game: GameView }) {
  * The page grows out of the card that was clicked; this cover travels from the
  * card's spot to its own while that happens, and back again on the way out.
  */
-function HeroCover({ game }: { game: GameView }) {
+function HeroCover({ game, onContextMenu }: { game: GameView; onContextMenu(e: React.MouseEvent): void }) {
   const { prevRoute } = useApp();
   const el = useRef<HTMLDivElement>(null);
 
@@ -266,6 +223,7 @@ function HeroCover({ game }: { game: GameView }) {
     <motion.div
       ref={el}
       className="game-hero-art"
+      onContextMenu={onContextMenu}
       variants={{
         // Leaving for the Library: land back on the card as the page shrinks into it.
         gone: (t?: ScreenTransition) => {

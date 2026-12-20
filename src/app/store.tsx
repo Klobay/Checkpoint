@@ -80,6 +80,9 @@ interface Ctx {
   /** Per-game counter bumped when a cover changes, so cached images reload. */
   coverVersions: Record<string, number>;
   bumpCover(key: string): void;
+  /** Console mode: full screen, for a controller. */
+  consoleMode: boolean;
+  setConsoleMode(on: boolean): void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -122,6 +125,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
   const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
   const [backupsVersion, setBackupsVersion] = useState(0);
   const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
+  const [consoleMode, setConsoleMode] = useState(false);
   const bumpCover = useCallback((key: string) => setCoverVersions((v) => ({ ...v, [key]: (v[key] ?? 0) + 1 })), []);
   const toastId = useRef(0);
   const progressTimer = useRef<number | undefined>(undefined);
@@ -212,6 +216,10 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       if (p) openFileRef.current(p);
     });
     api.pendingUpdate().then((u) => u && setUpdate(u));
+    api
+      .getSettings()
+      .then((s) => s.startConsole && setConsoleMode(true))
+      .catch(() => {});
     const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
     const offSaved = api.onSessionSaved((s) => {
@@ -221,6 +229,14 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
     const offFailed = api.onSessionFailed((s) => toast({ tone: 'danger', title: `Couldn't save progress in ${s.title}`, detail: s.error }));
     const offSuggested = api.onSavesSuggested((s) => {
       toast({ tone: 'info', title: `Checkpoint found where ${s.title} saves`, detail: "Check it on the game's page." });
+      refresh();
+    });
+    const offCloud = api.onCloudReplaced((c) => {
+      toast({
+        tone: 'danger',
+        title: `${c.title}'s cloud put back ${c.other}`,
+        detail: `Your ${c.played} progress is safe in Checkpoint. Quit now: if you keep playing, you're playing ${c.other}.`,
+      });
       refresh();
     });
     const offProg = api.onProgress((p) => {
@@ -233,6 +249,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       offSaved();
       offFailed();
       offSuggested();
+      offCloud();
       offUpdate();
       offProg();
     };
@@ -268,6 +285,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setUpdate,
       coverVersions,
       bumpCover,
+      consoleMode,
+      setConsoleMode,
       addGame,
       openAddGame: setAddGame,
       confirm,
@@ -305,6 +324,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       backupsVersion,
       coverVersions,
       bumpCover,
+      consoleMode,
     ],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

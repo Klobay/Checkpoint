@@ -1,13 +1,16 @@
-import { Minus, Square, X } from 'lucide-react';
+import { Gamepad2, Minus, Square, X } from 'lucide-react';
 import { useApp } from './store';
 import { Bell } from '../features/notifications/Bell';
 
-/** Frameless window chrome: an empty drag area with the bell and the window buttons on the right. */
+/** Frameless window chrome: an empty drag area with console mode, the bell and the window buttons on the right. */
 export function TitleBar() {
-  const { api } = useApp();
+  const { api, setConsoleMode } = useApp();
   return (
     <div className="titlebar" data-tauri-drag-region onDoubleClick={(e) => e.target === e.currentTarget && api.window.toggleMaximize()}>
       <div className="titlebar-tools">
+        <button className="icon-btn" onClick={() => setConsoleMode(true)} aria-label="Console mode" title="Console mode (F11)">
+          <Gamepad2 size={18} strokeWidth={1.8} />
+        </button>
         <Bell />
       </div>
       <div className="titlebar-caption">

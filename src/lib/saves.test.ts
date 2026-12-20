@@ -29,19 +29,24 @@ describe('saveMeta', () => {
 
 describe('switchMessage', () => {
   it('explains what happens to both saves', () => {
-    const m = switchMessage({ title: 'Hades', store: 'epic', steamCloud: false }, 'Main save', 'Mid-game');
+    const m = switchMessage({ title: 'Hades', store: 'epic', steamCloud: false, ownCloud: false }, 'Main save', 'Mid-game');
     expect(m).toContain('Your progress in Main save is kept');
     expect(m).toContain('Mid-game');
     expect(m).toContain('Close Hades');
     expect(m).not.toContain('Steam');
   });
   it('mentions Steam Cloud for games it syncs', () => {
-    const m = switchMessage({ title: 'Elden Ring', store: 'steam', steamCloud: true }, 'Endgame', 'Mid-game');
+    const m = switchMessage({ title: 'Elden Ring', store: 'steam', steamCloud: true, ownCloud: false }, 'Endgame', 'Mid-game');
     expect(m).toContain('If Steam asks which files to keep, choose the ones on this PC.');
     expect(m).toContain('If you also play on another PC or Steam Deck, let it sync first.');
   });
   it('leaves Steam Cloud out for Steam games it does not sync', () => {
-    const m = switchMessage({ title: 'Tiny Courier', store: 'steam', steamCloud: false }, 'Main save', 'Mid-game');
+    const m = switchMessage({ title: 'Tiny Courier', store: 'steam', steamCloud: false, ownCloud: false }, 'Main save', 'Mid-game');
     expect(m).not.toContain('Steam');
+  });
+  it('warns about a game that keeps saves in its own cloud', () => {
+    const m = switchMessage({ title: 'Forza Horizon 5', store: 'steam', steamCloud: true, ownCloud: true }, 'Main save', 'Second account');
+    expect(m).toContain("Forza Horizon 5 also keeps saves in its own cloud, which can put back the save you're leaving.");
+    expect(m).toContain('Turn off cloud saves in the game first');
   });
 });

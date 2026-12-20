@@ -137,6 +137,7 @@ pub fn run() {
             commands::startup_archive,
             saves::list_saves,
             play::play_game,
+            play::stop_game,
             play::program_candidates_of,
             play::chosen_program,
             play::set_program,

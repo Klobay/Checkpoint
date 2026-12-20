@@ -79,6 +79,20 @@ pub fn running_games(programs: &[PathBuf], games: &[(String, PathBuf)]) -> HashS
         .collect()
 }
 
+/// Stop a game: end every running program from its install folder `dir`.
+/// Returns how many programs were ended.
+pub fn stop_game(platform: &dyn crate::platform::Platform, dir: &std::path::Path) -> usize {
+    // Never a whole drive (a game added by hand could point there): that would end everything.
+    let folders = dir.components().filter(|c| matches!(c, std::path::Component::Normal(n) if !n.to_string_lossy().ends_with(':'))).count();
+    if folders == 0 {
+        return 0;
+    }
+    let mut programs = platform.running_programs();
+    programs.retain(|p| is_inside(p, dir));
+    programs.dedup();
+    programs.iter().filter(|p| platform.stop_program(p)).count()
+}
+
 #[cfg(test)]
 #[path = "sessions_tests.rs"]
 mod tests;

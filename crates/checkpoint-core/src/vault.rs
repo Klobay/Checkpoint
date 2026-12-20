@@ -110,6 +110,10 @@ pub struct SlotState {
     /// The newest time the game was seen being played.
     #[serde(default)]
     pub last_session: Option<PlaySession>,
+    /// A cloud (the game's or its launcher's) once put back a save the player switched
+    /// away from: switching warns about it.
+    #[serde(default)]
+    pub cloud_replaced: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,6 +153,8 @@ struct GameSlots {
     settled: Option<Settled>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_session: Option<PlaySession>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    cloud_replaced: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -643,6 +649,7 @@ impl Vault {
                 review: state.review,
                 settled: state.settled.clone(),
                 last_session: state.last_session.clone(),
+                cloud_replaced: state.cloud_replaced,
             },
         );
         let tmp = self.root.join("slots.json.partial");
@@ -679,7 +686,8 @@ impl Vault {
 
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
-        let (switched, review, settled, last_session) = (stored.switched, stored.review, stored.settled, stored.last_session);
+        let (switched, review, settled, last_session, cloud_replaced) =
+            (stored.switched, stored.review, stored.settled, stored.last_session, stored.cloud_replaced);
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -706,7 +714,7 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        SlotState { active, slots, switched, review, settled, last_session }
+        SlotState { active, slots, switched, review, settled, last_session, cloud_replaced }
     }
 
     fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
@@ -741,6 +749,10 @@ impl Vault {
     }
 
     /// Keep the newest play session of a game.
+    pub fn mark_cloud_replaced(&self, game_key: &str) -> Result<()> {
+        self.update_state(game_key, |s| s.cloud_replaced = true)
+    }
+
     pub fn record_session(&self, game_key: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<()> {
         self.update_state(game_key, |s| s.last_session = Some(PlaySession { start, end }))
     }

@@ -440,15 +440,6 @@ kbd {
 .location-note {
   font-size: 12.5px;
 }
-.cover-controls {
-  margin-top: 24px;
-  display: grid;
-  gap: 8px;
-}
-.cover-controls p {
-  margin: 0;
-  font-size: 13px;
-}
 .detail-info > .callout {
   margin-top: 16px;
 }
@@ -1351,13 +1342,38 @@ kbd {
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 35%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 35%, transparent 100%);
 }
+.game-backdrop .banner,
 .game-backdrop .cover {
   position: absolute;
+  inset: 0;
+}
+/* No banner (yet): the cover, blurred, as a soft light behind the header. */
+.game-backdrop .cover {
   inset: -80px;
   border-radius: 0;
   filter: blur(70px) saturate(130%);
   opacity: 0.42;
   transform: scale(1.1);
+}
+.banner-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  opacity: 0;
+  transition: opacity var(--t-slow) var(--ease);
+}
+.banner-image.is-loaded {
+  opacity: 0.62;
+}
+/* Darker on the left, where the title and buttons sit. */
+.banner.has-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.55) 0, rgba(0, 0, 0, 0.15) 60%, transparent 100%);
 }
 .back-link {
   justify-self: start;
