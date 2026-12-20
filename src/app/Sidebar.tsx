@@ -30,7 +30,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="brand" data-tauri-drag-region>
-        <img src={logo} alt="" width={24} height={24} draggable={false} />
+        <img src={logo} alt="" width={23} height={23} draggable={false} />
         <span className="wordmark">CHECKPOINT</span>
       </div>
       <nav className="nav" aria-label="Main">
