@@ -8,9 +8,15 @@ export function saveMeta(s: SaveView, now = Date.now()): string {
 }
 
 /** Body of the switch confirmation. */
-export function switchMessage(game: { title: string; store: Store; steamCloud: boolean }, from: string, to: string): string {
-  const base = `Your progress in ${from} is kept, then the game's save folder is set to ${to} exactly as it was. ` + `Close ${game.title} before switching.`;
-  return game.steamCloud
-    ? `${base} If you also play on another PC or Steam Deck, let it sync first. ` + 'If Steam asks which files to keep, choose the ones on this PC.'
-    : base;
+export function switchMessage(game: { title: string; store: Store; steamCloud: boolean; ownCloud: boolean }, from: string, to: string): string {
+  let m = `Your progress in ${from} is kept, then the game's save folder is set to ${to} exactly as it was. ` + `Close ${game.title} before switching.`;
+  if (game.steamCloud) {
+    m += ' If you also play on another PC or Steam Deck, let it sync first. ' + 'If Steam asks which files to keep, choose the ones on this PC.';
+  }
+  if (game.ownCloud) {
+    m +=
+      ` ${game.title} also keeps saves in its own cloud, which can put back the save you're leaving. ` +
+      'Turn off cloud saves in the game first. Checkpoint warns you if it happens.';
+  }
+  return m;
 }

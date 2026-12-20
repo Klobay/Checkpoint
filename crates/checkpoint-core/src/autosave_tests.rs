@@ -196,3 +196,60 @@ fn switching_back_after_settle_stores_no_copy() {
     do_switch(&env, MAIN_SLOT);
     assert_eq!(env.vault.list().unwrap().len(), before, "Mid-game was unchanged: nothing new to keep");
 }
+
+/// Main = {a "main-a", b "main-b", cfg "same"}; Other = {a "o-a", b "o-b", cfg "same"}.
+/// Main is being played.
+fn two_saves() -> (Env, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("Users/Ana");
+    let env = Env {
+        folder: home.join("AppData/Roaming/Studio/Game"),
+        ctx: PathContext { app_data: Some(home.join("AppData/Roaming")), home: Some(home.clone()), ..Default::default() },
+        vault: Vault::open(&dir.path().join("Vault")).unwrap(),
+        _dir: dir,
+    };
+    set_folder(&env, &[("a.sav", "o-a"), ("b.sav", "o-b"), ("cfg.ini", "same")]);
+    let other = env.vault.create_slot(KEY, "Other").unwrap();
+    backup(&env, Some(&other.id));
+    set_folder(&env, &[("a.sav", "main-a"), ("b.sav", "main-b"), ("cfg.ini", "same")]);
+    backup(&env, Some(MAIN_SLOT));
+    (env, other.id)
+}
+
+#[test]
+fn other_save_put_back_by_a_cloud_is_claimed() {
+    let (env, other) = two_saves();
+    set_folder(&env, &[("a.sav", "o-a"), ("b.sav", "o-b"), ("cfg.ini", "same")]);
+    assert_eq!(claimed_by(&env.vault, KEY, &live(&env)).unwrap(), Some(other));
+}
+
+#[test]
+fn more_files_like_another_save_is_a_claim() {
+    // The cloud put the other save back, then the game saved a little.
+    let (env, other) = two_saves();
+    set_folder(&env, &[("a.sav", "o-a"), ("b.sav", "o-b, further"), ("cfg.ini", "same")]);
+    assert_eq!(claimed_by(&env.vault, KEY, &live(&env)).unwrap(), Some(other));
+}
+
+#[test]
+fn progress_in_the_played_save_is_not_claimed() {
+    let (env, _other) = two_saves();
+    set_folder(&env, &[("a.sav", "main-a2"), ("b.sav", "main-b2"), ("cfg.ini", "same")]);
+    assert_eq!(claimed_by(&env.vault, KEY, &live(&env)).unwrap(), None);
+    set_folder(&env, &[("a.sav", "main-a"), ("b.sav", "main-b2"), ("cfg.ini", "same")]);
+    assert_eq!(claimed_by(&env.vault, KEY, &live(&env)).unwrap(), None);
+}
+
+#[test]
+fn shared_identical_file_is_not_a_claim() {
+    let (env, _other) = two_saves();
+    set_folder(&env, &[("a.sav", "new"), ("b.sav", "new"), ("cfg.ini", "same")]);
+    assert_eq!(claimed_by(&env.vault, KEY, &live(&env)).unwrap(), None);
+}
+
+#[test]
+fn unrelated_files_are_not_claimed() {
+    let (env, _mid) = env();
+    set_folder(&env, &[("a.sav", "anything")]);
+    assert_eq!(claimed_by(&env.vault, KEY, &live(&env)).unwrap(), None);
+}

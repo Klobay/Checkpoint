@@ -279,3 +279,26 @@ fn steam_games_launch_by_link_even_without_a_store_id() {
     scanned[0].steam_id = None;
     assert_eq!(build_views(&scanned, &[], &HashMap::new())[0].launch.as_deref(), Some("program"));
 }
+
+#[test]
+fn own_cloud_marks_launchers_that_sync_and_games_a_cloud_overwrote() {
+    let (_dir, p, m) = setup();
+    let idx = ManifestIndex::new(&m);
+    let mut scanned = scan(&p, &m, &idx, &Settings::default(), &[], &mut |_| {});
+    scanned[0].info.store = Store::Steam;
+    assert!(!build_views(&scanned, &[], &HashMap::new())[0].own_cloud);
+    scanned[0].info.store = Store::Ubisoft;
+    assert!(build_views(&scanned, &[], &HashMap::new())[0].own_cloud);
+    scanned[0].info.store = Store::Steam;
+    let state = crate::vault::SlotState {
+        active: MAIN_SLOT.into(),
+        slots: vec![],
+        switched: None,
+        review: false,
+        settled: None,
+        last_session: None,
+        cloud_replaced: true,
+    };
+    let slots = HashMap::from([(scanned[0].info.key.clone(), state)]);
+    assert!(build_views(&scanned, &[], &slots)[0].own_cloud);
+}

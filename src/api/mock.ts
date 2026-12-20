@@ -241,6 +241,7 @@ const games: GameView[] = seeds.map((s) => {
     running: false,
     launch: s.store === 'xbox' || s.store === 'savesonly' || !s.installDir ? null : s.store === 'steam' || s.store === 'epic' ? 'url' : 'program',
     steamCloud: s.store === 'steam' && s.title === 'Elden Ring',
+    ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
         ? [
@@ -774,6 +775,7 @@ export function createMockApi(): Api {
         running: false,
         launch: installDir ? 'program' : null,
         steamCloud: false,
+        ownCloud: false,
         suggestions: [],
       });
       return payload();
@@ -1105,6 +1107,9 @@ export function createMockApi(): Api {
       return () => {};
     },
     onSavesSuggested() {
+      return () => {};
+    },
+    onCloudReplaced() {
       return () => {};
     },
     onBatchStep(cb) {

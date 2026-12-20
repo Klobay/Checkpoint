@@ -40,6 +40,8 @@ export interface GameView {
   launch: 'url' | 'program' | null;
   /** Steam Cloud keeps this game's saves. */
   steamCloud: boolean;
+  /** The game or its launcher keeps saves in its own cloud. */
+  ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
   suggestions: SaveSuggestion[];
 }
@@ -72,6 +74,14 @@ export interface SessionFailed {
 }
 
 /** Checkpoint found where a game saves after it closed. */
+export interface CloudReplaced {
+  title: string;
+  /** The save being played. */
+  played: string;
+  /** The save whose files came back. */
+  other: string;
+}
+
 export interface SavesSuggested {
   title: string;
 }
@@ -395,6 +405,7 @@ export interface Api {
   onSessionSaved(cb: (s: SessionSaved) => void): () => void;
   onSessionFailed(cb: (s: SessionFailed) => void): () => void;
   onSavesSuggested(cb: (s: SavesSuggested) => void): () => void;
+  onCloudReplaced(cb: (s: CloudReplaced) => void): () => void;
   onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void };

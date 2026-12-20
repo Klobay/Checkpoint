@@ -37,6 +37,8 @@ pub struct AppState {
     pub sessions: Mutex<checkpoint_core::sessions::Tracker>,
     /// A game Play started, and when: checked often until it shows up.
     pub play_pending: Mutex<Option<(String, std::time::Instant)>>,
+    /// Games that just started, watched for a cloud putting back another save.
+    pub cloud_watch: Mutex<std::collections::HashMap<String, crate::sessions::CloudWatch>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -80,6 +82,7 @@ impl AppState {
             last_check: Mutex::new(None),
             sessions: Mutex::new(Default::default()),
             play_pending: Mutex::new(None),
+            cloud_watch: Mutex::new(Default::default()),
             startup_archive: Mutex::new(
                 std::env::args_os()
                     .skip(1)

@@ -116,6 +116,7 @@ async function createTauriApi(): Promise<Api> {
     onSessionSaved: (cb) => sub('session-saved', cb),
     onSessionFailed: (cb) => sub('session-failed', cb),
     onSavesSuggested: (cb) => sub('saves-suggested', cb),
+    onCloudReplaced: (cb) => sub('cloud-replaced', cb),
     onBatchStep: (cb) => sub('backup-batch', cb),
     onFileDrop: (cb) => {
       let off: (() => void) | null = null;

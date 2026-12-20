@@ -420,6 +420,10 @@ pub struct GameView {
     /// Steam Cloud keeps this game's saves (filled in by the app).
     #[serde(default)]
     pub steam_cloud: bool,
+    /// The game or its launcher keeps saves in its own cloud, which can put back a save
+    /// the player switched away from.
+    #[serde(default)]
+    pub own_cloud: bool,
     /// Folders that may be this game's saves, for the user to confirm (filled in by the app).
     #[serde(default)]
     pub suggestions: Vec<crate::find::suggestions::SaveSuggestion>,
@@ -429,6 +433,9 @@ pub struct GameView {
 /// including games known only from their backups.
 /// `slots` holds each game's saves; games missing from it have only the main save.
 pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &HashMap<String, SlotState>) -> Vec<GameView> {
+    let own_cloud = |key: &str, store: Store| {
+        matches!(store, Store::Ea | Store::Ubisoft | Store::BattleNet | Store::Xbox) || slots.get(key).is_some_and(|s| s.cloud_replaced)
+    };
     let active_of = |key: &str| slots.get(key).map(|s| s.active.clone()).unwrap_or_else(|| MAIN_SLOT.to_string());
     let save_info = |key: &str| match slots.get(key) {
         Some(s) => (
@@ -499,6 +506,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                     crate::launch::launch_kind(g.info.store, id.as_deref(), &g.info.install_dir).map(String::from)
                 },
                 steam_cloud: false,
+                own_cloud: own_cloud(&g.info.key, g.info.store),
                 suggestions: Vec::new(),
             }
         })
@@ -534,6 +542,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             running: false,
             launch: None,
             steam_cloud: false,
+            own_cloud: own_cloud(key, Store::SavesOnly),
             suggestions: Vec::new(),
         });
     }

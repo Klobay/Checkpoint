@@ -223,6 +223,14 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       toast({ tone: 'info', title: `Checkpoint found where ${s.title} saves`, detail: "Check it on the game's page." });
       refresh();
     });
+    const offCloud = api.onCloudReplaced((c) => {
+      toast({
+        tone: 'danger',
+        title: `${c.title}'s cloud put back ${c.other}`,
+        detail: `Your ${c.played} progress is safe in Checkpoint. Quit now: if you keep playing, you're playing ${c.other}.`,
+      });
+      refresh();
+    });
     const offProg = api.onProgress((p) => {
       setProgress(p);
       window.clearTimeout(progressTimer.current);
@@ -233,6 +241,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       offSaved();
       offFailed();
       offSuggested();
+      offCloud();
       offUpdate();
       offProg();
     };

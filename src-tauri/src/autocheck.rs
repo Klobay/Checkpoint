@@ -59,7 +59,29 @@ impl AppState {
         let played = state.switched.as_ref().is_some_and(|m| self.played_since(game, m));
         match autosave::decide(vault, key, saves, played) {
             Ok(AutoAction::Nothing) => Reconciled::UpToDate,
-            Ok(AutoAction::Backup) | Err(_) => Reconciled::Ready,
+            Ok(AutoAction::Backup) => match autosave::claimed_by(vault, key, saves) {
+                // Another save's files came back (a game's or launcher's cloud): storing
+                // them would overwrite the save being played with someone else's progress.
+                Ok(Some(other)) => {
+                    let name = |id: &str| state.slots.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default();
+                    let (active, other) = (name(&state.active), name(&other));
+                    let _ = vault.set_review(key, true);
+                    let _ = vault.mark_cloud_replaced(key);
+                    self.activity(
+                        ActivityKind::Error,
+                        &format!("Which save is {title}?"),
+                        &format!(
+                            "{title}'s save folder holds mostly {other}'s files, but {active} is the save being played. \
+                             A cloud (the game's or the launcher's) probably put {other} back. Nothing was stored, so \
+                             {active} is safe. Open {title} in Checkpoint and choose which save the files belong to."
+                        ),
+                        false,
+                    );
+                    Reconciled::Review
+                }
+                _ => Reconciled::Ready,
+            },
+            Err(_) => Reconciled::Ready,
             Ok(AutoAction::Recognised(id)) => {
                 let name = state.slots.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default();
                 let _ = vault.set_active(key, &id);
