@@ -80,3 +80,12 @@ fn stop_with_nothing_running_stops_nothing() {
     assert_eq!(stop_game(&p, std::path::Path::new("")), 0);
     assert!(p.stopped.lock().unwrap().is_empty());
 }
+
+#[test]
+fn stop_never_ends_everything_on_a_drive() {
+    let mut p = crate::platform::FakePlatform::default();
+    p.running = vec![PathBuf::from("C:/Windows/explorer.exe"), PathBuf::from("C:/Game.exe")];
+    assert_eq!(stop_game(&p, std::path::Path::new("C:/")), 0);
+    assert_eq!(stop_game(&p, std::path::Path::new("/")), 0);
+    assert!(p.stopped.lock().unwrap().is_empty());
+}
