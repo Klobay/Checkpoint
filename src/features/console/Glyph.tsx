@@ -7,7 +7,7 @@ const XBOX: Record<Face, { label: string; color: string }> = {
   x: { label: 'X', color: '#2f7fe2' },
   y: { label: 'Y', color: '#f2b51d' },
 };
-const KEYS: Partial<Record<Action, string>> = { a: 'Enter', b: 'Esc', x: 'P', lb: 'Q', rb: 'E', menu: 'M', left: '←', right: '→', up: '↑', down: '↓' };
+const KEYS: Partial<Record<Action, string>> = { a: 'Enter', b: 'Esc', x: 'P', y: 'S', lb: 'Q', rb: 'E', menu: 'M', left: '←', right: '→', up: '↑', down: '↓' };
 
 /** PlayStation's face buttons: cross, circle, square, triangle. */
 function PsShape({ face }: { face: Face }) {

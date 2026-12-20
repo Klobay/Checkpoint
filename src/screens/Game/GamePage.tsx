@@ -1,17 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChangeProgram, PlayButton } from '../../features/play/PlayButton';
-import { canPlay, CLOSE_FIRST } from '../../features/play/play';
+import { PlayButton, useChangeProgram } from '../../features/play/PlayButton';
+import { CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
-import { ArrowLeft, FolderPlus, Info, RotateCcw, Save } from 'lucide-react';
+import { AppWindow, ArrowLeft, FolderPlus, Info, MoreHorizontal, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
 import { Button } from '../../components/Button';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
+import { PopupMenu, type PopupItem } from '../../components/PopupMenu';
+import { Spinner } from '../../components/Spinner';
+import { gameActions } from '../../lib/gameActions';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
 import { Cover } from '../../components/Cover';
 import { Banner } from '../../components/Banner';
+import { GameLogo } from '../../components/GameLogo';
 import { useImageMenu } from '../../features/art/ImageMenu';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
@@ -80,39 +84,49 @@ function GameBody({ game }: { game: GameView }) {
 
   const restoreLatest = () => latest && openRestore({ archive: latest.path, mode: 'vault', gameKey: game.key });
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
-  // When the game can be played and its saves are on disk, Play is the main action.
-  const playFirst = canPlay(game) && ['protected', 'changed', 'neverBackedUp'].includes(game.status);
-  const primary =
-    game.status === 'restorable' ? (
-      <Button
-        variant="primary"
-        icon={<RotateCcw size={16} />}
-        onClick={restoreLatest}
-        disabled={!latest || game.running}
-        title={game.running ? CLOSE_FIRST : undefined}
-      >
+  const changeProgram = useChangeProgram(game);
+  const actions = gameActions(game);
+  const runBackup = async () => {
+    const r = await backup(game);
+    if (r !== 'unchanged') showFlash(r === 'saved' ? 'success' : 'error');
+  };
+  const closeFirst = game.running ? CLOSE_FIRST : undefined;
+
+  const main =
+    actions.main === 'restoreLatest' ? (
+      <Button variant="primary" icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest || game.running} title={closeFirst}>
         Restore latest backup
       </Button>
-    ) : game.status === 'needsReview' ? null : game.status === 'noSaves' ? (
+    ) : actions.main === 'addSaveFolder' ? (
       <Button variant="primary" icon={<FolderPlus size={16} />} onClick={addFolder}>
         Add save folder
       </Button>
-    ) : (
+    ) : actions.main === 'backup' ? (
       <ProgressButton
         phase={busy ? 'running' : (flash ?? 'idle')}
         progress={progress?.op === 'backup' && progress.label === game.title ? progress.done / Math.max(1, progress.total) : null}
         icon={<Save size={16} />}
-        variant={playFirst ? 'secondary' : 'primary'}
+        variant="primary"
         runningLabel={`Backing up ${game.title}`}
         doneLabel={`${game.title} backed up`}
-        onClick={async () => {
-          const r = await backup(game);
-          if (r !== 'unchanged') showFlash(r === 'saved' ? 'success' : 'error');
-        }}
+        onClick={runBackup}
       >
         Back up now
       </ProgressButton>
-    );
+    ) : null;
+
+  const more: PopupItem[] = actions.menu.map((a) => {
+    switch (a) {
+      case 'backup':
+        return { label: busy ? 'Backing up…' : 'Back up now', icon: <Save size={15} />, run: runBackup, disabled: busy };
+      case 'restore':
+        return { label: 'Restore…', icon: <RotateCcw size={15} />, run: restoreLatest, disabled: !latest || game.running, title: closeFirst };
+      case 'addFolder':
+        return { label: 'Add folder', icon: <FolderPlus size={15} />, run: addFolder };
+      case 'changeProgram':
+        return { label: 'Change program…', icon: <AppWindow size={15} />, run: changeProgram.open };
+    }
+  });
 
   return (
     <div className="game-page">
@@ -125,6 +139,10 @@ function GameBody({ game }: { game: GameView }) {
         <ArrowLeft size={15} />
         {backTo}
       </button>
+      {/* The banner shows through here, with the game's logo on it, like a launcher's library page. */}
+      <div className="game-stage" onContextMenu={images.open('banner')}>
+        <GameLogo game={game} />
+      </div>
       <header className="game-hero" onContextMenu={images.open('banner')}>
         <HeroCover game={game} onContextMenu={images.open('cover')} />
         <div className="game-hero-info">
@@ -142,21 +160,11 @@ function GameBody({ game }: { game: GameView }) {
           <p className="detail-explain">{explain(game)}</p>
 
           <div className="detail-actions">
-            {playFirst && <PlayButton game={game} primary />}
-            {primary}
-            {!playFirst && <PlayButton game={game} />}
-            {game.status !== 'restorable' && (
-              <Button icon={<RotateCcw size={16} />} onClick={restoreLatest} disabled={!latest || game.running} title={game.running ? CLOSE_FIRST : undefined}>
-                Restore…
-              </Button>
-            )}
-            {game.status !== 'noSaves' && (
-              <Button variant="ghost" icon={<FolderPlus size={16} />} onClick={addFolder}>
-                Add folder
-              </Button>
-            )}
+            {!main && <PlayButton game={game} primary />}
+            {main}
+            {main && <PlayButton game={game} />}
             <RemoveGame game={game} disabled={game.running} />
-            <ChangeProgram game={game} />
+            <MoreMenu game={game} items={more} busy={busy} />
           </div>
         </div>
       </header>
@@ -195,7 +203,49 @@ function GameBody({ game }: { game: GameView }) {
         </aside>
       </div>
       {images.menu}
+      {changeProgram.picker}
     </div>
+  );
+}
+
+const MORE_WIDTH = 220;
+
+/** The "⋯" button at the end of the actions, with the game's less used actions. */
+function MoreMenu({ game, items, busy }: { game: GameView; items: PopupItem[]; busy: boolean }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  if (items.length === 0) return null;
+  const toggle = () => {
+    if (at) return setAt(null);
+    const r = button.current!.getBoundingClientRect();
+    setAt({ x: Math.max(8, r.right - MORE_WIDTH), y: r.bottom + 6 });
+  };
+  return (
+    <>
+      <button
+        ref={button}
+        className={`btn btn-ghost more-btn${at ? ' is-open' : ''}`}
+        aria-label={busy ? `More actions for ${game.title} (backing up)` : `More actions for ${game.title}`}
+        title="More"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        onClick={toggle}
+      >
+        {busy ? <Spinner size={16} /> : <MoreHorizontal size={18} />}
+      </button>
+      <PopupMenu
+        at={at}
+        items={items}
+        label={`More actions for ${game.title}`}
+        width={MORE_WIDTH}
+        origin="right top"
+        anchor={button}
+        onClose={() => {
+          setAt(null);
+          button.current?.focus();
+        }}
+      />
+    </>
   );
 }
 

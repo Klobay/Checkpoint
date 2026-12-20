@@ -103,10 +103,10 @@ export function PlayButton({ game, primary = false }: { game: GameView; primary?
 }
 
 /** Pick again which program Play starts (games started from their folder). */
-export function ChangeProgram({ game }: { game: GameView }) {
+/** "Change program…" for games started from a program: `open()` shows the picker, render `picker` once. */
+export function useChangeProgram(game: GameView) {
   const { api, toast } = useApp();
   const [open, setOpen] = useState(false);
-  if (game.launch !== 'program' || game.running) return null;
   const pick = async (program: string) => {
     setOpen(false);
     try {
@@ -116,12 +116,8 @@ export function ChangeProgram({ game }: { game: GameView }) {
       toast({ tone: 'danger', title: "Couldn't save the program", detail: errorText(e) });
     }
   };
-  return (
-    <>
-      <button className="play-change" onClick={() => setOpen(true)}>
-        Change program
-      </button>
-      <ProgramPicker game={game} candidates={null} open={open} onClose={() => setOpen(false)} onPick={pick} />
-    </>
-  );
+  return {
+    open: () => setOpen(true),
+    picker: <ProgramPicker game={game} candidates={null} open={open} onClose={() => setOpen(false)} onPick={pick} />,
+  };
 }

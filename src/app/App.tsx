@@ -14,7 +14,7 @@ import { SettingsScreen } from '../screens/Settings/Settings';
 import { RestoreWizard } from '../features/restore/RestoreWizard';
 import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
-import { ConsoleMode } from '../features/console/Console';
+import { ConsoleMode } from '../features/console/ConsoleMode';
 import { screenVariants } from '../lib/motion';
 import { getExpandOrigin, screenTransition } from '../lib/expand';
 

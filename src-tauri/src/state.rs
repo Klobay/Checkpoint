@@ -471,6 +471,12 @@ impl AppState {
         checkpoint_core::detect::steam::find_hero(&steam, &id.to_string())
     }
 
+    pub fn logo_path(&self, key: &str) -> Option<PathBuf> {
+        let id = self.steam_id(key)?;
+        let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref())?;
+        checkpoint_core::detect::steam::find_logo(&steam, &id.to_string())
+    }
+
     pub fn art_path(&self, key: &str) -> Option<PathBuf> {
         self.scanned.lock().unwrap().iter().find(|g| g.info.key == key).and_then(|g| g.info.art.clone())
     }

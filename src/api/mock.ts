@@ -304,6 +304,10 @@ let settings: Settings = {
   backupDir: null,
   autoUpdateCheck: true,
   startConsole: false,
+  consoleSounds: true,
+  consoleVolume: 70,
+  consoleVibration: true,
+  consoleClock: true,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -388,6 +392,16 @@ function hash(s: string) {
   return h >>> 0;
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;');
+
+/** A logo for the preview: the game's name as artwork, on a transparent background. */
+export function mockLogo(title: string): string {
+  const hue = hash(title) % 360;
+  const words = title.toUpperCase();
+  const size = Math.max(56, Math.min(120, 1400 / Math.max(6, words.length)));
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 220'>
+<text x='0' y='150' font-family='Georgia, serif' font-weight='700' font-size='${size}' letter-spacing='4' fill='hsl(${hue} 70% 82%)' stroke='hsl(${hue} 50% 20%)' stroke-width='3' paint-order='stroke'>${esc(words)}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 /** A wide landscape for the preview's banners, in the cover's colours, with no text. */
 export function mockBanner(title: string): string {
@@ -1055,6 +1069,11 @@ export function createMockApi(): Api {
       const g = games.find((x) => x.key === key);
       if (g?.customBanner) return mockBanner(`${g.title} ★`);
       return g && g.hasArt ? mockBanner(g.title) : 'data:,missing';
+    },
+    logoUrl(key) {
+      const g = games.find((x) => x.key === key);
+      // Some games have no logo anywhere: only their name shows.
+      return g && g.hasArt && hash(g.title) % 4 !== 0 ? mockLogo(g.title) : 'data:,missing';
     },
     async setCover(key, _path, banner = false) {
       await wait(200);

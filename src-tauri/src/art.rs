@@ -1,5 +1,6 @@
 //! `art://localhost/<game key>` serves a game's cover (portrait), and
-//! `art://localhost/<game key>?banner` its banner (a wide background). First hit wins:
+//! `art://localhost/<game key>?banner` its banner (a wide background) and `?logo` its logo
+//! (the game's name as artwork, on a transparent background). First hit wins:
 //!
 //! 1. an image the user picked (`art/custom/`);
 //! 2. Steam's own library cache on this PC;
@@ -57,14 +58,20 @@ pub enum Kind {
     Cover,
     /// Wide background with no logo or text.
     Banner,
+    /// The game's name as artwork, transparent, shown over the banner.
+    Logo,
 }
 
 impl Kind {
     /// `banner` among the request's query parameters asks for the banner.
     pub fn from_query(query: Option<&str>) -> Kind {
-        match query.is_some_and(|q| q.split('&').any(|p| p == "banner")) {
-            true => Kind::Banner,
-            false => Kind::Cover,
+        let has = |name: &str| query.is_some_and(|q| q.split('&').any(|p| p == name));
+        if has("banner") {
+            Kind::Banner
+        } else if has("logo") {
+            Kind::Logo
+        } else {
+            Kind::Cover
         }
     }
 
@@ -73,6 +80,22 @@ impl Kind {
         match self {
             Kind::Cover => "",
             Kind::Banner => "-banner",
+            Kind::Logo => "-logo",
+        }
+    }
+
+    /// Images found online are kept as this; logos keep their transparency.
+    fn cached_ext(self) -> &'static str {
+        match self {
+            Kind::Logo => "png",
+            _ => "jpg",
+        }
+    }
+
+    fn cached_mime(self) -> &'static str {
+        match self {
+            Kind::Logo => "image/png",
+            _ => "image/jpeg",
         }
     }
 }
@@ -119,6 +142,7 @@ pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSch
         let local = match kind {
             Kind::Cover => state.art_path(&key),
             Kind::Banner => state.hero_path(&key),
+            Kind::Logo => state.logo_path(&key),
         };
         for p in custom_image(&state.art_cache, &key, kind).into_iter().chain(local) {
             if let Ok(bytes) = tokio::fs::read(&p).await {
@@ -126,10 +150,10 @@ pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSch
             }
         }
         let name = format!("{}{}", cache_name(&key), kind.suffix());
-        let cached = state.art_cache.join(format!("{name}.jpg"));
+        let cached = state.art_cache.join(format!("{name}.{}", kind.cached_ext()));
         let missing = state.art_cache.join(format!("{name}.none"));
         if let Ok(bytes) = tokio::fs::read(&cached).await {
-            return respond(responder, StatusCode::OK, "image/jpeg", bytes);
+            return respond(responder, StatusCode::OK, kind.cached_mime(), bytes);
         }
         if !state.settings().download_art || fresh_marker(&missing) {
             return not_found(responder);
@@ -137,7 +161,7 @@ pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSch
         let _permit = limiter().acquire().await;
         // Another request for the same game may have finished while this one waited.
         if let Ok(bytes) = tokio::fs::read(&cached).await {
-            return respond(responder, StatusCode::OK, "image/jpeg", bytes);
+            return respond(responder, StatusCode::OK, kind.cached_mime(), bytes);
         }
         let title = state.title_for(&key);
         match find_image(kind, state.steam_id(&key), title.as_deref()).await {
@@ -145,7 +169,7 @@ pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSch
                 let _ = tokio::fs::create_dir_all(&state.art_cache).await;
                 let _ = tokio::fs::write(&cached, &bytes).await;
                 let _ = tokio::fs::remove_file(&missing).await;
-                respond(responder, StatusCode::OK, "image/jpeg", bytes)
+                respond(responder, StatusCode::OK, kind.cached_mime(), bytes)
             }
             Ok(None) => {
                 let _ = tokio::fs::create_dir_all(&state.art_cache).await;
@@ -200,6 +224,8 @@ struct Assets {
     library_capsule: Option<String>,
     library_capsule_2x: Option<String>,
     library_hero: Option<String>,
+    library_logo: Option<String>,
+    library_logo_2x: Option<String>,
 }
 
 async fn get_image(c: &reqwest::Client, url: &str) -> Result<Option<Vec<u8>>, reqwest::Error> {
@@ -229,9 +255,13 @@ async fn steam_image(c: &reqwest::Client, kind: Kind, id: u32) -> Result<Option<
     if let Some(a) = assets {
         if let Some(fmt) = &a.asset_url_format {
             // The 1x hero is already 1920 wide; the 2x one is several megabytes.
+            let logo_2x = Some("logo_2x.png".to_string());
+            let logo = Some("logo.png".to_string());
             let files = match kind {
-                Kind::Cover => [&a.library_capsule_2x, &a.library_capsule],
-                Kind::Banner => [&a.library_hero, &None],
+                Kind::Cover => [&a.library_capsule_2x, &a.library_capsule, &None, &None],
+                Kind::Banner => [&a.library_hero, &None, &None, &None],
+                // Not always listed: the files are there for most games all the same.
+                Kind::Logo => [&a.library_logo_2x, &a.library_logo, &logo_2x, &logo],
             };
             for file in files.into_iter().flatten() {
                 let url = format!("{STEAM_ASSETS}{}", fmt.replace("${FILENAME}", file));
@@ -244,6 +274,7 @@ async fn steam_image(c: &reqwest::Client, kind: Kind, id: u32) -> Result<Option<
     let files: &[&str] = match kind {
         Kind::Cover => &["library_600x900_2x.jpg", "library_600x900.jpg"],
         Kind::Banner => &["library_hero.jpg"],
+        Kind::Logo => &["logo.png"],
     };
     for file in files {
         if let Some(bytes) = get_image(c, &format!("{STEAM_CDN}/{id}/{file}")).await? {
@@ -289,6 +320,7 @@ struct GogProduct {
     title: String,
     cover_vertical: Option<String>,
     galaxy_background_image: Option<String>,
+    logo: Option<String>,
     cover_horizontal: Option<String>,
     #[serde(default)]
     product_type: String,
@@ -310,6 +342,7 @@ async fn gog_image(c: &reqwest::Client, kind: Kind, title: &str) -> Result<Optio
             .and_then(|p| match kind {
                 Kind::Cover => p.cover_vertical,
                 Kind::Banner => p.galaxy_background_image.or(p.cover_horizontal),
+                Kind::Logo => p.logo,
             })
     }) else {
         return Ok(None);
@@ -453,6 +486,11 @@ mod tests {
         }
         let gog = tauri::async_runtime::block_on(async { gog_image(&client().unwrap(), Kind::Banner, "Cyberpunk 2077").await });
         assert!(matches!(gog, Ok(Some(_))));
+        for (id, title) in [(Some(1551360), "Forza Horizon 5"), (None, "Hades"), (None, "Cyberpunk 2077")] {
+            let r = tauri::async_runtime::block_on(find_image(Kind::Logo, id, Some(title)));
+            println!("logo {title}: {:?}", r.as_ref().map(|o| o.as_ref().map(|b| b.len())));
+            assert!(matches!(r, Ok(Some(ref b)) if b.starts_with(b"\x89PNG")), "logo {title}");
+        }
         let none = tauri::async_runtime::block_on(find_image(Kind::Cover, None, Some("Zzqx Not A Real Game 9481")));
         assert!(matches!(none, Ok(None)));
     }
@@ -498,5 +536,20 @@ mod tests {
         assert!(Kind::from_query(Some("banner")) == Kind::Banner);
         assert!(Kind::from_query(Some("banner&v=3")) == Kind::Banner);
         assert!(Kind::from_query(Some("v=3&banner")) == Kind::Banner);
+    }
+
+    #[test]
+    fn logo_is_asked_for_in_the_query() {
+        assert!(Kind::from_query(Some("logo")) == Kind::Logo);
+        assert!(Kind::from_query(Some("logo&v=2")) == Kind::Logo);
+        assert!(Kind::from_query(Some("v=2&logo")) == Kind::Logo);
+    }
+
+    #[test]
+    fn logo_is_cached_apart_from_cover_and_banner() {
+        assert_eq!(Kind::Logo.suffix(), "-logo");
+        assert_eq!(Kind::Logo.cached_ext(), "png");
+        assert_eq!(Kind::Banner.cached_ext(), "jpg");
+        assert_eq!(Kind::Cover.cached_ext(), "jpg");
     }
 }

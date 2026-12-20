@@ -9,7 +9,8 @@ function inDialog(a: Action) {
   const panel = document.querySelector<HTMLElement>('.dialog-backdrop [role="dialog"]');
   if (!panel) return;
   if (a === 'b') {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    // From the dialog, like a real key press: it still reaches window listeners.
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     return;
   }
   if (a === 'a') {

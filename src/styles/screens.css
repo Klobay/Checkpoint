@@ -1335,12 +1335,12 @@ kbd {
   z-index: 0;
   left: -36px;
   right: -40px;
-  top: -4px;
-  height: 520px;
+  top: -40px;
+  height: 500px;
   overflow: hidden;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 35%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 35%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 52%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 52%, transparent 100%);
 }
 .game-backdrop .banner,
 .game-backdrop .cover {
@@ -1366,14 +1366,36 @@ kbd {
   transition: opacity var(--t-slow) var(--ease);
 }
 .banner-image.is-loaded {
-  opacity: 0.62;
+  opacity: 1;
 }
-/* Darker on the left, where the title and buttons sit. */
+/* Shaded where the name and buttons sit: the bottom, and a little on the left. */
 .banner.has-image::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.55) 0, rgba(0, 0, 0, 0.15) 60%, transparent 100%);
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.78) 72%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0, rgba(0, 0, 0, 0) 55%);
+}
+/* The space over the banner that holds the logo. */
+.game-stage {
+  display: flex;
+  align-items: flex-end;
+  height: 150px;
+  margin: -8px 0 -6px;
+}
+.game-logo {
+  display: block;
+  max-width: min(440px, 46%);
+  max-height: 150px;
+  object-fit: contain;
+  object-position: left bottom;
+  opacity: 0;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
+  transition: opacity var(--t-slow) var(--ease);
+}
+.game-logo.is-loaded {
+  opacity: 1;
 }
 .back-link {
   justify-self: start;
@@ -1419,6 +1441,15 @@ kbd {
 }
 .game-hero-info .detail-explain {
   margin-bottom: 18px;
+}
+.more-btn {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.more-btn.is-open {
+  background: var(--hover);
+  color: var(--text);
 }
 .game-columns {
   display: grid;
@@ -1901,20 +1932,6 @@ kbd {
 }
 .program-option.is-current {
   border-color: color-mix(in srgb, var(--orange) 55%, transparent);
-}
-.play-change {
-  align-self: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font-size: 12.5px;
-  color: var(--text-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.play-change:hover {
-  color: var(--text);
 }
 .remove-foot {
   display: flex;

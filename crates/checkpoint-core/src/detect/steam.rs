@@ -84,12 +84,19 @@ pub fn find_hero(steam: &Path, appid: &str) -> Option<PathBuf> {
     library_image(steam, appid, "library_hero")
 }
 
+/// The game's logo (its name as artwork, transparent) from Steam's local library cache.
+pub fn find_logo(steam: &Path, appid: &str) -> Option<PathBuf> {
+    library_image(steam, appid, "logo")
+}
+
 /// An image named `name` (or `name_2x`) in Steam's library cache; never the blurred copy.
 fn library_image(steam: &Path, appid: &str, name: &str) -> Option<PathBuf> {
     let cache = steam.join("appcache/librarycache");
-    let flat = cache.join(format!("{appid}_{name}.jpg"));
-    if flat.is_file() {
-        return Some(flat);
+    for ext in ["jpg", "png"] {
+        let flat = cache.join(format!("{appid}_{name}.{ext}"));
+        if flat.is_file() {
+            return Some(flat);
+        }
     }
     let dir = cache.join(appid);
     if dir.is_dir() {

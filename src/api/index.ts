@@ -73,6 +73,7 @@ async function createTauriApi(): Promise<Api> {
     startupArchive: () => invoke('startup_archive'),
     artUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?v=${version}` : ''),
     bannerUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?banner&v=${version}` : '?banner'),
+    logoUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?logo&v=${version}` : '?logo'),
     setCover: (key, path, banner = false) => invoke('set_cover', { key, path, banner }),
     resetCover: (key, banner = false) => invoke('reset_cover', { key, banner }),
     pickImage: async () => {
