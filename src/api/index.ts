@@ -140,6 +140,7 @@ async function createTauriApi(): Promise<Api> {
       minimize: () => void win.minimize(),
       toggleMaximize: () => void win.toggleMaximize(),
       close: () => void win.close(),
+      setFullscreen: (on) => void win.setFullscreen(on),
     },
   };
 }

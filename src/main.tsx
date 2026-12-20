@@ -11,6 +11,7 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/shell.css';
 import './styles/screens.css';
+import './styles/console.css';
 import { getApi } from './api';
 import { AppProvider } from './app/store';
 import { App } from './app/App';

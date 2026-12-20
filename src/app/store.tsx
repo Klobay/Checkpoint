@@ -80,6 +80,9 @@ interface Ctx {
   /** Per-game counter bumped when a cover changes, so cached images reload. */
   coverVersions: Record<string, number>;
   bumpCover(key: string): void;
+  /** Console mode: full screen, for a controller. */
+  consoleMode: boolean;
+  setConsoleMode(on: boolean): void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -122,6 +125,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
   const [confirmState, setConfirmState] = useState<Ctx['confirmState']>(null);
   const [backupsVersion, setBackupsVersion] = useState(0);
   const [coverVersions, setCoverVersions] = useState<Record<string, number>>({});
+  const [consoleMode, setConsoleMode] = useState(false);
   const bumpCover = useCallback((key: string) => setCoverVersions((v) => ({ ...v, [key]: (v[key] ?? 0) + 1 })), []);
   const toastId = useRef(0);
   const progressTimer = useRef<number | undefined>(undefined);
@@ -212,6 +216,10 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       if (p) openFileRef.current(p);
     });
     api.pendingUpdate().then((u) => u && setUpdate(u));
+    api
+      .getSettings()
+      .then((s) => s.startConsole && setConsoleMode(true))
+      .catch(() => {});
     const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
     const offSaved = api.onSessionSaved((s) => {
@@ -277,6 +285,8 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       setUpdate,
       coverVersions,
       bumpCover,
+      consoleMode,
+      setConsoleMode,
       addGame,
       openAddGame: setAddGame,
       confirm,
@@ -314,6 +324,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       backupsVersion,
       coverVersions,
       bumpCover,
+      consoleMode,
     ],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

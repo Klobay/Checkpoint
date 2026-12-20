@@ -249,6 +249,19 @@ export function SettingsScreen() {
         />
       </Section>
 
+      <Section
+        title="Console mode"
+        desc="The library full screen, for a controller: browse with the stick, A to open, X to play. Open it with the controller button at the top or F11."
+      >
+        <Switch
+          id="start-console"
+          checked={s.startConsole}
+          onChange={(v) => save({ ...s, startConsole: v })}
+          label="Start in console mode"
+          hint="Checkpoint opens straight into console mode. Leave it from its menu or with Esc."
+        />
+      </Section>
+
       <Section title="Game folders" desc="Checkpoint checks common game folders on every drive. Add folders where you keep games installed outside a launcher.">
         <div className="roots">
           {s.scanRoots.length === 0 && <span className="faint">No extra folders.</span>}
@@ -302,13 +315,13 @@ export function SettingsScreen() {
 
       <Section
         title="Artwork"
-        desc="Checkpoint looks for each game's cover online, by its store ID or its name. To use your own image, open the game and choose Change cover."
+        desc="Checkpoint looks for each game's cover and banner online, by its store ID or its name. To use your own image, right-click a game's cover or banner."
       >
         <Switch
           id="art"
           checked={s.downloadArt}
           onChange={(v) => save({ ...s, downloadArt: v })}
-          label="Find missing covers online"
+          label="Find missing covers and banners online"
           hint="Searches Steam and GOG. Only the game's name or store ID is sent. Games without a cover show their initials."
         />
       </Section>

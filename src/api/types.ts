@@ -42,6 +42,8 @@ export interface GameView {
   launch: 'url' | 'program' | null;
   /** Steam Cloud keeps this game's saves. */
   steamCloud: boolean;
+  /** When the game was last played, as far as Checkpoint saw. */
+  lastPlayed: string | null;
   /** The game or its launcher keeps saves in its own cloud. */
   ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
@@ -234,6 +236,8 @@ export interface Settings {
   tray: boolean;
   /** Look for a new version of Checkpoint at startup and once a day. */
   autoUpdateCheck: boolean;
+  /** Open in console mode: full screen, for a controller. */
+  startConsole: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -415,7 +419,7 @@ export interface Api {
   onCloudReplaced(cb: (s: CloudReplaced) => void): () => void;
   onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
-  window: { minimize(): void; toggleMaximize(): void; close(): void };
+  window: { minimize(): void; toggleMaximize(): void; close(): void; setFullscreen(on: boolean): void };
 }
 
 export interface GameStorage {

@@ -38,6 +38,8 @@ pub struct Settings {
     pub tray: bool,
     /// Look for a new version of Checkpoint at startup and once a day.
     pub auto_update_check: bool,
+    /// Open in console mode: full screen, for a controller.
+    pub start_console: bool,
     pub manifest_checked: Option<DateTime<Utc>>,
     pub manifest_etag: Option<String>,
 }
@@ -53,6 +55,7 @@ impl Default for Settings {
             backup_dir: None,
             tray: false,
             auto_update_check: true,
+            start_console: false,
             manifest_checked: None,
             manifest_etag: None,
         }
@@ -423,6 +426,9 @@ pub struct GameView {
     /// Steam Cloud keeps this game's saves (filled in by the app).
     #[serde(default)]
     pub steam_cloud: bool,
+    /// When the game was last played (its newest session ended), as far as Checkpoint saw.
+    #[serde(default)]
+    pub last_played: Option<DateTime<Utc>>,
     /// The game or its launcher keeps saves in its own cloud, which can put back a save
     /// the player switched away from.
     #[serde(default)]
@@ -439,6 +445,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
     let own_cloud = |key: &str, store: Store| {
         matches!(store, Store::Ea | Store::Ubisoft | Store::BattleNet | Store::Xbox) || slots.get(key).is_some_and(|s| s.cloud_replaced)
     };
+    let last_played = |key: &str| slots.get(key).and_then(|s| s.last_session.as_ref()).map(|p| p.end);
     let active_of = |key: &str| slots.get(key).map(|s| s.active.clone()).unwrap_or_else(|| MAIN_SLOT.to_string());
     let save_info = |key: &str| match slots.get(key) {
         Some(s) => (
@@ -511,6 +518,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 },
                 steam_cloud: false,
                 own_cloud: own_cloud(&g.info.key, g.info.store),
+                last_played: last_played(&g.info.key),
                 suggestions: Vec::new(),
             }
         })
@@ -548,6 +556,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             launch: None,
             steam_cloud: false,
             own_cloud: own_cloud(key, Store::SavesOnly),
+            last_played: last_played(key),
             suggestions: Vec::new(),
         });
     }

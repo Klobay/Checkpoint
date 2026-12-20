@@ -5,9 +5,9 @@ import { useApp } from '../../app/store';
 import type { GameView, SaveView } from '../../api';
 import { Button } from '../../components/Button';
 import { plural } from '../../lib/format';
-import { switchMessage } from '../../lib/saves';
 import { useBackups } from '../backups/useBackups';
 import { useSaves } from './useSaves';
+import { useSwitchSave } from './useSwitchSave';
 import { SaveCard } from './SaveCard';
 import { AddSaveDialog } from './AddSaveDialog';
 import { ReviewBanner } from './ReviewBanner';
@@ -16,42 +16,12 @@ import { errorText } from '../../lib/errors';
 export function SavesPanel({ game }: { game: GameView }) {
   const { api, confirm, toast, refresh } = useApp();
   const { saves, reload } = useSaves(game.key);
+  const { askSwitch, switching } = useSwitchSave(game, saves, reload);
   const { list } = useBackups(game.key);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [switching, setSwitching] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
   const fail = (title: string) => (e: unknown) => toast({ tone: 'danger', title, detail: errorText(e) });
-
-  const doSwitch = async (to: SaveView, from: SaveView, undo = false) => {
-    setSwitching(to.id);
-    try {
-      await api.switchSave(game.key, to.id);
-      await refresh();
-      reload();
-      toast({
-        tone: 'success',
-        title: undo ? `Back on ${to.name}` : `Now playing ${to.name}`,
-        detail: undo ? 'The switch was undone.' : `Your progress in ${from.name} is kept.`,
-        action: undo ? undefined : { label: 'Undo', run: () => doSwitch(from, to, true) },
-      });
-    } catch (e) {
-      fail(`Couldn't switch ${game.title}`)(e);
-    } finally {
-      setSwitching(null);
-    }
-  };
-
-  const askSwitch = async (to: SaveView) => {
-    const from = saves?.find((s) => s.active);
-    if (!from) return;
-    const ok = await confirm({
-      title: `Switch to ${to.name}?`,
-      body: switchMessage(game, from.name, to.name),
-      confirmLabel: 'Switch',
-    });
-    if (ok) doSwitch(to, from);
-  };
 
   const rename = (s: SaveView, name: string) => api.renameSave(game.key, s.id, name).then(() => (reload(), refresh()), fail("Couldn't rename the save"));
 

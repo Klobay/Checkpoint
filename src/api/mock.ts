@@ -242,6 +242,12 @@ const games: GameView[] = seeds.map((s) => {
     running: false,
     launch: s.store === 'xbox' || s.store === 'savesonly' || !s.installDir ? null : s.store === 'steam' || s.store === 'epic' ? 'url' : 'program',
     steamCloud: s.store === 'steam' && s.title === 'Elden Ring',
+    lastPlayed:
+      s.title === 'Hades'
+        ? new Date(Date.now() - 3 * 3600_000).toISOString()
+        : s.title === 'Elden Ring'
+          ? new Date(Date.now() - 26 * 3600_000).toISOString()
+          : null,
     ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
@@ -297,6 +303,7 @@ let settings: Settings = {
   downloadArt: true,
   backupDir: null,
   autoUpdateCheck: true,
+  startConsole: false,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -445,6 +452,7 @@ export function createMockApi(): Api {
     const g = games.find((x) => x.key === key)!;
     sessionEnd.delete(key);
     g.running = false;
+    g.lastPlayed = new Date().toISOString();
     g.status = 'changed';
     await storeBackup(key);
     sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
@@ -812,6 +820,7 @@ export function createMockApi(): Api {
         running: false,
         launch: installDir ? 'program' : null,
         steamCloud: false,
+        lastPlayed: null,
         ownCloud: false,
         suggestions: [],
       });
@@ -1163,7 +1172,7 @@ export function createMockApi(): Api {
     onFileDrop() {
       return () => {};
     },
-    window: { minimize() {}, toggleMaximize() {}, close() {} },
+    window: { minimize() {}, toggleMaximize() {}, close() {}, setFullscreen() {} },
   };
   return api;
 }
