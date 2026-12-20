@@ -12,6 +12,7 @@ import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
 import { Cover } from '../../components/Cover';
 import { Banner } from '../../components/Banner';
+import { GameLogo } from '../../components/GameLogo';
 import { useImageMenu } from '../../features/art/ImageMenu';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
@@ -125,6 +126,10 @@ function GameBody({ game }: { game: GameView }) {
         <ArrowLeft size={15} />
         {backTo}
       </button>
+      {/* The banner shows through here, with the game's logo on it, like a launcher's library page. */}
+      <div className="game-stage" onContextMenu={images.open('banner')}>
+        <GameLogo game={game} />
+      </div>
       <header className="game-hero" onContextMenu={images.open('banner')}>
         <HeroCover game={game} onContextMenu={images.open('cover')} />
         <div className="game-hero-info">

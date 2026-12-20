@@ -43,6 +43,12 @@
     linear-gradient(90deg, rgba(5, 5, 5, 0.7) 0, rgba(5, 5, 5, 0) 55%);
 }
 
+.console-game-logo {
+  max-width: min(520px, 44vw);
+  max-height: 140px;
+  margin-bottom: 14px;
+}
+
 .console-top {
   position: relative;
   display: flex;
@@ -449,4 +455,9 @@
   .console-play {
     transition: none;
   }
+}
+/* With the logo above it, the name steps down to a caption. */
+.console-game-logo.is-loaded + .console-title {
+  font-size: clamp(24px, 2.2vw, 32px);
+  letter-spacing: -0.01em;
 }

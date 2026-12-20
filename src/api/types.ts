@@ -400,6 +400,8 @@ export interface Api {
   artUrl(key: string, version?: number): string;
   /** The game's wide background image. */
   bannerUrl(key: string, version?: number): string;
+  /** The game's logo (its name as artwork, transparent), shown over the banner. */
+  logoUrl(key: string, version?: number): string;
   /** Use an image file as the game's cover. */
   /** Use the image at `path` as the game's cover, or its banner when `banner`. */
   setCover(key: string, path: string, banner?: boolean): Promise<LibraryPayload>;

@@ -5,6 +5,7 @@ import type { GameView, SaveView } from '../../api';
 import { useApp } from '../../app/store';
 import { Banner } from '../../components/Banner';
 import { Cover } from '../../components/Cover';
+import { GameLogo } from '../../components/GameLogo';
 import { formatRelative, statusLine, storeName } from '../../lib/format';
 import { dur, ease } from '../../lib/motion';
 import { saveMeta } from '../../lib/saves';
@@ -218,6 +219,7 @@ function Home({ list, index, setIndex, family, handler, open, switchTab, openMen
               animate={{ opacity: 1, y: 0, transition: fade }}
               exit={{ opacity: 0, transition: { duration: dur.fast } }}
             >
+              <GameLogo game={game} className="console-game-logo" />
               <h1 className="console-title">{game.title}</h1>
               <p className="console-meta">
                 {game.running ? <span className="console-live">Playing now</span> : <span>{storeName(game.store)}</span>}
@@ -310,6 +312,7 @@ function GameScreen({ game, family, handler, back, openMenu, paused }: GameScree
           <Cover game={game} eager />
         </div>
         <div className="console-game-body">
+          <GameLogo game={game} className="console-game-logo" />
           <p className="console-meta">
             {game.running ? <span className="console-live">Playing now</span> : <span>{storeName(game.store)}</span>}
             <span>{statusLine(game)}</span>
