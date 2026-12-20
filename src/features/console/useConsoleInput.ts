@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { glyphFamily, keyAction, padActions, repeatDue, type Action, type Family } from './console';
+import { glyphFamily, keyAction, padActions, repeatDue, type Action, type Family } from './navigation';
 
 const DIRECTIONS: Action[] = ['left', 'right', 'up', 'down'];
 const dialogOpen = () => document.querySelector('.dialog-backdrop') !== null;

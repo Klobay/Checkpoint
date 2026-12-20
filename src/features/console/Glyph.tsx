@@ -1,4 +1,4 @@
-import type { Action, Family } from './console';
+import type { Action, Family } from './navigation';
 
 type Face = 'a' | 'b' | 'x' | 'y';
 const XBOX: Record<Face, { label: string; color: string }> = {
