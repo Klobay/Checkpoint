@@ -442,3 +442,15 @@ fn steam_hero_image_comes_from_the_library_cache_without_the_blurred_copy() {
     assert!(steam::find_hero(steam, "504230").unwrap().ends_with("def456/library_hero.jpg"));
     assert!(steam::find_hero(steam, "1").is_none());
 }
+
+#[test]
+fn steam_logo_comes_from_the_library_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let steam = dir.path();
+    write(&steam.join("appcache/librarycache/367520_logo.png"), "png");
+    write(&steam.join("appcache/librarycache/504230/abc123/logo.png"), "png");
+    write(&steam.join("appcache/librarycache/504230/abc123/library_hero.jpg"), "jpg");
+    assert!(steam::find_logo(steam, "367520").unwrap().ends_with("367520_logo.png"));
+    assert!(steam::find_logo(steam, "504230").unwrap().ends_with("abc123/logo.png"));
+    assert!(steam::find_logo(steam, "1").is_none());
+}
