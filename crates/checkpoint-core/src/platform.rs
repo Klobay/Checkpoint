@@ -3,7 +3,7 @@
 //! [`GenericPlatform`].
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::paths::PathContext;
 use crate::Result;
@@ -34,6 +34,11 @@ pub trait Platform: Send + Sync {
     fn running_programs(&self) -> Vec<PathBuf> {
         Vec::new()
     }
+    /// End every running copy of the program `exe`, like Task Manager's End task.
+    /// Returns whether one was ended.
+    fn stop_program(&self, _exe: &Path) -> bool {
+        false
+    }
 }
 
 /// In-memory platform for tests.
@@ -45,6 +50,8 @@ pub struct FakePlatform {
     pub drives: Vec<PathBuf>,
     pub registry: HashMap<String, serde_json::Value>,
     pub running: Vec<PathBuf>,
+    /// Programs [`Platform::stop_program`] was asked to end.
+    pub stopped: std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>>,
 }
 
 impl FakePlatform {
@@ -62,6 +69,10 @@ impl Platform for FakePlatform {
     }
     fn running_programs(&self) -> Vec<PathBuf> {
         self.running.clone()
+    }
+    fn stop_program(&self, exe: &Path) -> bool {
+        self.stopped.lock().unwrap().push(exe.to_path_buf());
+        true
     }
     fn reg_str(&self, hive: Hive, key: &str, value: &str) -> Option<String> {
         self.values.get(&(hive, key.to_lowercase(), value.to_lowercase())).cloned()
@@ -216,6 +227,20 @@ mod windows {
                 ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
             );
             sys.processes().values().filter_map(|p| p.exe().map(|e| e.to_path_buf())).collect()
+        }
+        fn stop_program(&self, exe: &Path) -> bool {
+            use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+            let Ok(mut sys) = System::new() else { return false };
+            sys.refresh_processes_specifics(
+                ProcessesToUpdate::All,
+                true,
+                ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+            );
+            let mut any = false;
+            for p in sys.processes().values().filter(|p| p.exe() == Some(exe)) {
+                any |= p.kill();
+            }
+            any
         }
         fn base_context(&self) -> PathContext {
             use windows_sys::Win32::UI::Shell::*;

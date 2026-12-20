@@ -418,6 +418,16 @@ export function mockCover(title: string): string {
 }
 
 export function createMockApi(): Api {
+  const sessionEnd = new Map<string, number>();
+  /** The preview game closed: store the progress, like the app does. */
+  async function endSession(key: string) {
+    const g = games.find((x) => x.key === key)!;
+    sessionEnd.delete(key);
+    g.running = false;
+    g.status = 'changed';
+    await storeBackup(key);
+    sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
+  }
   async function storeBackup(key: string, label: string | null = null): Promise<BackupEntry> {
     const g = games.find((x) => x.key === key)!;
     if (g.status === 'needsReview')
@@ -486,13 +496,18 @@ export function createMockApi(): Api {
         g.running = true;
         libraryChanged();
       }, 1500);
-      setTimeout(async () => {
-        g.running = false;
-        g.status = 'changed';
-        await storeBackup(key);
-        sessionSubs.forEach((cb) => cb({ title: g.title, save: g.activeSave }));
-      }, 9000);
+      sessionEnd.set(
+        key,
+        window.setTimeout(() => endSession(key), 9000),
+      );
       return { kind: 'launched' };
+    },
+    async stopGame(key) {
+      const g = games.find((x) => x.key === key)!;
+      if (!g.running) return 0;
+      window.clearTimeout(sessionEnd.get(key));
+      setTimeout(() => endSession(key), 600);
+      return 1;
     },
     async programCandidates(key) {
       return candidatesOf(games.find((x) => x.key === key)!);

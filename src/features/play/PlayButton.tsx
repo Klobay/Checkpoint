@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Gamepad2, Play } from 'lucide-react';
+import { Play, Square } from 'lucide-react';
 import type { GameView } from '../../api';
 import { useApp } from '../../app/store';
 import { Button } from '../../components/Button';
@@ -7,9 +7,9 @@ import { errorText } from '../../lib/errors';
 import { canPlay, playLabel, PLAY_WAIT_MS } from './play';
 import { ProgramPicker } from './ProgramPicker';
 
-/** Start the game with the save being played; shows "Playing" while it runs. */
+/** Start the game with the save being played; while it runs, the button stops it. */
 export function PlayButton({ game, primary = false }: { game: GameView; primary?: boolean }) {
-  const { api, toast, refresh } = useApp();
+  const { api, toast, refresh, confirm } = useApp();
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState<string[] | null>(null);
@@ -41,6 +41,25 @@ export function PlayButton({ game, primary = false }: { game: GameView; primary?
     }
   };
 
+  const stop = async () => {
+    const ok = await confirm({
+      title: `Stop ${game.title}?`,
+      body: `${game.title} is closed right away, like ending it in Task Manager. Progress the game hasn't saved yet is lost. What it saved is kept in ${game.activeSave}.`,
+      confirmLabel: 'Stop',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api.stopGame(game.key);
+      toast({ tone: 'info', title: `Stopping ${game.title}`, detail: 'Its progress is stored once it has closed.' });
+    } catch (e) {
+      toast({ tone: 'danger', title: `Couldn't stop ${game.title}`, detail: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const pick = (program: string) => {
     setPicker(null);
     play(program);
@@ -51,10 +70,10 @@ export function PlayButton({ game, primary = false }: { game: GameView; primary?
     <>
       <Button
         variant={primary ? 'primary' : 'secondary'}
-        icon={game.running ? <Gamepad2 size={16} /> : <Play size={16} />}
-        onClick={() => play()}
+        icon={game.running ? <Square size={14} fill="currentColor" /> : <Play size={16} />}
+        onClick={() => (game.running ? stop() : play())}
         loading={busy}
-        disabled={game.running || starting}
+        disabled={starting && !game.running}
         aria-live="polite"
       >
         {label}

@@ -56,3 +56,27 @@ fn record_session_is_kept_with_saves() {
     let s = vault.slots("Game").unwrap().last_session.unwrap();
     assert_eq!((s.start, s.end), (start, end));
 }
+
+#[test]
+fn stop_ends_only_programs_inside_the_install_folder() {
+    let mut p = crate::platform::FakePlatform::default();
+    p.running = vec![
+        PathBuf::from("C:/Games/Forza/ForzaHorizon5.exe"),
+        PathBuf::from("C:/Games/Forza/tools/crashpad.exe"),
+        PathBuf::from("C:/Games/Forza Tools/other.exe"),
+        PathBuf::from("C:/Windows/explorer.exe"),
+    ];
+    assert_eq!(stop_game(&p, std::path::Path::new("C:/Games/Forza")), 2);
+    assert_eq!(
+        *p.stopped.lock().unwrap(),
+        vec![PathBuf::from("C:/Games/Forza/ForzaHorizon5.exe"), PathBuf::from("C:/Games/Forza/tools/crashpad.exe")]
+    );
+}
+
+#[test]
+fn stop_with_nothing_running_stops_nothing() {
+    let p = crate::platform::FakePlatform::default();
+    assert_eq!(stop_game(&p, std::path::Path::new("C:/Games/Forza")), 0);
+    assert_eq!(stop_game(&p, std::path::Path::new("")), 0);
+    assert!(p.stopped.lock().unwrap().is_empty());
+}

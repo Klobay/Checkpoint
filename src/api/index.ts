@@ -29,6 +29,7 @@ async function createTauriApi(): Promise<Api> {
     backupGame: (key, label = null) => invoke('backup_game', { key, label }),
     backupAllChanged: () => invoke('backup_all_changed'),
     playGame: (gameKey, program = null) => invoke('play_game', { gameKey, program }),
+    stopGame: (gameKey) => invoke('stop_game', { gameKey }),
     programCandidates: (gameKey) => invoke('program_candidates_of', { gameKey }),
     chosenProgram: (gameKey) => invoke('chosen_program', { gameKey }),
     setProgram: (gameKey, program) => invoke('set_program', { gameKey, program }),
