@@ -177,3 +177,43 @@ fn steam_user_id_remapped_to_only_local_account() {
     apply(&p, &vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
     assert!(Path::new(&steam_b.join("userdata/222/504230/remote/0.celeste")).is_file());
 }
+
+/// Forza Horizon 5 keeps saves in `userdata/<id>/1551360/remote/<id>`: the account id is
+/// in the path twice, and both must move to the account on this PC, or the save lands
+/// beside the player's own folder instead of replacing it.
+#[test]
+fn steam_user_id_inside_the_save_path_is_remapped_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let steam_a = dir.path().join("SteamA");
+    let remote = steam_a.join("userdata/111/1551360/remote");
+    fs::create_dir_all(remote.join("111")).unwrap();
+    fs::write(remote.join("111/save.dat"), "a").unwrap();
+    // The same account as a 64-bit Steam ID (76561197960265728 + 111).
+    fs::create_dir_all(remote.join("76561197960265839")).unwrap();
+    fs::write(remote.join("76561197960265839/profile.dat"), "b").unwrap();
+    let mut saves = SaveSet::default();
+    saves.add_dir("<root>/userdata", &steam_a.join("userdata"));
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: "Forza Horizon 5".into(), title: "Forza Horizon 5".into(), steam: Some(1551360), gog: None },
+                saves: &saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "A".into(),
+                store: "steam".into(),
+                registry: None,
+                slot: None,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let steam_b = dir.path().join("SteamB");
+    fs::create_dir_all(steam_b.join("userdata/222")).unwrap();
+    let ctx = PathContext::default().for_game(Some(steam_b.clone()), None);
+    let p = plan(&e.path, &ctx, &HashMap::new()).unwrap();
+    let mut targets: Vec<&str> = p.items.iter().map(|i| i.target_rel.as_str()).collect();
+    targets.sort();
+    assert_eq!(targets, vec!["222/1551360/remote/222/save.dat", "222/1551360/remote/76561197960265950/profile.dat"]);
+}

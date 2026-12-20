@@ -102,8 +102,12 @@ fn sha256_file(p: &Path) -> Option<String> {
     Some(hex::encode(h.finalize()))
 }
 
+/// Steam's 64-bit ID for a 32-bit account id (the `userdata` folder name).
+const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
+
 /// When restoring `<root>/userdata` (Steam per-account saves) onto a PC with a single
-/// different Steam account, move the files under that account.
+/// different Steam account, move the files under that account. Games that repeat the
+/// account inside their save path (`remote/<id>`, as a 32- or 64-bit id) get it there too.
 fn remap_steam_user(template: &str, target: &Path, rel: &str) -> String {
     if !template.ends_with("/userdata") {
         return rel.to_string();
@@ -121,10 +125,22 @@ fn remap_steam_user(template: &str, target: &Path, rel: &str) -> String {
                 .collect()
         })
         .unwrap_or_default();
-    match accounts.as_slice() {
-        [only] => format!("{only}/{rest}"),
-        _ => rel.to_string(),
-    }
+    let [only] = accounts.as_slice() else { return rel.to_string() };
+    let id64 = |id: &str| id.parse::<u64>().ok().map(|n| (n + STEAM_ID64_BASE).to_string());
+    let (old64, new64) = (id64(first), id64(only));
+    let rest: Vec<String> = rest
+        .split('/')
+        .map(|part| {
+            if part == first {
+                only.clone()
+            } else if old64.as_deref() == Some(part) {
+                new64.clone().unwrap_or_else(|| part.to_string())
+            } else {
+                part.to_string()
+            }
+        })
+        .collect();
+    format!("{only}/{}", rest.join("/"))
 }
 
 /// Build a restore plan. `overrides` maps root index → destination chosen by the user.
