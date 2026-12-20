@@ -20,6 +20,8 @@ export interface GameView {
   hasArt: boolean;
   /** The user picked this game's cover image. */
   customCover: boolean;
+  /** The user picked the banner image themselves. */
+  customBanner: boolean;
   roots: RootView[];
   registryKeys: string[];
   size: number;
@@ -392,10 +394,13 @@ export interface Api {
   resolveReview(gameKey: string, choice: ReviewChoice): Promise<string>;
   /** URL for a game's cover art (may 404; callers fall back to a monogram). `version` busts the image cache. */
   artUrl(key: string, version?: number): string;
+  /** The game's wide background image. */
+  bannerUrl(key: string, version?: number): string;
   /** Use an image file as the game's cover. */
-  setCover(key: string, path: string): Promise<LibraryPayload>;
+  /** Use the image at `path` as the game's cover, or its banner when `banner`. */
+  setCover(key: string, path: string, banner?: boolean): Promise<LibraryPayload>;
   /** Forget the picked cover and look the game up online again. */
-  resetCover(key: string): Promise<LibraryPayload>;
+  resetCover(key: string, banner?: boolean): Promise<LibraryPayload>;
   pickImage(): Promise<string | null>;
   pickFolder(title: string): Promise<string | null>;
   pickFiles(title: string): Promise<string[]>;

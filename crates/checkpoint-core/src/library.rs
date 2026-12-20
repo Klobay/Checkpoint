@@ -395,6 +395,9 @@ pub struct GameView {
     /// The user picked this game's cover image themselves (filled in by the app).
     #[serde(default)]
     pub custom_cover: bool,
+    /// The user picked this game's banner image themselves (filled in by the app).
+    #[serde(default)]
+    pub custom_banner: bool,
     pub install_dir: Option<PathBuf>,
     pub has_art: bool,
     pub roots: Vec<RootView>,
@@ -486,6 +489,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 steam_id: g.steam_id,
                 installed,
                 custom_cover: false,
+                custom_banner: false,
                 install_dir: installed.then(|| g.info.install_dir.clone()),
                 has_art: g.info.art.is_some(),
                 roots: g.saves.roots.iter().map(|r| RootView { template: r.template.clone(), path: r.path.clone() }).collect(),
@@ -525,6 +529,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             steam_id: None,
             installed: false,
             custom_cover: false,
+            custom_banner: false,
             install_dir: None,
             has_art: false,
             roots: vec![],

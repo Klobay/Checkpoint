@@ -226,6 +226,7 @@ const games: GameView[] = seeds.map((s) => {
     installDir: s.installDir ?? null,
     hasArt: s.store !== 'manual',
     customCover: false,
+    customBanner: false,
     roots: (s.roots ?? []).map((p) => ({ template: p.replace(U, '<home>'), path: p })),
     registryKeys: [],
     size: s.status === 'restorable' || s.status === 'noSaves' ? 0 : (s.size ?? 0),
@@ -380,6 +381,26 @@ function hash(s: string) {
   return h >>> 0;
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;');
+
+/** A wide landscape for the preview's banners, in the cover's colours, with no text. */
+export function mockBanner(title: string): string {
+  const h = hash(title);
+  const hue = h % 360;
+  const hue2 = (hue + 30 + (h % 90)) % 360;
+  const ridge = (y: number, amp: number, seed: number) => {
+    let d = `M0 ${y}`;
+    for (let x = 0; x <= 1920; x += 120) d += ` L${x} ${y - ((hash(title + seed + x) % amp) as number)}`;
+    return d + ' L1920 620 L0 620 Z';
+  };
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1920 620' preserveAspectRatio='xMidYMid slice'>
+<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='hsl(${hue} 40% 26%)'/><stop offset='1' stop-color='hsl(${hue2} 30% 9%)'/></linearGradient></defs>
+<rect width='1920' height='620' fill='url(#g)'/>
+<circle cx='${1100 + (h % 500)}' cy='${200 + (h % 120)}' r='${120 + (h % 60)}' fill='hsl(${hue2} 60% 64%)' opacity='.5'/>
+<path d='${ridge(380, 140, 1)}' fill='hsl(${hue} 25% 17%)'/>
+<path d='${ridge(470, 110, 2)}' fill='hsl(${hue2} 22% 12%)'/>
+<path d='${ridge(560, 70, 3)}' fill='hsl(${hue} 18% 7%)'/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 export function mockCover(title: string): string {
   const h = hash(title);
@@ -775,6 +796,7 @@ export function createMockApi(): Api {
         installDir,
         hasArt: false,
         customCover: false,
+        customBanner: false,
         roots: saveDirs.map((p) => ({ template: p, path: p })),
         registryKeys: [],
         size: 12_000,
@@ -1020,17 +1042,24 @@ export function createMockApi(): Api {
       if (g?.customCover) return mockCover(`${g.title} ★`);
       return g && g.hasArt ? mockCover(g.title) : 'data:,missing';
     },
-    async setCover(key) {
+    bannerUrl(key) {
+      const g = games.find((x) => x.key === key);
+      if (g?.customBanner) return mockBanner(`${g.title} ★`);
+      return g && g.hasArt ? mockBanner(g.title) : 'data:,missing';
+    },
+    async setCover(key, _path, banner = false) {
       await wait(200);
       const g = games.find((x) => x.key === key);
-      if (g) g.customCover = true;
+      if (g && banner) g.customBanner = true;
+      else if (g) g.customCover = true;
       libraryChanged();
       return payload();
     },
-    async resetCover(key) {
+    async resetCover(key, banner = false) {
       await wait(200);
       const g = games.find((x) => x.key === key);
-      if (g) g.customCover = false;
+      if (g && banner) g.customBanner = false;
+      else if (g) g.customCover = false;
       libraryChanged();
       return payload();
     },

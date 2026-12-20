@@ -430,3 +430,15 @@ fn scan_adds_folders_steam_cloud_lists() {
     assert_eq!(root.template, "<winLocalAppData>/Supergiant/Hades");
     assert!(hades.saves.files.iter().any(|f| f.rel == "Profile1.sav"));
 }
+
+#[test]
+fn steam_hero_image_comes_from_the_library_cache_without_the_blurred_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let steam = dir.path();
+    write(&steam.join("appcache/librarycache/367520_library_hero.jpg"), "jpg");
+    write(&steam.join("appcache/librarycache/504230/abc123/library_hero_blur.jpg"), "jpg");
+    write(&steam.join("appcache/librarycache/504230/def456/library_hero.jpg"), "jpg");
+    assert!(steam::find_hero(steam, "367520").unwrap().ends_with("367520_library_hero.jpg"));
+    assert!(steam::find_hero(steam, "504230").unwrap().ends_with("def456/library_hero.jpg"));
+    assert!(steam::find_hero(steam, "1").is_none());
+}

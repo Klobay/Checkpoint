@@ -149,6 +149,7 @@ impl AppState {
                 g.suggestions = guesses.for_game(&g.key).into_iter().map(|(p, r)| summarize(&p, r)).collect();
             }
             g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
+            g.custom_banner = crate::art::custom_image(&self.art_cache, &g.key, crate::art::Kind::Banner).is_some();
             g.running = sessions.is_open(&g.key);
             g.steam_cloud = match (&steam, g.steam_id) {
                 (Some(root), Some(id)) => checkpoint_core::detect::steam::has_cloud(root, &id.to_string()),
@@ -461,6 +462,13 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// The game's wide image from Steam's library cache on this PC.
+    pub fn hero_path(&self, key: &str) -> Option<PathBuf> {
+        let id = self.steam_id(key)?;
+        let steam = checkpoint_core::detect::steam::steam_root(self.platform.as_ref())?;
+        checkpoint_core::detect::steam::find_hero(&steam, &id.to_string())
     }
 
     pub fn art_path(&self, key: &str) -> Option<PathBuf> {

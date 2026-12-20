@@ -659,6 +659,18 @@ select.input {
 .select-option svg {
   color: var(--orange);
 }
+.image-menu-item {
+  justify-content: flex-start;
+  gap: 10px;
+  height: 36px;
+}
+.image-menu-item svg {
+  flex: none;
+  color: var(--text-2);
+}
+.image-menu-item.is-active svg {
+  color: var(--orange);
+}
 .count-up {
   font-variant-numeric: tabular-nums;
 }

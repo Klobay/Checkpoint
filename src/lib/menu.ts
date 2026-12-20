@@ -26,3 +26,16 @@ export const menuMotion = {
   animate: { opacity: 1, scale: 1, transition: { duration: dur.slow, ease } },
   exit: { opacity: 0, scale: 0.96, transition: { duration: dur.fast, ease } },
 };
+
+const EDGE = 8;
+
+/**
+ * Where a `w`×`h` context menu opens for a right-click at (`x`, `y`): below and to the
+ * right of the pointer, flipped where it would leave the window, and grown from the pointer.
+ */
+export function menuAtPointer(x: number, y: number, w: number, h: number, viewportW: number, viewportH: number) {
+  const fit = (p: number, size: number, max: number) => Math.max(EDGE, Math.min(p, max - size - EDGE));
+  const left = fit(x + w + EDGE > viewportW ? x - w : x, w, viewportW);
+  const top = fit(y + h + EDGE > viewportH ? y - h : y, h, viewportH);
+  return { left, top, origin: `${x - left}px ${y - top}px` };
+}

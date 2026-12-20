@@ -72,8 +72,9 @@ async function createTauriApi(): Promise<Api> {
     updateManifest: () => invoke('update_manifest'),
     startupArchive: () => invoke('startup_archive'),
     artUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?v=${version}` : ''),
-    setCover: (key, path) => invoke('set_cover', { key, path }),
-    resetCover: (key) => invoke('reset_cover', { key }),
+    bannerUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?banner&v=${version}` : '?banner'),
+    setCover: (key, path, banner = false) => invoke('set_cover', { key, path, banner }),
+    resetCover: (key, banner = false) => invoke('reset_cover', { key, banner }),
     pickImage: async () => {
       const r = await dialog.open({
         multiple: false,

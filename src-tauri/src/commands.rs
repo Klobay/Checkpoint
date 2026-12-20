@@ -398,12 +398,19 @@ pub async fn remove_game(app: AppHandle, state: S<'_>, key: String, permanent: b
     r
 }
 
-/// Use an image the user picked as the game's cover.
+fn art_kind(banner: Option<bool>) -> crate::art::Kind {
+    match banner {
+        Some(true) => crate::art::Kind::Banner,
+        _ => crate::art::Kind::Cover,
+    }
+}
+
+/// Use an image the user picked as the game's cover, or its banner when `banner`.
 #[tauri::command]
-pub async fn set_cover(app: AppHandle, state: S<'_>, key: String, path: PathBuf) -> R<LibraryPayload> {
+pub async fn set_cover(app: AppHandle, state: S<'_>, key: String, path: PathBuf, banner: Option<bool>) -> R<LibraryPayload> {
     let st = state.inner().clone();
     let r = blocking(move || {
-        crate::art::set_custom(&st.art_cache, &key, &path)?;
+        crate::art::set_custom(&st.art_cache, &key, art_kind(banner), &path)?;
         Ok(st.library())
     })
     .await;
@@ -411,13 +418,14 @@ pub async fn set_cover(app: AppHandle, state: S<'_>, key: String, path: PathBuf)
     r
 }
 
-/// Drop the picked cover and any cached lookup, so the cover is found again online.
+/// Drop the picked cover (or banner) and any cached lookup, so it is found again online.
 #[tauri::command]
-pub async fn reset_cover(app: AppHandle, state: S<'_>, key: String) -> R<LibraryPayload> {
+pub async fn reset_cover(app: AppHandle, state: S<'_>, key: String, banner: Option<bool>) -> R<LibraryPayload> {
     let st = state.inner().clone();
     let r = blocking(move || {
-        crate::art::clear_custom(&st.art_cache, &key);
-        let name = crate::art::cache_name(&key);
+        let kind = art_kind(banner);
+        crate::art::clear_custom(&st.art_cache, &key, kind);
+        let name = crate::art::cache_name(&key) + if kind == crate::art::Kind::Banner { "-banner" } else { "" };
         for ext in ["jpg", "none"] {
             let _ = std::fs::remove_file(st.art_cache.join(format!("{name}.{ext}")));
         }

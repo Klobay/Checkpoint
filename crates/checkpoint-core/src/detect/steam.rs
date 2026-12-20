@@ -76,16 +76,26 @@ fn same_path(a: &Path, b: &Path) -> bool {
 
 /// Cover art from Steam's local library cache (flat or per-app folder layout).
 pub fn find_art(steam: &Path, appid: &str) -> Option<PathBuf> {
+    library_image(steam, appid, "library_600x900")
+}
+
+/// The wide background image ("hero") from Steam's local library cache.
+pub fn find_hero(steam: &Path, appid: &str) -> Option<PathBuf> {
+    library_image(steam, appid, "library_hero")
+}
+
+/// An image named `name` (or `name_2x`) in Steam's library cache; never the blurred copy.
+fn library_image(steam: &Path, appid: &str, name: &str) -> Option<PathBuf> {
     let cache = steam.join("appcache/librarycache");
-    let flat = cache.join(format!("{appid}_library_600x900.jpg"));
+    let flat = cache.join(format!("{appid}_{name}.jpg"));
     if flat.is_file() {
         return Some(flat);
     }
     let dir = cache.join(appid);
     if dir.is_dir() {
         for entry in walkdir::WalkDir::new(&dir).max_depth(2).into_iter().filter_map(Result::ok) {
-            let name = entry.file_name().to_string_lossy();
-            if name.starts_with("library_600x900") && entry.file_type().is_file() {
+            let file = entry.file_name().to_string_lossy();
+            if file.starts_with(name) && !file.contains("blur") && entry.file_type().is_file() {
                 return Some(entry.into_path());
             }
         }
