@@ -32,7 +32,7 @@ html[data-surface='overlay'] #root {
   gap: 14px;
   flex: none;
 }
-.overlay-brand img {
+.overlay-brand svg {
   image-rendering: pixelated;
 }
 .overlay-wordmark {
@@ -299,6 +299,8 @@ html[data-surface='overlay'] #root {
 .overlay [data-nav]:focus,
 .overlay [data-nav]:focus-visible {
   outline: none;
+}
+.overlay [data-nav][data-focused] {
   box-shadow:
     0 0 0 3px #0e0e0e,
     0 0 0 6px var(--orange);
@@ -423,8 +425,8 @@ html[data-surface='overlay'] #root {
 .overlay-rail-list {
   display: flex;
   gap: 16px;
-  margin: 0;
-  padding: 6px;
+  margin: -8px -12px 0;
+  padding: 14px 12px 8px;
   overflow-x: auto;
   overflow-y: hidden;
   list-style: none;
@@ -475,19 +477,18 @@ html[data-surface='overlay'] #root {
     transform var(--t-med) var(--ease);
 }
 .overlay-tile:hover .overlay-tile-play,
-.overlay-tile:focus .overlay-tile-play {
+.overlay-tile[data-focused] .overlay-tile-play {
   opacity: 1;
   transform: scale(1);
 }
 .overlay-tile:hover .overlay-tile-art,
-.overlay-tile:focus .overlay-tile-art {
+.overlay-tile[data-focused] .overlay-tile-art {
   transform: translateY(-3px);
 }
-.overlay-tile:focus,
-.overlay-tile:focus-visible {
+.overlay-tile[data-focused] {
   box-shadow: none !important;
 }
-.overlay-tile:focus .overlay-tile-art {
+.overlay-tile[data-focused] .overlay-tile-art {
   box-shadow:
     0 0 0 3px #0e0e0e,
     0 0 0 6px var(--orange);

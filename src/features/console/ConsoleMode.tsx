@@ -14,7 +14,7 @@ import { canPlay } from '../play/play';
 import { usePlay } from '../play/PlayButton';
 import { useSaves } from '../saves/useSaves';
 import { useSwitchSave } from '../saves/useSwitchSave';
-import logo from '../../assets/logo-mark.svg';
+import { FlagMark } from '../../components/FlagMark';
 import { gridGames, gridMove, nextIndex, nextTab, rowGames, TABS, tabGames, type ConsoleTab, type Family } from './navigation';
 import { Glyph } from './Glyph';
 import { useConsoleInput } from './useConsoleInput';
@@ -100,10 +100,15 @@ export function ConsoleMode() {
     return () => void delete document.documentElement.dataset.console;
   }, [phase]);
 
+  const saveSeq = useRef(0);
   const saveSettings = useCallback(
     (next: Settings) => {
+      const seq = ++saveSeq.current;
       setSettings(next);
-      api.saveSettings(next).then(setSettings, () => fxRef.current('error'));
+      api.saveSettings(next).then(
+        (saved) => seq === saveSeq.current && setSettings(saved),
+        () => fxRef.current('error'),
+      );
     },
     [api],
   );
@@ -132,11 +137,11 @@ type Focus = { zone: 'row' | 'grid'; row: number; grid: number };
 const START: Focus = { zone: 'row', row: 0, grid: 0 };
 
 function ConsoleShell({ exit }: { exit(): void }) {
-  const { lib } = useApp();
+  const { lib, api } = useApp();
   const { fx, settings } = useConsole();
   const reduced = useReducedMotion() ?? false;
   const games = useMemo(() => lib?.games ?? [], [lib]);
-  const [tab, setTab] = useState<ConsoleTab>(() => (tabGames(games, 'recent').length > 0 ? 'recent' : 'all'));
+  const [tab, setTab] = useState<ConsoleTab>(() => (tabGames(games, 'recent').length > 0 ? 'recent' : 'installed'));
   const list = useMemo(() => tabGames(games, tab), [games, tab]);
   const row = useMemo(() => rowGames(list), [list]);
   const grid = useMemo(() => gridGames(list), [list]);
@@ -154,6 +159,10 @@ function ConsoleShell({ exit }: { exit(): void }) {
   const gridAt = Math.min(focus.grid, Math.max(0, grid.length - 1));
   const game = (focus.zone === 'row' ? row[rowAt] : grid[gridAt]) ?? null;
   const openedGame = opened ? (games.find((g) => g.key === opened.key) ?? null) : null;
+  useEffect(() => {
+    if (opened && lib && !openedGame) setOpened(null);
+  }, [opened, lib, openedGame]);
+  useEffect(() => api.overlay.onOpenGame((key) => setOpened({ key, saves: false })), [api]);
   const shown = openedGame ?? game;
 
   // The screen in front handles the controller.
@@ -225,7 +234,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
             animate={{ opacity: 1, scale: 1, transition: { duration: 0.32, ease: [0.2, 0.9, 0.3, 1.25] } }}
             exit={{ opacity: 0, scale: 1.08, transition: { duration: 0.22, ease } }}
           >
-            <img src={logo} alt="" width={120} height={120} draggable={false} />
+            <FlagMark size={120} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -233,7 +242,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
       {!intro && (
         <>
           <motion.header className="console-top" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0, transition: fade }}>
-            <img className="console-logo" src={logo} alt="" width={46} height={46} draggable={false} />
+            <FlagMark className="console-logo" size={46} />
             {!openedGame && (
               <nav className="console-tabs" aria-label="Games">
                 <Glyph action="lb" family={family} />
@@ -350,6 +359,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
   const play = usePlay(game);
   const playable = game !== null && canPlay(game);
   const scroller = useRef<HTMLDivElement>(null);
+  const pointed = useRef(false);
   const gridEl = useRef<HTMLUListElement>(null);
   const [cols, setCols] = useState(6);
 
@@ -378,6 +388,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
       top = Math.max(0, sc.scrollTop + (r.top - sc.getBoundingClientRect().top) - (sc.clientHeight - r.height) / 2);
     }
     // Nothing returned: newer browsers give back a promise, which isn't a clean-up.
+    pointed.current = false;
     sc.scrollTo({ top, behavior });
   }, [focus.zone, focus.grid, reduced]);
 
@@ -401,7 +412,8 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
         else move({ ...focus, grid: i }, i === focus.grid);
       } else if (a === 'lb' || a === 'rb') switchTab(a === 'lb' ? -1 : 1);
       else if (a === 'a' && game) open(game.key);
-      else if (a === 'y' && game) open(game.key, true);
+      else if (a === 'y' && game && game.saveCount > 1) open(game.key, true);
+      else if (a === 'y') fx('edge');
       else if (a === 'x' && playable && !play.busy && !play.waiting) {
         fx('select');
         play.run();
@@ -424,7 +436,13 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
 
   return (
     <>
-      <div className="console-home-scroll" ref={scroller}>
+      <div
+        className="console-home-scroll"
+        ref={scroller}
+        onPointerMove={(e) => {
+          if (e.movementX || e.movementY) pointed.current = true;
+        }}
+      >
         <section className="console-home">
           <AnimatePresence mode="wait" initial={false}>
             {game ? (
@@ -470,7 +488,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
                   <button
                     className={`console-tile${focus.zone === 'row' && i === focus.row ? ' is-selected' : ''}`}
                     tabIndex={-1}
-                    onMouseEnter={() => setFocus({ ...focus, zone: 'row', row: i })}
+                    onMouseEnter={() => pointed.current && setFocus({ ...focus, zone: 'row', row: i })}
                     onClick={() => (focus.zone === 'row' && i === focus.row ? open(g.key) : setFocus({ ...focus, zone: 'row', row: i }))}
                   >
                     <Cover game={g} eager={Math.abs(i - focus.row) < 8} />
@@ -504,7 +522,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
                     <button
                       className={`console-tile is-small${on ? ' is-selected' : ''}`}
                       tabIndex={-1}
-                      onMouseEnter={() => setFocus({ ...focus, zone: 'grid', grid: i })}
+                      onMouseEnter={() => pointed.current && setFocus({ ...focus, zone: 'grid', grid: i })}
                       onClick={() => (on ? open(g.key) : setFocus({ ...focus, zone: 'grid', grid: i }))}
                     >
                       <Cover game={g} />

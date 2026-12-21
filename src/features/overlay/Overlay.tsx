@@ -10,22 +10,23 @@ import { GameLogo } from '../../components/GameLogo';
 import { ConfirmDialog } from '../confirm/ConfirmDialog';
 import { feedback } from '../console/consoleContext';
 import { Glyph } from '../console/Glyph';
-import type { Family } from '../console/navigation';
+import { keyAction, type Family } from '../console/navigation';
 import type { Sound } from '../console/sounds';
-import { useConsoleInput } from '../console/useConsoleInput';
+import { dialogOpen, inDialog, useConsoleInput } from '../console/useConsoleInput';
 import { usePlay } from '../play/PlayButton';
 import { canPlay } from '../play/play';
 import { errorText } from '../../lib/errors';
 import { formatBytes, formatRelative, plural, storeName } from '../../lib/format';
 import { moveFocus } from '../../lib/spatial';
 import { ease } from '../../lib/motion';
-import logo from '../../assets/logo-mark.svg';
+import { FlagMark } from '../../components/FlagMark';
 import { formatElapsed, nowPlaying, quickLaunch } from './session';
 import { formatPlaytime } from '../../lib/stats';
 import { padComboLabel } from '../../lib/overlaySettings';
 import { useScreenshots } from '../screenshots/useScreenshots';
 
 type Fx = (s: Sound) => void;
+const always = () => true;
 
 export function Overlay({ api }: { api: Api }) {
   return (
@@ -65,22 +66,34 @@ function OverlayRoot() {
       }, () => {});
     });
     const offHidden = api.overlay.onHidden(() => setVisible(false));
+    const offKey = api.overlay.onKey((key) => {
+      const a = keyAction(key);
+      if (dialogOpen()) {
+        if (a) inDialog(a);
+        return;
+      }
+      (document.activeElement ?? window).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
     return () => {
       offShown();
       offHidden();
+      offKey();
     };
   }, [api, refresh]);
 
-  const close = useCallback(() => {
-    fxRef.current('menuClose');
-    setVisible(false);
-    window.setTimeout(() => api.overlay.hide(), reduced ? 0 : 180);
-  }, [api, reduced]);
+  const close = useCallback(
+    (restoreFocus = true) => {
+      fxRef.current('menuClose');
+      setVisible(false);
+      window.setTimeout(() => api.overlay.hide(restoreFocus), reduced ? 0 : 180);
+    },
+    [api, reduced],
+  );
 
   return <AnimatePresence>{visible && <OverlayPanel key={opened} close={close} fx={fx} settings={settings} />}</AnimatePresence>;
 }
 
-function OverlayPanel({ close, fx, settings }: { close(): void; fx: Fx; settings: Settings | null }) {
+function OverlayPanel({ close, fx, settings }: { close(restoreFocus?: boolean): void; fx: Fx; settings: Settings | null }) {
   const { api, lib, backup, backingUp, toast } = useApp();
   const root = useRef<HTMLDivElement>(null);
   const games = useMemo(() => lib?.games ?? [], [lib]);
@@ -153,7 +166,7 @@ function OverlayPanel({ close, fx, settings }: { close(): void; fx: Fx; settings
       else backUpChanged();
     } else if (a === 'x') screenshot();
     else if (a === 'b' || a === 'menu') close();
-  }, settings?.overlayPad);
+  }, settings?.overlayPad, always);
 
   return (
     <motion.div
@@ -162,6 +175,10 @@ function OverlayPanel({ close, fx, settings }: { close(): void; fx: Fx; settings
       role="dialog"
       aria-modal="true"
       aria-label="Checkpoint overlay"
+      onMouseMove={(e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]');
+        if (el && el !== document.activeElement && !el.hasAttribute('disabled')) el.focus({ preventScroll: true });
+      }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: 0.18, ease } }}
       exit={{ opacity: 0, transition: { duration: 0.16, ease } }}
@@ -191,7 +208,7 @@ function OverlayPanel({ close, fx, settings }: { close(): void; fx: Fx; settings
         {current ? (
           <NowPlaying game={current} fx={fx} backUp={() => backUp(current)} busy={backingUp.has(current.key)} screenshot={screenshot} shooting={shooting} />
         ) : (
-          <Idle next={rail[0] ?? null} fx={fx} sweeping={sweeping} backUpChanged={backUpChanged} screenshot={screenshot} shooting={shooting} />
+          <Idle next={rail[0] ?? null} fx={fx} sweeping={sweeping} backUpChanged={backUpChanged} screenshot={screenshot} shooting={shooting} close={close} />
         )}
 
         <div className="overlay-side">{current ? <GameSide game={current} /> : <ActivityPanel />}</div>
@@ -201,7 +218,7 @@ function OverlayPanel({ close, fx, settings }: { close(): void; fx: Fx; settings
             <h2 className="overlay-heading">{current ? 'Switch to' : 'Jump into'}</h2>
             <ul className="overlay-rail-list">
               {rail.map((g, i) => (
-                <RailTile key={g.key} game={g} index={i} fx={fx} />
+                <RailTile key={g.key} game={g} index={i} fx={fx} close={close} />
               ))}
             </ul>
           </section>
@@ -224,7 +241,7 @@ function OverlayTop({ current, close, shortcut }: { current: GameView | null; cl
   return (
     <header className="overlay-top">
       <div className="overlay-brand">
-        <img src={logo} alt="" width={30} height={30} draggable={false} />
+        <FlagMark size={30} />
         <span className="overlay-wordmark">CHECKPOINT</span>
       </div>
       {current && (
@@ -236,7 +253,7 @@ function OverlayTop({ current, close, shortcut }: { current: GameView | null; cl
       <div className="overlay-top-right">
         <time className="overlay-clock">{new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
         <span className="overlay-date">{new Date(now).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-        <button className="overlay-close" onClick={close} tabIndex={-1} aria-label="Close the overlay">
+        <button className="overlay-close" onClick={() => close()} tabIndex={-1} aria-label="Close the overlay">
           {shortcut.split('+').map((k, i) => (
             <span key={`${k}-${i}`} className="overlay-close-key">
               {i > 0 && <span>+</span>}
@@ -336,9 +353,17 @@ function NowPlaying({ game, fx, backUp, busy, screenshot, shooting }: { game: Ga
   );
 }
 
-function Idle({ next, fx, sweeping, backUpChanged, screenshot, shooting }: { next: GameView | null; fx: Fx; sweeping: boolean; backUpChanged(): void } & ShotProps) {
+function Idle({
+  next,
+  fx,
+  sweeping,
+  backUpChanged,
+  screenshot,
+  shooting,
+  close,
+}: { next: GameView | null; fx: Fx; sweeping: boolean; backUpChanged(): void; close(restoreFocus?: boolean): void } & ShotProps) {
   const { api } = useApp();
-  const play = usePlay(next);
+  const play = usePlay(next, () => close(false));
   const start = () => {
     if (!next || play.busy || play.waiting) return;
     fx('select');
@@ -491,8 +516,8 @@ function Panel({ title, index, grow, children }: { title: string; index: number;
   );
 }
 
-function RailTile({ game, index, fx }: { game: GameView; index: number; fx: Fx }) {
-  const play = usePlay(game);
+function RailTile({ game, index, fx, close }: { game: GameView; index: number; fx: Fx; close(restoreFocus?: boolean): void }) {
+  const play = usePlay(game, () => close(false));
   const start = () => {
     if (play.busy || play.waiting) return;
     fx('select');
@@ -554,7 +579,7 @@ function OverlayHints({
       <span className="overlay-hint">
         <Glyph action="y" family={family} /> {hasGame ? 'Back up now' : 'Back up changed'}
       </span>
-      <button className="overlay-hint" onClick={close} tabIndex={-1}>
+      <button className="overlay-hint" onClick={() => close()} tabIndex={-1}>
         <Glyph action="b" family={family} /> Close
       </button>
     </footer>
@@ -585,7 +610,7 @@ function ShotsPanel({ game }: { game: GameView }) {
     <Panel title="Screenshots" index={1}>
       <div className="overlay-shots">
         {shots.map((s) => (
-          <img key={s.name} src={api.screenshotUrl(game.key, s.name)} alt={`Screenshot taken ${formatRelative(s.taken)}`} draggable={false} />
+          <img key={s.name} src={api.screenshotUrl(game.key, s.name, true)} alt={`Screenshot taken ${formatRelative(s.taken)}`} draggable={false} />
         ))}
       </div>
     </Panel>

@@ -39,6 +39,7 @@ pub fn run() {
         .manage(updates::Pending::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            extras::init_pictures(app.path().picture_dir().ok());
             let state = Arc::new(AppState::new(data_dir));
             app.manage(state.clone());
 
@@ -170,6 +171,13 @@ pub fn run() {
             batch::list_app_backups,
             batch::restore_app_backup,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Checkpoint");
+        .build(tauri::generate_context!())
+        .expect("error while running Checkpoint")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    state.end_open_sessions();
+                }
+            }
+        });
 }

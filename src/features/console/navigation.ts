@@ -4,12 +4,11 @@ import type { GameView, PadCombo } from '../../api';
 export type Pad = 'xbox' | 'playstation';
 export type Family = Pad | 'keyboard';
 
-export type ConsoleTab = 'recent' | 'favorites' | 'installed' | 'all' | 'stats';
+export type ConsoleTab = 'recent' | 'favorites' | 'installed' | 'stats';
 export const TABS: { value: ConsoleTab; label: string }[] = [
   { value: 'recent', label: 'Recent' },
   { value: 'favorites', label: 'Favorites' },
   { value: 'installed', label: 'Installed' },
-  { value: 'all', label: 'All games' },
   { value: 'stats', label: 'Stats' },
 ];
 
@@ -28,7 +27,6 @@ export function tabGames(games: GameView[], tab: ConsoleTab): GameView[] {
   if (tab === 'installed') return games.filter((g) => g.installed);
   if (tab === 'favorites') return games.filter((g) => g.favorite);
   if (tab === 'stats') return [];
-  if (tab === 'all') return games;
   return games.filter((g) => lastUsed(g) > 0).sort((a, b) => lastUsed(b) - lastUsed(a));
 }
 
@@ -66,6 +64,11 @@ const COMBO_BUTTONS: Record<PadCombo, number[]> = {
   'lb+rb': [4, 5],
   off: [],
 };
+
+export function comboActions(combo: PadCombo = 'view+menu'): Set<Action> {
+  const parts = COMBO_BUTTONS[combo] ?? [];
+  return new Set(BUTTONS.filter(([i]) => parts.includes(i)).map(([, a]) => a));
+}
 
 /** The buttons held together that open the overlay, so none of them acts on its own. */
 export function overlayCombo(buttons: boolean[], combo: PadCombo = 'view+menu'): boolean {

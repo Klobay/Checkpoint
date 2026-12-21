@@ -1,22 +1,14 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { LOGO_SIZE, POLE, rects, waveFlag, type PixelRect } from '../lib/logo';
+import { LOGO_SIZE, POLE, rects, WIND_FPS } from '../lib/logo';
+import { Pixels, windFrame } from '../components/FlagMark';
 
-/** The flag's waving frames (fly half up, level, down, level). Shown at 2 frames a second, like an old game. */
-const FRAMES = [-1, 0, 1, 0].map((dy) => rects(waveFlag(dy)));
-const FRAME_MS = 500;
+/** The flag in the wind, 5 frames a second like an old game. */
+const FRAME_MS = 1000 / WIND_FPS;
 /** The base: the last two rows of the pole's pixels. */
 const BASE_Y = LOGO_SIZE - 2;
 const STAND = rects(POLE).filter((r) => r.y < BASE_Y);
 const BASE = rects(POLE).filter((r) => r.y >= BASE_Y);
-
-const Pixels = ({ list }: { list: PixelRect[] }) => (
-  <>
-    {list.map((r) => (
-      <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
-    ))}
-  </>
-);
 
 // Timeline, in seconds.
 const POLE_RISE = { delay: 0.15, duration: 0.45 };
@@ -92,7 +84,7 @@ export function Splash({ onReveal, onDone }: { onReveal(): void; onDone(): void 
           initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1, transition: { ...HOIST, ease: rise, opacity: { delay: HOIST.delay, duration: 0.1 } } }}
         >
-          <Pixels list={FRAMES[frame % FRAMES.length]} />
+          <Pixels list={windFrame(frame)} />
         </motion.g>
       </motion.svg>
     </motion.div>

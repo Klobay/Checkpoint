@@ -36,6 +36,23 @@ fn tracker_keeps_session_through_short_gap() {
 }
 
 #[test]
+fn end_all_closes_open_sessions_at_last_seen() {
+    let t0 = Utc::now();
+    let at = |s: i64| t0 + Duration::seconds(s);
+    let mut t = Tracker::default();
+    t.update(at(0), &set(&["B", "A"]));
+    t.update(at(5), &set(&["A"]));
+    assert_eq!(
+        t.end_all(),
+        vec![
+            SessionEvent::Ended { key: "A".into(), start: at(0), end: at(5) },
+            SessionEvent::Ended { key: "B".into(), start: at(0), end: at(0) },
+        ]
+    );
+    assert!(!t.any_open());
+}
+
+#[test]
 fn tracker_reports_when_the_open_session_started() {
     let t0 = Utc::now();
     let at = |s: i64| t0 + Duration::seconds(s);

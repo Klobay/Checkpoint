@@ -60,8 +60,23 @@ export function rects(rows: string[], palette: Record<string, string> = PALETTE)
   return out;
 }
 
-/** The fly half of the flag moved `dy` pixels (−1 up, 1 down): a frame of it waving. */
-export function waveFlag(dy: number): string[] {
-  const at = (x: number, y: number) => FLAG[y - (x >= 13 ? dy : 0)]?.[x] ?? '.';
-  return FLAG.map((row, y) => [...row].map((_, x) => at(x, y)).join(''));
+
+/** Frames of the flag in the wind, shown at 5 a second; the hoist side stays on the pole. */
+export const WIND_FRAMES = 12;
+export const WIND_FPS = 5;
+
+/** How far each column of the flag is pushed up (−) or down (+) in wind frame `f`. */
+export function windOffsets(f: number): number[] {
+  const step = ((f % WIND_FRAMES) + WIND_FRAMES) % WIND_FRAMES;
+  const gust = step >= 6 && step <= 9 ? 2 : 1.25;
+  const phase = (2 * Math.PI * step * 2) / WIND_FRAMES;
+  return Array.from({ length: LOGO_SIZE }, (_, x) => {
+    const reach = Math.max(0, Math.min(1, (x - 8) / 13));
+    return Math.round(reach * gust * Math.sin(phase - (x - 8) * 0.7)) || 0;
+  });
+}
+
+export function windFlag(f: number): string[] {
+  const dy = windOffsets(f);
+  return FLAG.map((row, y) => [...row].map((_, x) => FLAG[y - dy[x]]?.[x] ?? '.').join(''));
 }

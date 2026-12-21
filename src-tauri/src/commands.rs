@@ -478,19 +478,25 @@ pub async fn save_settings(app: AppHandle, state: S<'_>, settings: Settings) -> 
         }
         let mut s = settings;
         s.retention = s.retention.clamp(1, 100);
+        let mut current = st.settings.lock().unwrap();
+        let rescan = current.vault_dir != s.vault_dir || current.scan_roots != s.scan_roots || current.download_art != s.download_art;
         st.store.save_settings(&s).map_err(|e| e.to_string())?;
-        *st.settings.lock().unwrap() = s.clone();
+        *current = s.clone();
+        drop(current);
         crate::overlay::apply(&s);
-        Ok(s)
+        Ok((s, rescan))
     })
     .await;
-    library_changed(&app);
-    r
+    if matches!(r, Ok((_, true))) {
+        library_changed(&app);
+    }
+    r.map(|(s, _)| s)
 }
 
 #[tauri::command]
-pub fn get_activity(state: S<'_>) -> Vec<ActivityEntry> {
-    state.store.activity()
+pub async fn get_activity(state: S<'_>) -> R<Vec<ActivityEntry>> {
+    let st = state.inner().clone();
+    blocking(move || Ok(st.store.activity())).await
 }
 
 #[tauri::command]

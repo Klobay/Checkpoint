@@ -19,6 +19,7 @@ import { App } from './app/App';
 import { Overlay } from './features/overlay/Overlay';
 import { blockContextMenu } from './lib/contextMenu';
 import { installPointerWatch } from './lib/pointer';
+import { trackFocus } from './lib/virtualFocus';
 
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
@@ -31,6 +32,7 @@ getApi().then((api) => {
   const root = createRoot(document.getElementById('root')!);
   if (isOverlay) {
     document.documentElement.dataset.surface = 'overlay';
+    trackFocus();
     root.render(<Overlay api={api} />);
     return;
   }

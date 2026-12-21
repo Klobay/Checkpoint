@@ -442,7 +442,7 @@ export interface Api {
   setFavorite(gameKey: string, favorite: boolean): Promise<void>;
   listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
   screenshotsFolder(gameKey: string | null): Promise<string>;
-  screenshotUrl(gameKey: string | null, name: string): string;
+  screenshotUrl(gameKey: string | null, name: string, thumb?: boolean): string;
   onScreenshotSaved(cb: () => void): () => void;
 }
 
@@ -475,7 +475,7 @@ export interface Screenshot {
 
 export interface OverlayApi {
   toggle(): void;
-  hide(): void;
+  hide(restoreFocus?: boolean): void;
   /** Bring Checkpoint's main window forward and close the overlay. */
   openMain(gameKey?: string | null): void;
   onShown(cb: () => void): () => void;
@@ -484,6 +484,8 @@ export interface OverlayApi {
   onOpenGame(cb: (key: string) => void): () => void;
   /** Save the screen as it was when the overlay opened. */
   screenshot(gameKey: string | null): Promise<Screenshot>;
+  /** A key pressed while the overlay is up and the game keeps the keyboard. */
+  onKey(cb: (key: string) => void): () => void;
 }
 
 export interface GameStorage {

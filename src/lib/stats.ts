@@ -1,7 +1,5 @@
 import type { GameView, Playtime } from '../api';
 
-const DAY = 86_400_000;
-
 export interface DayBar {
   date: Date;
   label: string;
@@ -33,32 +31,29 @@ export interface Stats {
   recent: RecentSession[];
 }
 
-const startOfDay = (t: number) => {
-  const d = new Date(t);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+const dayStart = (now: number, back: number) => {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
 };
 
 const overlap = (start: number, end: number, from: number, to: number) => Math.max(0, Math.min(end, to) - Math.max(start, from));
 
 export function computeStats(p: Playtime, games: GameView[], now = Date.now()): Stats {
   const title = (key: string) => games.find((g) => g.key === key)?.title ?? key;
-  const today = startOfDay(now);
-  const days: DayBar[] = Array.from({ length: 7 }, (_, i) => {
-    const from = today - (6 - i) * DAY;
+  const bounds = Array.from({ length: 7 }, (_, i) => ({ from: dayStart(now, 6 - i), to: dayStart(now, 5 - i) }));
+  const days: DayBar[] = bounds.map(({ from }) => {
     const date = new Date(from);
     return { date, label: date.toLocaleDateString(undefined, { weekday: 'short' }), seconds: 0 };
   });
-  const weekStart = today - 6 * DAY;
+  const weekStart = bounds[0].from;
   let weekSeconds = 0;
   for (const s of p.sessions) {
     const start = Date.parse(s.start);
     const end = Date.parse(s.end);
     if (end <= weekStart) continue;
-    days.forEach((d, i) => {
-      const from = weekStart + i * DAY;
-      const ms = overlap(start, end, from, from + DAY);
-      d.seconds += Math.round(ms / 1000);
+    bounds.forEach(({ from, to }, i) => {
+      const ms = overlap(start, end, from, to);
+      days[i].seconds += Math.round(ms / 1000);
       weekSeconds += ms / 1000;
     });
   }

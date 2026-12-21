@@ -84,20 +84,21 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - An update waiting to install shows a small orange dot that sends out a soft ring every 4 seconds, beside its version number. No ring with reduced motion.
 - Menus and popovers (notifications, dropdowns, suggestions) scale and fade out of the control that opened them, never from their own centre.
 - The notifications panel stages focus: the app behind it dims and softens, the bell stays lit, and its items arrive in a short stagger.
+- The flag in the sidebar, console mode, the overlay and the opening animation always waves in the wind at 5 frames a second, with a gust that pushes its fly end further. It stays still with reduced motion.
 - No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.
 
 ## Console mode and the overlay
 
 - Console mode is console all the way down: its menu is one vertical list, and confirmations, program pickers and toasts take the console's look (large type, buttons stacked top to bottom, orange focus ring, no close crosses) while it's open.
 - The pointer hides the moment a controller is used in console mode or the overlay, and stops reacting until the mouse moves again.
-- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, the session time, its saves and latest backups, with Back up now, Stop game and Open in Checkpoint; with nothing running it offers the last game and Back up changed games. A row of recent games starts another one.
+- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, the session time, its saves and latest backups, with Back up now, Stop game and Open in Checkpoint; with nothing running it offers the last game and Back up changed games. A row of recent games starts another one. It never takes focus from the game, so the game stays in front and keeps running; while it's open the arrow keys, Enter, Esc, Backspace, P and S go to the overlay.
 - Right-click opens nothing except in text fields and on selected text that can be copied.
-- The overlay's shortcut, controller buttons and on/off live in Settings, and the controller buttons and on/off also in console mode's settings. Its Screenshot button saves the screen as it was the moment the overlay opened, so the overlay itself is never in the picture; a short white flash confirms it.
+- The overlay's shortcut, controller buttons and on/off live in Settings, and the controller buttons and on/off also in console mode's settings. Its Screenshot button saves the screen as it was the moment the overlay opened, so the overlay itself is never in the picture; a short white flash confirms it. Screenshots go to `Pictures\Checkpoint`, one folder per game.
 
 ## Stats and favorites
 
 - Playtime is counted from the moment a game's program runs until it closes. Stats shows this week, all time, sessions, a 7-day bar chart (today in orange) and the most played games.
-- Favorites are pinned with the star on a game's page (Y in console mode). They show first in every list, carry a small orange star on their cover, and have their own sidebar entry and console tab.
+- Favorites are pinned with the star on a game's page (Y in console mode). They show first in every list, carry a small orange star on their cover, and have their own sidebar entry and console tab, not a filter in the Library's top row.
 
 ## Backup and restore UX
 
