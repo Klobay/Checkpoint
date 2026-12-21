@@ -356,6 +356,7 @@ let settings: Settings = {
   overlayEnabled: true,
   overlayShortcut: 'Shift+F1',
   overlayPad: 'view+menu',
+  overlayPause: false,
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -510,7 +511,7 @@ export function mockCover(title: string): string {
 
 export function createMockApi(): Api {
   let overlayVisible = new URLSearchParams(window.location.search).has('overlay');
-  const overlayShown = new Set<() => void>();
+  const overlayShown = new Set<(frame: number | null) => void>();
   const overlayHidden = new Set<() => void>();
   const sessionEnd = new Map<string, number>();
   /** The preview game closed: store the progress, like the app does. */
@@ -1253,7 +1254,8 @@ export function createMockApi(): Api {
     overlay: {
       toggle() {
         overlayVisible = !overlayVisible;
-        (overlayVisible ? overlayShown : overlayHidden).forEach((cb) => cb());
+        if (overlayVisible) overlayShown.forEach((cb) => cb(null));
+        else overlayHidden.forEach((cb) => cb());
       },
       hide() {
         if (!overlayVisible) return;
@@ -1275,8 +1277,8 @@ export function createMockApi(): Api {
       onOpenGame() {
         return () => {};
       },
-      onKey() {
-        return () => {};
+      frameUrl() {
+        return '';
       },
       async screenshot(gameKey) {
         const folder = gameKey ?? 'desktop';

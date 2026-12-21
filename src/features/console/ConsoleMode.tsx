@@ -144,7 +144,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
   const [tab, setTab] = useState<ConsoleTab>(() => (tabGames(games, 'recent').length > 0 ? 'recent' : 'installed'));
   const list = useMemo(() => tabGames(games, tab), [games, tab]);
   const row = useMemo(() => rowGames(list), [list]);
-  const grid = useMemo(() => gridGames(list), [list]);
+  const grid = useMemo(() => gridGames(games), [games]);
   const [focus, setFocus] = useState<Focus>(START);
   const [opened, setOpened] = useState<{ key: string; saves: boolean } | null>(null);
   const [menu, setMenu] = useState(false);
@@ -352,7 +352,7 @@ interface HomeProps {
   paused: boolean;
 }
 
-/** Home: the focused game's logo and name over its art, the recent covers in a row, and below, every game. */
+/** Home: the focused game's logo and name over its art, the tab's covers in a row, and below, every game. */
 function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, switchTab, openMenu, exit, paused }: HomeProps) {
   const { fx } = useConsole();
   const reduced = useReducedMotion() ?? false;
@@ -501,9 +501,9 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
         </section>
 
         {grid.length > 0 && (
-          <section className="console-library" aria-label={`${tabLabel}, A to Z`}>
+          <section className="console-library" aria-label="All games, A to Z">
             <h2 className="console-library-title">
-              {tab === 'recent' ? 'Recently played' : tabLabel}
+              All games
               <span>
                 {grid.length} {grid.length === 1 ? 'game' : 'games'} · A to Z
               </span>
@@ -512,7 +512,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
               className="console-grid"
               ref={gridEl}
               role="listbox"
-              aria-label={`${tabLabel}, A to Z`}
+              aria-label="All games, A to Z"
               style={{ gridTemplateColumns: `repeat(${cols}, ${GRID_TILE}px)` }}
             >
               {grid.map((g, i) => {

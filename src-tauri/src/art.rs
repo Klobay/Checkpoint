@@ -137,6 +137,15 @@ fn limiter() -> &'static Semaphore {
 pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let key = percent_decode(&raw);
+    if request.uri().query().is_some_and(|q| q.split('&').any(|p| p.starts_with("overlay-frame"))) {
+        tauri::async_runtime::spawn(async move {
+            match tauri::async_runtime::spawn_blocking(crate::overlay::frame_bmp).await.ok().flatten() {
+                Some(bytes) => respond(responder, StatusCode::OK, "image/bmp", bytes),
+                None => not_found(responder),
+            }
+        });
+        return;
+    }
     if let Some(name) = request.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("shot="))).map(percent_decode) {
         let game = (key != crate::extras::NO_GAME).then_some(key.as_str());
         let dir = crate::extras::screenshots_dir(&state, game);

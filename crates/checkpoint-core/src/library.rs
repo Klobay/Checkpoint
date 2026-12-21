@@ -48,6 +48,8 @@ pub struct Settings {
     pub overlay_enabled: bool,
     pub overlay_shortcut: String,
     pub overlay_pad: String,
+    /// Freeze the game's process while the overlay is open.
+    pub overlay_pause: bool,
     pub manifest_checked: Option<DateTime<Utc>>,
     pub manifest_etag: Option<String>,
 }
@@ -71,6 +73,7 @@ impl Default for Settings {
             overlay_enabled: true,
             overlay_shortcut: crate::hotkey::DEFAULT_SHORTCUT.to_string(),
             overlay_pad: crate::hotkey::DEFAULT_PAD_COMBO.to_string(),
+            overlay_pause: false,
             manifest_checked: None,
             manifest_etag: None,
         }

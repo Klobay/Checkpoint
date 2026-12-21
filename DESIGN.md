@@ -89,9 +89,11 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 
 ## Console mode and the overlay
 
+- Console mode's Home shows the chosen tab's games in the top row and every game, A to Z, below it.
+- Closing the window quits Checkpoint unless Keep running in the tray is on.
 - Console mode is console all the way down: its menu is one vertical list, and confirmations, program pickers and toasts take the console's look (large type, buttons stacked top to bottom, orange focus ring, no close crosses) while it's open.
 - The pointer hides the moment a controller is used in console mode or the overlay, and stops reacting until the mouse moves again.
-- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, the session time, its saves and latest backups, with Back up now, Stop game and Open in Checkpoint; with nothing running it offers the last game and Back up changed games. A row of recent games starts another one. It never takes focus from the game, so the game stays in front and keeps running; while it's open the arrow keys, Enter, Esc, Backspace, P and S go to the overlay.
+- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, the session time, its saves and latest backups, with Back up now, Stop game and Open in Checkpoint; with nothing running it offers the last game and Back up changed games. A row of recent games starts another one. It takes the controller and keyboard from the game while it's open, and shows the game's screen as it was the moment it opened behind its dimmed panels, so a game in exclusive full screen that steps aside never shows the desktop or the launcher. Closing it brings the game back to the front. An option pauses the game while it's open.
 - Right-click opens nothing except in text fields and on selected text that can be copied.
 - The overlay's shortcut, controller buttons and on/off live in Settings, and the controller buttons and on/off also in console mode's settings. Its Screenshot button saves the screen as it was the moment the overlay opened, so the overlay itself is never in the picture; a short white flash confirms it. Screenshots go to `Pictures\Checkpoint`, one folder per game.
 

@@ -33,6 +33,11 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        overlay::release();
+        previous_hook(info);
+    }));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -103,6 +108,9 @@ pub fn run() {
                 if state.settings().tray {
                     api.prevent_close();
                     let _ = window.hide();
+                } else {
+                    api.prevent_close();
+                    window.app_handle().exit(0);
                 }
             }
         })
@@ -175,6 +183,7 @@ pub fn run() {
         .expect("error while running Checkpoint")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                overlay::release();
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
                     state.end_open_sessions();
                 }

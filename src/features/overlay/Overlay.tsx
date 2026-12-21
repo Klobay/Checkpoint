@@ -10,9 +10,9 @@ import { GameLogo } from '../../components/GameLogo';
 import { ConfirmDialog } from '../confirm/ConfirmDialog';
 import { feedback } from '../console/consoleContext';
 import { Glyph } from '../console/Glyph';
-import { keyAction, type Family } from '../console/navigation';
+import type { Family } from '../console/navigation';
 import type { Sound } from '../console/sounds';
-import { dialogOpen, inDialog, useConsoleInput } from '../console/useConsoleInput';
+import { useConsoleInput } from '../console/useConsoleInput';
 import { usePlay } from '../play/PlayButton';
 import { canPlay } from '../play/play';
 import { errorText } from '../../lib/errors';
@@ -45,6 +45,7 @@ function OverlayRoot() {
   const reduced = useReducedMotion() ?? false;
   const [visible, setVisible] = useState(() => !inTauri && new URLSearchParams(window.location.search).has('overlay'));
   const [opened, setOpened] = useState(0);
+  const [frame, setFrame] = useState<number | null | undefined>(undefined);
   const [settings, setSettings] = useState<Settings | null>(null);
   const fx = useMemo(() => feedback(settings), [settings]);
   const fxRef = useRef(fx);
@@ -56,7 +57,8 @@ function OverlayRoot() {
 
   useEffect(() => {
     api.getSettings().then(setSettings, () => {});
-    const offShown = api.overlay.onShown(() => {
+    const offShown = api.overlay.onShown((id) => {
+      setFrame(id);
       setOpened((n) => n + 1);
       setVisible(true);
       refresh();
@@ -65,19 +67,13 @@ function OverlayRoot() {
         feedback(s)('menuOpen');
       }, () => {});
     });
-    const offHidden = api.overlay.onHidden(() => setVisible(false));
-    const offKey = api.overlay.onKey((key) => {
-      const a = keyAction(key);
-      if (dialogOpen()) {
-        if (a) inDialog(a);
-        return;
-      }
-      (document.activeElement ?? window).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const offHidden = api.overlay.onHidden(() => {
+      setVisible(false);
+      setFrame(undefined);
     });
     return () => {
       offShown();
       offHidden();
-      offKey();
     };
   }, [api, refresh]);
 
@@ -90,7 +86,16 @@ function OverlayRoot() {
     [api, reduced],
   );
 
-  return <AnimatePresence>{visible && <OverlayPanel key={opened} close={close} fx={fx} settings={settings} />}</AnimatePresence>;
+  return (
+    <>
+      {frame !== undefined && (
+        <div className="overlay-frame" aria-hidden="true">
+          {frame !== null && <img src={api.overlay.frameUrl(frame)} alt="" draggable={false} onError={() => setFrame(null)} />}
+        </div>
+      )}
+      <AnimatePresence>{visible && <OverlayPanel key={opened} close={close} fx={fx} settings={settings} />}</AnimatePresence>
+    </>
+  );
 }
 
 function OverlayPanel({ close, fx, settings }: { close(restoreFocus?: boolean): void; fx: Fx; settings: Settings | null }) {
