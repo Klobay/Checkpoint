@@ -2292,3 +2292,47 @@ kbd {
   object-fit: cover;
   display: block;
 }
+
+.field-row.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.shortcut-field {
+  display: grid;
+  gap: 6px;
+}
+.shortcut-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--elevated);
+  color: var(--text-2);
+  text-align: left;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.shortcut-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.shortcut-btn.is-recording {
+  border-color: var(--orange);
+  background: var(--orange-subtle);
+}
+.shortcut-btn svg {
+  margin-right: 2px;
+}
+.shortcut-key {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.shortcut-note {
+  color: var(--warning);
+}

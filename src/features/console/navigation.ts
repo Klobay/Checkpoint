@@ -1,14 +1,16 @@
-import type { GameView } from '../../api';
+import type { GameView, PadCombo } from '../../api';
 
 /** Which buttons the hints show. */
 export type Pad = 'xbox' | 'playstation';
 export type Family = Pad | 'keyboard';
 
-export type ConsoleTab = 'recent' | 'installed' | 'all';
+export type ConsoleTab = 'recent' | 'favorites' | 'installed' | 'all' | 'stats';
 export const TABS: { value: ConsoleTab; label: string }[] = [
   { value: 'recent', label: 'Recent' },
+  { value: 'favorites', label: 'Favorites' },
   { value: 'installed', label: 'Installed' },
   { value: 'all', label: 'All games' },
+  { value: 'stats', label: 'Stats' },
 ];
 
 export type Action = 'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'menu';
@@ -24,6 +26,8 @@ const lastUsed = (g: GameView) => Math.max(time(g.lastPlayed), time(g.lastModifi
 /** The games a tab shows. Recent: played or saved at some point, newest first. */
 export function tabGames(games: GameView[], tab: ConsoleTab): GameView[] {
   if (tab === 'installed') return games.filter((g) => g.installed);
+  if (tab === 'favorites') return games.filter((g) => g.favorite);
+  if (tab === 'stats') return [];
   if (tab === 'all') return games;
   return games.filter((g) => lastUsed(g) > 0).sort((a, b) => lastUsed(b) - lastUsed(a));
 }
@@ -55,17 +59,23 @@ const BUTTONS: [number, Action][] = [
   [15, 'right'],
 ];
 
-const VIEW = 8;
-const MENU = 9;
+const COMBO_BUTTONS: Record<PadCombo, number[]> = {
+  'view+menu': [8, 9],
+  'view+lb': [8, 4],
+  'view+rb': [8, 5],
+  'lb+rb': [4, 5],
+  off: [],
+};
 
-/** View and Menu held together open the overlay, so neither acts on its own. */
-export function overlayCombo(buttons: boolean[]): boolean {
-  return !!buttons[VIEW] && !!buttons[MENU];
+/** The buttons held together that open the overlay, so none of them acts on its own. */
+export function overlayCombo(buttons: boolean[], combo: PadCombo = 'view+menu'): boolean {
+  const need = COMBO_BUTTONS[combo] ?? [];
+  return need.length > 0 && need.every((i) => !!buttons[i]);
 }
 
 /** What a controller is pressing now: buttons, D-pad and the left stick. */
-export function padActions(buttons: boolean[], axes: number[]): Set<Action> {
-  if (overlayCombo(buttons)) return new Set();
+export function padActions(buttons: boolean[], axes: number[], combo: PadCombo = 'view+menu'): Set<Action> {
+  if (overlayCombo(buttons, combo)) return new Set();
   const out = new Set<Action>(BUTTONS.filter(([i]) => buttons[i]).map(([, a]) => a));
   const [x = 0, y = 0] = axes;
   if (Math.abs(x) >= DEAD_ZONE && Math.abs(x) >= Math.abs(y)) out.add(x > 0 ? 'right' : 'left');

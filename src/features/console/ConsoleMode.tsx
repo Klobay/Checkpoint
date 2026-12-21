@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Gamepad2, X } from 'lucide-react';
+import { Gamepad2, Star, X } from 'lucide-react';
 import type { GameView, SaveView, Settings } from '../../api';
 import { useApp } from '../../app/store';
 import { Banner } from '../../components/Banner';
@@ -9,6 +9,7 @@ import { GameLogo } from '../../components/GameLogo';
 import { formatRelative, statusLine, storeName } from '../../lib/format';
 import { dur, ease } from '../../lib/motion';
 import { saveMeta } from '../../lib/saves';
+import { formatPlaytime } from '../../lib/stats';
 import { canPlay } from '../play/play';
 import { usePlay } from '../play/PlayButton';
 import { useSaves } from '../saves/useSaves';
@@ -20,6 +21,8 @@ import { useConsoleInput } from './useConsoleInput';
 import { showPointer } from '../../lib/pointer';
 import { ConsoleContext, feedback, useConsole, type Handler, type HandlerRef, type Hint } from './consoleContext';
 import { ConsoleMenu } from './ConsoleMenu';
+import { ConsoleStats } from './ConsoleStats';
+import { useFavorite } from '../favorites/useFavorite';
 
 const TILE = 176;
 const GAP = 20;
@@ -155,7 +158,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
 
   // The screen in front handles the controller.
   const handler = useRef<Handler>(() => {});
-  const { family, connected } = useConsoleInput((a, from) => !intro && handler.current(a, from));
+  const { family, connected } = useConsoleInput((a, from) => !intro && handler.current(a, from), settings?.overlayPad);
 
   // A game starting or ending, wherever it was started from.
   const running = useRef<Set<string> | null>(null);
@@ -275,6 +278,8 @@ function ConsoleShell({ exit }: { exit(): void }) {
               openMenu={openMenu}
               paused={menu}
             />
+          ) : tab === 'stats' ? (
+            <ConsoleStats family={family} handler={handler} switchTab={switchTab} openMenu={openMenu} exit={exit} paused={menu} />
           ) : (
             <Home
               tab={tab}
@@ -442,7 +447,13 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
                 </p>
               </motion.div>
             ) : (
-              <p className="console-empty">{tab === 'recent' ? 'Games you play or save show up here.' : 'No games here yet.'}</p>
+              <p className="console-empty">
+                {tab === 'recent'
+                  ? 'Games you play or save show up here.'
+                  : tab === 'favorites'
+                    ? 'Open a game and press Y to make it a favorite.'
+                    : 'No games here yet.'}
+              </p>
             )}
           </AnimatePresence>
 
@@ -528,6 +539,7 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
   const play = usePlay(game);
   const { saves, reload } = useSaves(game.key);
   const { askSwitch, switching } = useSwitchSave(game, saves, reload);
+  const fav = useFavorite(game);
   const playable = canPlay(game);
   // Focus: the Play button (when there is one), then each save.
   const items: ('play' | SaveView)[] = [...(playable ? ['play' as const] : []), ...(saves ?? [])];
@@ -570,7 +582,10 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
         setFocus(next);
       } else if (a === 'a') choose(items[at]);
       else if (a === 'x' && playable) choose('play');
-      else if (a === 'b') back();
+      else if (a === 'y') {
+        fx('toggle');
+        fav.toggle();
+      } else if (a === 'b') back();
       else if (a === 'menu') openMenu();
     };
   }
@@ -582,6 +597,7 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
       : current && !current.active && !game.running
         ? [{ action: 'a' as const, label: 'Switch to this save', run: () => choose(current) }]
         : []),
+    { action: 'y', label: fav.on ? 'Unfavorite' : 'Favorite', run: fav.toggle },
     { action: 'b', label: 'Back', run: back },
     { action: 'menu', label: 'Menu', run: openMenu },
   ];
@@ -597,6 +613,12 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
           <h1 className="console-title">{game.title}</h1>
           <p className="console-meta">
             {game.running ? <span className="console-live">Playing now</span> : <span>{storeName(game.store)}</span>}
+            {fav.on && (
+              <span className="console-fav">
+                <Star size={16} fill="currentColor" aria-hidden="true" /> Favorite
+              </span>
+            )}
+            {game.playtimeSecs > 0 && <span>{formatPlaytime(game.playtimeSecs)} played</span>}
             <span>{statusLine(game)}</span>
           </p>
           {playable && (
