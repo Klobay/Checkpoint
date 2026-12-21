@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../api';
-import { clearedNotices, filterGames, launcherCounts, notifications } from './library';
+import { clearedNotices, filterGames, hasLauncher, launcherCounts, notifications } from './library';
 
 const g = (title: string, store: GameView['store'], status: GameView['status']) =>
   ({ key: title, title, store, status, installed: store !== 'savesonly' }) as GameView;
@@ -69,5 +69,17 @@ describe('clearing notifications', () => {
     expect(Object.keys(clearedNotices([at('Celeste', 'protected', '2026-12-10T10:00:00Z'), at('Hades', 'changed', '2026-12-03T10:00:00Z')]))).toEqual([
       'Hades',
     ]);
+  });
+});
+
+describe('hasLauncher', () => {
+  it('keeps Installed, which no game has as its store', () => {
+    expect(hasLauncher(GAMES, 'installed')).toBe(true);
+    expect(hasLauncher(GAMES, 'all')).toBe(true);
+    expect(hasLauncher(GAMES, 'steam')).toBe(true);
+  });
+  it('drops a launcher with no games left', () => {
+    expect(hasLauncher(GAMES, 'gog')).toBe(false);
+    expect(hasLauncher([], 'installed')).toBe(false);
   });
 });

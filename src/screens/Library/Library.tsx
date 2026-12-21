@@ -8,7 +8,7 @@ import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
 import { StatusDot } from '../../components/StatusDot';
 import { plural, statusLine, statusTone } from '../../lib/format';
-import { filterGames, launcherCounts } from '../../lib/library';
+import { filterGames, hasLauncher, launcherCounts } from '../../lib/library';
 import { useImageMenu } from '../../features/art/ImageMenu';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
@@ -34,7 +34,7 @@ export function Library() {
 
   // A launcher with no games left (e.g. after a scan) falls back to every game.
   useEffect(() => {
-    if (lib && launcher !== 'all' && !games.some((g) => g.store === launcher)) showLauncher('all');
+    if (lib && !hasLauncher(games, launcher)) showLauncher('all');
   }, [lib, launcher, games, showLauncher]);
 
   // "/" or Ctrl+K focuses search.
@@ -201,7 +201,7 @@ export function Library() {
           </Button>
         </div>
       ) : (
-        <div ref={grid} className="game-grid" role="list" aria-label={title} onKeyDown={onGridKey}>
+        <div key={launcher} ref={grid} className="game-grid" role="list" aria-label={title} onKeyDown={onGridKey}>
           {visible.map((g, i) => (
             <GameCard
               key={g.key}

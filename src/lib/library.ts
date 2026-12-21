@@ -18,6 +18,10 @@ export function launcherCounts(games: GameView[]): { value: Launcher; label: str
   return out;
 }
 
+export function hasLauncher(games: GameView[], launcher: Launcher): boolean {
+  return launcherCounts(games).some((l) => l.value === launcher);
+}
+
 export function filterGames(games: GameView[], launcher: Launcher, query: string): GameView[] {
   const q = query.trim().toLowerCase();
   const shown = (g: GameView) => launcher === 'all' || (launcher === 'installed' ? g.installed : g.store === launcher);
