@@ -83,3 +83,19 @@ describe('hasLauncher', () => {
     expect(hasLauncher([], 'installed')).toBe(false);
   });
 });
+
+describe('favorites', () => {
+  const pinned = GAMES.map((x) => (x.title === 'Elden Ring' ? { ...x, favorite: true } : x));
+  it('come first in every list', () => {
+    expect(filterGames(pinned, 'steam', '').map((x) => x.title)).toEqual(['Elden Ring', 'Celeste']);
+    expect(filterGames(pinned, 'all', '')[0].title).toBe('Elden Ring');
+  });
+  it('have their own tag and filter', () => {
+    expect(launcherCounts(pinned).find((l) => l.value === 'favorites')?.count).toBe(1);
+    expect(filterGames(pinned, 'favorites', '').map((x) => x.title)).toEqual(['Elden Ring']);
+    expect(launcherCounts(GAMES).some((l) => l.value === 'favorites')).toBe(false);
+  });
+  it('stay reachable from the sidebar with none pinned', () => {
+    expect(hasLauncher(GAMES, 'favorites')).toBe(true);
+  });
+});

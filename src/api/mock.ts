@@ -18,6 +18,8 @@ import type {
   Progress,
   RestorePlan,
   Settings,
+  Playtime,
+  Screenshot,
   Store,
 } from './types';
 
@@ -249,6 +251,8 @@ const games: GameView[] = seeds.map((s) => {
           ? new Date(Date.now() - 26 * 3600_000).toISOString()
           : null,
     playingSince: null,
+    playtimeSecs: 0,
+    favorite: s.title === 'Hades' || s.title === 'Elden Ring',
     ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
@@ -296,6 +300,46 @@ function slotsOf(key: string) {
 const RUNNING = new Set(['Hades']);
 backups.sort((a, b) => b.created.localeCompare(a.created));
 
+const playtime: Playtime = { games: {}, sessions: [] };
+function recordPlay(key: string, start: number, end: number) {
+  const secs = Math.max(0, Math.round((end - start) / 1000));
+  if (!secs) return;
+  const g = (playtime.games[key] ??= { seconds: 0, sessions: 0, firstPlayed: null, lastPlayed: null });
+  g.seconds += secs;
+  g.sessions += 1;
+  const s0 = new Date(start).toISOString();
+  const e0 = new Date(end).toISOString();
+  if (!g.firstPlayed || s0 < g.firstPlayed) g.firstPlayed = s0;
+  if (!g.lastPlayed || e0 > g.lastPlayed) g.lastPlayed = e0;
+  playtime.sessions.unshift({ key, start: s0, end: e0 });
+  const view = games.find((x) => x.key === key);
+  if (view) view.playtimeSecs = g.seconds;
+}
+[
+  ['Hades', 3, 1.5],
+  ['Elden Ring', 26, 2.6],
+  ['Hollow Knight', 30, 0.8],
+  ['Hades', 50, 1.2],
+  ['Elden Ring', 75, 3.4],
+  ["Baldur's Gate 3", 98, 4.1],
+  ['Hades', 120, 0.6],
+  ['Elden Ring', 160, 2.2],
+  ['Hollow Knight', 300, 1.9],
+]
+  .sort((a, b) => (b[1] as number) - (a[1] as number))
+  .forEach(([title, agoH, hours]) => {
+    const key = games.find((g) => g.title === title)?.key;
+    if (!key) return;
+    const end = Date.now() - (agoH as number) * HOUR;
+    recordPlay(key, end - (hours as number) * HOUR, end);
+  });
+const shots = new Map<string, Screenshot[]>();
+function shotSvg(name: string) {
+  const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${hue} 45% 32%)'/><stop offset='1' stop-color='hsl(${(hue + 50) % 360} 40% 12%)'/></linearGradient></defs><rect width='1600' height='900' fill='url(#g)'/><circle cx='1200' cy='260' r='120' fill='hsl(${hue} 70% 70% / .35)'/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 let settings: Settings = {
   vaultDir: null,
   scanRoots: ['G:\\Games'],
@@ -309,6 +353,9 @@ let settings: Settings = {
   consoleVolume: 70,
   consoleVibration: true,
   consoleClock: true,
+  overlayEnabled: true,
+  overlayShortcut: 'Shift+F1',
+  overlayPad: 'view+menu',
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -336,6 +383,7 @@ const progressSubs = new Set<(p: Progress) => void>();
 const librarySubs = new Set<() => void>();
 const batchSubs = new Set<(s: BatchStep) => void>();
 const sessionSubs = new Set<(s: SessionSaved) => void>();
+const shotSubs = new Set<() => void>();
 /** Programs picked for games that start from their folder (browser preview). */
 const programs = new Map<string, string>();
 const candidatesOf = (g: GameView) => [`${g.installDir}\\${g.title.replace(/\W+/g, '')}.exe`, `${g.installDir}\\Launcher.exe`];
@@ -469,6 +517,7 @@ export function createMockApi(): Api {
   async function endSession(key: string) {
     const g = games.find((x) => x.key === key)!;
     sessionEnd.delete(key);
+    if (g.playingSince) recordPlay(key, Date.parse(g.playingSince), Date.now());
     g.running = false;
     g.playingSince = null;
     g.lastPlayed = new Date().toISOString();
@@ -842,6 +891,8 @@ export function createMockApi(): Api {
         steamCloud: false,
         lastPlayed: null,
         playingSince: null,
+        playtimeSecs: 0,
+        favorite: false,
         ownCloud: false,
         suggestions: [],
       });
@@ -1224,6 +1275,36 @@ export function createMockApi(): Api {
       onOpenGame() {
         return () => {};
       },
+      async screenshot(gameKey) {
+        const folder = gameKey ?? 'desktop';
+        const now = new Date();
+        const name = `${now.toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')}.png`;
+        const shot: Screenshot = { name, path: `${U}\\AppData\\Roaming\\Checkpoint\\screenshots\\${folder}\\${name}`, taken: now.toISOString(), size: 2_400_000 };
+        shots.set(folder, [shot, ...(shots.get(folder) ?? [])]);
+        shotSubs.forEach((cb) => cb());
+        return shot;
+      },
+    },
+    async getPlaytime() {
+      return structuredClone(playtime);
+    },
+    async setFavorite(key, favorite) {
+      const g = games.find((x) => x.key === key);
+      if (g) g.favorite = favorite;
+      libraryChanged();
+    },
+    async listScreenshots(gameKey) {
+      return [...(shots.get(gameKey ?? 'desktop') ?? [])];
+    },
+    async screenshotsFolder(gameKey) {
+      return `${U}\\AppData\\Roaming\\Checkpoint\\screenshots\\${gameKey ?? 'desktop'}`;
+    },
+    screenshotUrl(_gameKey, name) {
+      return shotSvg(name);
+    },
+    onScreenshotSaved(cb) {
+      shotSubs.add(cb);
+      return () => shotSubs.delete(cb);
     },
   };
   return api;

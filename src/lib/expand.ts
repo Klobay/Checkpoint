@@ -30,7 +30,7 @@ export function flip(from: Box, to: Box) {
 }
 
 /** Screen order: Library, then Settings and the screens opened from it. A game's page counts as the Library. */
-const ORDER: Route[] = ['library', 'settings', 'backup', 'import', 'activity'];
+const ORDER: Route[] = ['library', 'stats', 'settings', 'backup', 'import', 'activity'];
 const place = (r: Route | null) => ORDER.indexOf(r === 'game' ? 'library' : (r ?? 'library'));
 
 export type ScreenTransition = { kind: 'slide' | 'fade' | 'expand' | 'collapse'; dir: number; clip: string | null };

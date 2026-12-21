@@ -46,6 +46,9 @@ export interface GameView {
   lastPlayed: string | null;
   /** When the session running now started. */
   playingSince: string | null;
+  /** Time played in total, in seconds, as far as Checkpoint saw. */
+  playtimeSecs: number;
+  favorite: boolean;
   /** The game or its launcher keeps saves in its own cloud. */
   ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
@@ -245,6 +248,11 @@ export interface Settings {
   consoleVolume: number;
   consoleVibration: boolean;
   consoleClock: boolean;
+  overlayEnabled: boolean;
+  /** Keyboard shortcut that opens the overlay, like "Shift+F1". */
+  overlayShortcut: string;
+  /** Controller buttons held to open the overlay. */
+  overlayPad: PadCombo;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -430,6 +438,39 @@ export interface Api {
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void; setFullscreen(on: boolean): void };
   overlay: OverlayApi;
+  getPlaytime(): Promise<Playtime>;
+  setFavorite(gameKey: string, favorite: boolean): Promise<void>;
+  listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
+  screenshotsFolder(gameKey: string | null): Promise<string>;
+  screenshotUrl(gameKey: string | null, name: string): string;
+  onScreenshotSaved(cb: () => void): () => void;
+}
+
+export type PadCombo = 'view+menu' | 'view+lb' | 'view+rb' | 'lb+rb' | 'off';
+
+export interface GameTime {
+  seconds: number;
+  sessions: number;
+  firstPlayed: string | null;
+  lastPlayed: string | null;
+}
+
+export interface PlaySession {
+  key: string;
+  start: string;
+  end: string;
+}
+
+export interface Playtime {
+  games: Record<string, GameTime>;
+  sessions: PlaySession[];
+}
+
+export interface Screenshot {
+  name: string;
+  path: string;
+  taken: string;
+  size: number;
 }
 
 export interface OverlayApi {
@@ -441,6 +482,8 @@ export interface OverlayApi {
   onHidden(cb: () => void): () => void;
   /** The main window was asked to open a game from the overlay. */
   onOpenGame(cb: (key: string) => void): () => void;
+  /** Save the screen as it was when the overlay opened. */
+  screenshot(gameKey: string | null): Promise<Screenshot>;
 }
 
 export interface GameStorage {

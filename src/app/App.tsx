@@ -11,6 +11,7 @@ import { Import } from '../screens/Import/Import';
 import { Activity } from '../screens/Activity/Activity';
 import { GamePage } from '../screens/Game/GamePage';
 import { SettingsScreen } from '../screens/Settings/Settings';
+import { Stats } from '../screens/Stats/Stats';
 import { RestoreWizard } from '../features/restore/RestoreWizard';
 import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
@@ -24,6 +25,7 @@ const SCREENS: Record<Route, () => React.JSX.Element | null> = {
   backup: Backup,
   import: Import,
   activity: Activity,
+  stats: Stats,
   settings: SettingsScreen,
 };
 /** Ctrl+1 and Ctrl+2. */

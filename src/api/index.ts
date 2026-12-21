@@ -150,7 +150,14 @@ async function createTauriApi(): Promise<Api> {
       onShown: (cb) => sub('overlay-shown', () => cb()),
       onHidden: (cb) => sub('overlay-hidden', () => cb()),
       onOpenGame: (cb) => sub<string>('overlay-open-game', cb),
+      screenshot: (gameKey) => invoke('overlay_screenshot', { gameKey }),
     },
+    getPlaytime: () => invoke('get_playtime'),
+    setFavorite: (gameKey, favorite) => invoke('set_favorite', { gameKey, favorite }),
+    listScreenshots: (gameKey) => invoke('list_screenshots', { gameKey }),
+    screenshotsFolder: (gameKey) => invoke('screenshots_folder', { gameKey }),
+    screenshotUrl: (gameKey, name) => `${convertFileSrc(gameKey ?? 'desktop', 'art')}?shot=${encodeURIComponent(name)}`,
+    onScreenshotSaved: (cb) => sub('screenshot-saved', () => cb()),
   };
 }
 

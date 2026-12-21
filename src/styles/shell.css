@@ -291,6 +291,13 @@ html[data-console='closing'] .shell {
 .nav-item.is-active svg {
   color: var(--orange);
 }
+.nav-count {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
 /* Sliding highlight behind the current section. */
 .nav-indicator {
   position: absolute;
