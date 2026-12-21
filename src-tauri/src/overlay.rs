@@ -12,6 +12,7 @@ use crate::state::AppState;
 
 pub const LABEL: &str = "overlay";
 static VISIBLE: AtomicBool = AtomicBool::new(false);
+static HIDING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 pub struct Config {
@@ -152,21 +153,41 @@ fn crop(frame: &Frame, area: Area) -> Frame {
     Frame { width, height, bgra }
 }
 
+const RELEASE_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
+
 pub fn hide(app: &AppHandle, restore_focus: bool) {
-    let Some(w) = app.get_webview_window(LABEL) else { return };
-    if !VISIBLE.swap(false, Ordering::SeqCst) {
+    if app.get_webview_window(LABEL).is_none() || !VISIBLE.swap(false, Ordering::SeqCst) {
         return;
     }
-    let _ = app.emit("overlay-hidden", ());
+    HIDING.store(true, Ordering::SeqCst);
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        platform::wait_for_release(RELEASE_WAIT);
+        let app = handle.clone();
+        let done = handle.run_on_main_thread(move || finish_hide(&app, restore_focus));
+        if done.is_err() {
+            HIDING.store(false, Ordering::SeqCst);
+        }
+    });
+}
+
+fn finish_hide(app: &AppHandle, restore_focus: bool) {
+    HIDING.store(false, Ordering::SeqCst);
     platform::resume_paused();
-    let _ = w.hide();
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.hide();
+    }
     *CAPTURE.lock().unwrap() = None;
+    let _ = app.emit("overlay-hidden", ());
     if restore_focus {
         platform::restore_foreground();
     }
 }
 
 pub fn toggle(app: &AppHandle) {
+    if HIDING.load(Ordering::SeqCst) {
+        return;
+    }
     if VISIBLE.load(Ordering::SeqCst) {
         hide(app, true);
     } else if config().enabled {
@@ -397,6 +418,7 @@ mod platform {
         fn PeekMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
         fn PostThreadMessageW(thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
         fn GetForegroundWindow() -> isize;
+        fn GetAsyncKeyState(vk: i32) -> i16;
         fn SetForegroundWindow(hwnd: isize) -> i32;
         fn IsWindow(hwnd: isize) -> i32;
         fn GetDC(hwnd: isize) -> isize;
@@ -489,6 +511,36 @@ mod platform {
     pub fn exclude_from_capture(w: &tauri::WebviewWindow) {
         if let Ok(hwnd) = w.hwnd() {
             unsafe { SetWindowDisplayAffinity(hwnd.0 as isize, WDA_EXCLUDEFROMCAPTURE) };
+        }
+    }
+
+    const STICK_DEAD: i16 = 8000;
+    const TRIGGER_DEAD: u8 = 30;
+    const RELEASE_KEYS: [i32; 5] = [0x1B, 0x0D, 0x20, 0x08, 0x70];
+
+    fn anything_held() -> bool {
+        let pad = (0..4u32).any(|i| {
+            let mut s = State::default();
+            if unsafe { XInputGetState(i, &mut s) } != 0 {
+                return false;
+            }
+            let g = s.gamepad;
+            let stick = |v: i16| v.saturating_abs() > STICK_DEAD;
+            g.buttons != 0
+                || g.left_trigger > TRIGGER_DEAD
+                || g.right_trigger > TRIGGER_DEAD
+                || stick(g.thumb_lx)
+                || stick(g.thumb_ly)
+                || stick(g.thumb_rx)
+                || stick(g.thumb_ry)
+        });
+        pad || RELEASE_KEYS.iter().any(|&vk| unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0)
+    }
+
+    pub fn wait_for_release(limit: Duration) {
+        let start = Instant::now();
+        while start.elapsed() < limit && anything_held() {
+            std::thread::sleep(Duration::from_millis(15));
         }
     }
 
@@ -660,6 +712,7 @@ mod platform {
     }
     pub fn pause_foreground() {}
     pub fn resume_paused() {}
+    pub fn wait_for_release(_limit: std::time::Duration) {}
     pub fn exclude_from_capture(_w: &tauri::WebviewWindow) {}
     pub fn restore_foreground() {}
     pub fn reload_hotkey() {}
