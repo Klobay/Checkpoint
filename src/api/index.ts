@@ -145,7 +145,7 @@ async function createTauriApi(): Promise<Api> {
     },
     overlay: {
       toggle: () => void invoke('overlay_toggle'),
-      hide: () => void invoke('overlay_hide'),
+      hide: (restoreFocus = true) => void invoke('overlay_hide', { restoreFocus }),
       openMain: (gameKey = null) => void invoke('overlay_open_main', { gameKey }),
       onShown: (cb) => sub('overlay-shown', () => cb()),
       onHidden: (cb) => sub('overlay-hidden', () => cb()),

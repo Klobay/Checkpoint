@@ -25,6 +25,7 @@ export function Library() {
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
 
   const games = lib?.games ?? [];
@@ -52,7 +53,7 @@ export function Library() {
 
   // Coming back from a game's page: same scroll position, focus on that game.
   useLayoutEffect(() => {
-    const scroller = grid.current?.closest('.screen');
+    const scroller = root.current?.closest('.screen');
     if (scroller && returning) scroller.scrollTop = savedScroll;
     const keep = () => {
       if (scroller) savedScroll = scroller.scrollTop;
@@ -89,7 +90,7 @@ export function Library() {
   };
 
   return (
-    <div className={`library${returning ? ' is-returning' : ''}`}>
+    <div ref={root} className={`library${returning ? ' is-returning' : ''}`}>
       <header className="page-head">
         <div>
           <h1>{title}</h1>

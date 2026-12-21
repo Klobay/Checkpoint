@@ -17,6 +17,7 @@ import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
 import { ConsoleMode } from '../features/console/ConsoleMode';
 import { screenVariants } from '../lib/motion';
+import { setOverlayOpen } from '../lib/overlayState';
 import { getExpandOrigin, screenTransition } from '../lib/expand';
 
 const SCREENS: Record<Route, () => React.JSX.Element | null> = {
@@ -47,6 +48,14 @@ export function App() {
   const Screen = SCREENS[route];
 
   useEffect(() => api.overlay.onOpenGame((key) => !consoleMode && openGame(key)), [api, consoleMode, openGame]);
+  useEffect(() => {
+    const offShown = api.overlay.onShown(() => setOverlayOpen(true));
+    const offHidden = api.overlay.onHidden(() => setOverlayOpen(false));
+    return () => {
+      offShown();
+      offHidden();
+    };
+  }, [api]);
 
   // Ctrl+1 and Ctrl+2 jump between the Library and Settings; F11 opens or leaves console mode.
   useEffect(() => {

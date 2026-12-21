@@ -154,10 +154,20 @@ impl AppStore {
     }
 
     fn read<T: for<'de> Deserialize<'de> + Default>(&self, name: &str) -> T {
-        std::fs::read_to_string(self.dir.join(name)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let path = self.dir.join(name);
+        let Ok(text) = std::fs::read_to_string(&path) else { return T::default() };
+        match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(_) => {
+                let _ = std::fs::copy(&path, self.dir.join(format!("{name}.unreadable")));
+                T::default()
+            }
+        }
     }
 
     fn write<T: Serialize + ?Sized>(&self, name: &str, value: &T) -> Result<()> {
+        static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = WRITES.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::create_dir_all(&self.dir)?;
         let tmp = self.dir.join(format!("{name}.partial"));
         std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;

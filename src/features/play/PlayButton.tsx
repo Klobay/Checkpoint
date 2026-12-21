@@ -11,9 +11,19 @@ import { ProgramPicker } from './ProgramPicker';
  * Play and Stop for one game: `run` starts the game, or stops it while it runs (after a
  * confirmation). Render `picker` once: it asks which program to start when that's unclear.
  */
-export function usePlay(game: GameView | null) {
+const startingKeys = new Map<string, number>();
+const isStarting = (key: string | undefined) => !!key && (startingKeys.get(key) ?? 0) > Date.now();
+
+export function usePlay(game: GameView | null, onStarted?: () => void) {
   const { api, toast, refresh, confirm } = useApp();
-  const [starting, setStarting] = useState(false);
+  const [starting, setStartingState] = useState(() => isStarting(game?.key));
+  const setStarting = (on: boolean) => {
+    if (game) {
+      if (on) startingKeys.set(game.key, Date.now() + PLAY_WAIT_MS);
+      else startingKeys.delete(game.key);
+    }
+    setStartingState(on);
+  };
   const [busy, setBusy] = useState(false);
   const [candidates, setCandidates] = useState<string[] | null>(null);
 
@@ -21,12 +31,19 @@ export function usePlay(game: GameView | null) {
   const running = game?.running ?? false;
   useEffect(() => {
     if (!starting) return;
-    if (running) return setStarting(false);
-    const t = window.setTimeout(() => setStarting(false), PLAY_WAIT_MS);
+    if (running) {
+      if (game) startingKeys.delete(game.key);
+      setStartingState(false);
+      return;
+    }
+    const left = Math.max(0, (game ? (startingKeys.get(game.key) ?? 0) : 0) - Date.now());
+    const t = window.setTimeout(() => {
+      if (game) startingKeys.delete(game.key);
+      setStartingState(false);
+    }, left);
     return () => window.clearTimeout(t);
-  }, [starting, running]);
-  // Another game picked (console mode moves along a row): forget this one's start.
-  useEffect(() => setStarting(false), [game?.key]);
+  }, [starting, running, game]);
+  useEffect(() => setStartingState(isStarting(game?.key)), [game?.key]);
 
   const play = async (program: string | null = null) => {
     if (!game) return;
@@ -38,6 +55,7 @@ export function usePlay(game: GameView | null) {
       else {
         setStarting(true);
         refresh();
+        onStarted?.();
       }
     } catch (e) {
       toast({ tone: 'danger', title: `Couldn't start ${game.title}`, detail: errorText(e) });

@@ -100,10 +100,15 @@ export function ConsoleMode() {
     return () => void delete document.documentElement.dataset.console;
   }, [phase]);
 
+  const saveSeq = useRef(0);
   const saveSettings = useCallback(
     (next: Settings) => {
+      const seq = ++saveSeq.current;
       setSettings(next);
-      api.saveSettings(next).then(setSettings, () => fxRef.current('error'));
+      api.saveSettings(next).then(
+        (saved) => seq === saveSeq.current && setSettings(saved),
+        () => fxRef.current('error'),
+      );
     },
     [api],
   );

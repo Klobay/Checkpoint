@@ -224,13 +224,14 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
     }
     const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
+    const main = surface === 'main';
     const offSaved = api.onSessionSaved((s) => {
-      toast({ tone: 'success', title: s.save ? `Progress saved to ${s.save}` : 'Progress saved', detail: s.title });
+      if (main) toast({ tone: 'success', title: s.save ? `Progress saved to ${s.save}` : 'Progress saved', detail: s.title });
       refresh();
     });
-    const offFailed = api.onSessionFailed((s) => toast({ tone: 'danger', title: `Couldn't save progress in ${s.title}`, detail: s.error }));
+    const offFailed = api.onSessionFailed((s) => main && toast({ tone: 'danger', title: `Couldn't save progress in ${s.title}`, detail: s.error }));
     const offSuggested = api.onSavesSuggested((s) => {
-      toast({ tone: 'info', title: `Checkpoint found where ${s.title} saves`, detail: "Check it on the game's page." });
+      if (main) toast({ tone: 'info', title: `Checkpoint found where ${s.title} saves`, detail: "Check it on the game's page." });
       refresh();
     });
     const offCloud = api.onCloudReplaced((c) => {

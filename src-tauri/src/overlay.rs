@@ -62,11 +62,20 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn target_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
-    app.cursor_position()
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+fn cursor_monitor(app: &AppHandle) -> Option<Area> {
+    let m = app
+        .cursor_position()
         .ok()
         .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())?;
+    Some(Area { x: m.position().x, y: m.position().y, width: m.size().width, height: m.size().height })
 }
 
 pub fn show(app: &AppHandle) {
@@ -74,17 +83,21 @@ pub fn show(app: &AppHandle) {
         return;
     }
     let Some(w) = app.get_webview_window(LABEL) else { return };
-    platform::remember_foreground();
-    if let Some(m) = target_monitor(app) {
-        *FRAME.lock().unwrap() = platform::capture(m.position().x, m.position().y, m.size().width, m.size().height);
-        let _ = w.set_position(PhysicalPosition::new(m.position().x, m.position().y));
-        let _ = w.set_size(PhysicalSize::new(m.size().width, m.size().height));
+    platform::exclude_from_capture(&w);
+    let (monitor, frame) = match platform::game_screen() {
+        Some(found) => found,
+        None => (cursor_monitor(app), None),
+    };
+    *FRAME.lock().unwrap() = frame;
+    if let Some(m) = monitor {
+        let _ = w.set_position(PhysicalPosition::new(m.x, m.y));
+        let _ = w.set_size(PhysicalSize::new(m.width, m.height));
     }
     let _ = w.show();
     let _ = w.set_always_on_top(true);
     let _ = w.set_focus();
     VISIBLE.store(true, Ordering::SeqCst);
-    let _ = app.emit_to(LABEL, "overlay-shown", ());
+    let _ = app.emit("overlay-shown", ());
 }
 
 pub fn hide(app: &AppHandle, restore_focus: bool) {
@@ -92,7 +105,7 @@ pub fn hide(app: &AppHandle, restore_focus: bool) {
     if !VISIBLE.swap(false, Ordering::SeqCst) {
         return;
     }
-    let _ = app.emit_to(LABEL, "overlay-hidden", ());
+    let _ = app.emit("overlay-hidden", ());
     let _ = w.hide();
     *FRAME.lock().unwrap() = None;
     if restore_focus {
@@ -140,8 +153,8 @@ pub fn overlay_toggle(app: AppHandle) {
 }
 
 #[tauri::command]
-pub fn overlay_hide(app: AppHandle) {
-    hide(&app, true);
+pub fn overlay_hide(app: AppHandle, restore_focus: Option<bool>) {
+    hide(&app, restore_focus.unwrap_or(true));
 }
 
 #[tauri::command]
@@ -187,7 +200,7 @@ mod platform {
 
     use tauri::AppHandle;
 
-    use super::Frame;
+    use super::{Area, Frame};
 
     const MOD_NOREPEAT: u32 = 0x4000;
     const WM_HOTKEY: u32 = 0x0312;
@@ -249,8 +262,43 @@ mod platform {
         colors: [u32; 1],
     }
 
+    #[repr(C)]
+    #[derive(Default, Clone, Copy)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MonitorInfo {
+        size: u32,
+        monitor: Rect,
+        work: Rect,
+        flags: u32,
+    }
+
+    const MONITOR_DEFAULTTOPRIMARY: u32 = 1;
+    const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+    const PER_MONITOR_AWARE_V2: isize = -4;
+    const SHELL_CLASSES: [&str; 4] = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmGetWindowAttribute(hwnd: isize, attr: u32, value: *mut Rect, size: u32) -> i32;
+    }
+
     #[link(name = "user32")]
     extern "system" {
+        fn MonitorFromWindow(hwnd: isize, flags: u32) -> isize;
+        fn GetMonitorInfoW(monitor: isize, info: *mut MonitorInfo) -> i32;
+        fn GetWindowRect(hwnd: isize, rect: *mut Rect) -> i32;
+        fn GetClassNameW(hwnd: isize, name: *mut u16, max: i32) -> i32;
+        fn IsIconic(hwnd: isize) -> i32;
+        fn SetWindowDisplayAffinity(hwnd: isize, affinity: u32) -> i32;
+        fn SetThreadDpiAwarenessContext(context: isize) -> isize;
         fn RegisterHotKey(hwnd: isize, id: i32, modifiers: u32, vk: u32) -> i32;
         fn UnregisterHotKey(hwnd: isize, id: i32) -> i32;
         fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
@@ -284,9 +332,54 @@ mod platform {
         fn XInputGetState(index: u32, state: *mut State) -> u32;
     }
 
-    pub fn remember_foreground() {
-        let hwnd = unsafe { GetForegroundWindow() };
-        FOREGROUND.store(hwnd, Ordering::SeqCst);
+    fn class_name(hwnd: isize) -> String {
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    }
+
+    fn area(r: Rect) -> Option<Area> {
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        (w > 0 && h > 0).then_some(Area { x: r.left, y: r.top, width: w as u32, height: h as u32 })
+    }
+
+    fn intersect(a: Rect, b: Rect) -> Rect {
+        Rect { left: a.left.max(b.left), top: a.top.max(b.top), right: a.right.min(b.right), bottom: a.bottom.min(b.bottom) }
+    }
+
+    pub fn game_screen() -> Option<(Option<Area>, Option<Frame>)> {
+        unsafe {
+            let previous = SetThreadDpiAwarenessContext(PER_MONITOR_AWARE_V2);
+            let fg = GetForegroundWindow();
+            FOREGROUND.store(fg, Ordering::SeqCst);
+            let monitor = MonitorFromWindow(fg, MONITOR_DEFAULTTOPRIMARY);
+            let mut info = MonitorInfo { size: std::mem::size_of::<MonitorInfo>() as u32, monitor: Rect::default(), work: Rect::default(), flags: 0 };
+            let found = monitor != 0 && GetMonitorInfoW(monitor, &mut info) != 0;
+            let result = if found {
+                let screen = info.monitor;
+                let mut window = Rect::default();
+                let has_window = fg != 0
+                    && IsIconic(fg) == 0
+                    && !SHELL_CLASSES.contains(&class_name(fg).as_str())
+                    && (DwmGetWindowAttribute(fg, DWMWA_EXTENDED_FRAME_BOUNDS, &mut window, std::mem::size_of::<Rect>() as u32) == 0
+                        || GetWindowRect(fg, &mut window) != 0);
+                let shot = has_window.then(|| area(intersect(window, screen))).flatten().or_else(|| area(screen));
+                let frame = shot.and_then(|a| capture(a.x, a.y, a.width, a.height));
+                Some((area(screen), frame))
+            } else {
+                None
+            };
+            if previous != 0 {
+                SetThreadDpiAwarenessContext(previous);
+            }
+            result
+        }
+    }
+
+    pub fn exclude_from_capture(w: &tauri::WebviewWindow) {
+        if let Ok(hwnd) = w.hwnd() {
+            unsafe { SetWindowDisplayAffinity(hwnd.0 as isize, WDA_EXCLUDEFROMCAPTURE) };
+        }
     }
 
     pub fn restore_foreground() {
@@ -303,7 +396,7 @@ mod platform {
         }
     }
 
-    pub fn capture(x: i32, y: i32, width: u32, height: u32) -> Option<Frame> {
+    fn capture(x: i32, y: i32, width: u32, height: u32) -> Option<Frame> {
         if width == 0 || height == 0 {
             return None;
         }
@@ -412,11 +505,13 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    pub fn remember_foreground() {}
-    pub fn restore_foreground() {}
-    pub fn reload_hotkey() {}
-    pub fn capture(_x: i32, _y: i32, _w: u32, _h: u32) -> Option<super::Frame> {
+    use super::{Area, Frame};
+
+    pub fn game_screen() -> Option<(Option<Area>, Option<Frame>)> {
         None
     }
+    pub fn exclude_from_capture(_w: &tauri::WebviewWindow) {}
+    pub fn restore_foreground() {}
+    pub fn reload_hotkey() {}
     pub fn listen(_app: tauri::AppHandle) {}
 }

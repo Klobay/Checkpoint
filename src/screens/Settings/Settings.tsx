@@ -35,7 +35,7 @@ const SCHEDULES: { value: string; label: string }[] = [
 ];
 
 export function SettingsScreen() {
-  const { api, toast, lib, refresh, scan, navigate } = useApp();
+  const { api, toast, lib, refresh, scan, navigate, consoleMode } = useApp();
   const [s, setS] = useState<Settings | null>(null);
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [checking, setChecking] = useState(false);
@@ -89,10 +89,12 @@ export function SettingsScreen() {
   };
 
   useEffect(() => {
-    api.getSettings().then(setS);
     api.appInfo().then(setInfo);
     api.listRemoved().then(setRemoved);
   }, [api]);
+  useEffect(() => {
+    if (!consoleMode) api.getSettings().then(setS);
+  }, [api, consoleMode]);
 
   const bringBack = async (r: RemovedGame) => {
     try {
@@ -119,8 +121,7 @@ export function SettingsScreen() {
     try {
       setS(await api.saveSettings(next));
       if (message) toast({ tone: 'success', title: message });
-      // After the toggle has finished moving: reloading the library mid-animation makes it stutter.
-      window.setTimeout(refresh, 300);
+      if (next.vaultDir !== prev?.vaultDir || next.scanRoots !== prev?.scanRoots || next.downloadArt !== prev?.downloadArt) window.setTimeout(refresh, 300);
     } catch (e) {
       setS(prev);
       toast({

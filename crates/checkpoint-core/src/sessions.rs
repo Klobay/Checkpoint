@@ -69,6 +69,15 @@ impl Tracker {
         self.open.get(key).map(|o| o.start)
     }
 
+    /// Close every open session at the last time its game was seen running.
+    pub fn end_all(&mut self) -> Vec<SessionEvent> {
+        let mut keys: Vec<String> = self.open.keys().cloned().collect();
+        keys.sort();
+        keys.into_iter()
+            .filter_map(|key| self.open.remove(&key).map(|o| SessionEvent::Ended { key, start: o.start, end: o.last_seen }))
+            .collect()
+    }
+
     pub fn any_open(&self) -> bool {
         !self.open.is_empty()
     }

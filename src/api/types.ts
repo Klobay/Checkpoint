@@ -475,7 +475,7 @@ export interface Screenshot {
 
 export interface OverlayApi {
   toggle(): void;
-  hide(): void;
+  hide(restoreFocus?: boolean): void;
   /** Bring Checkpoint's main window forward and close the overlay. */
   openMain(gameKey?: string | null): void;
   onShown(cb: () => void): () => void;

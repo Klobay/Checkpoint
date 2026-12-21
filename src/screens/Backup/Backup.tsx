@@ -10,7 +10,7 @@ import { Cover } from '../../components/Cover';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { Switch } from '../../components/Switch';
 import { formatBytes, formatRelative, plural, statusLine, storeName } from '../../lib/format';
-import { filterGames, launcherCounts, type Launcher } from '../../lib/library';
+import { filterGames, hasLauncher, type Launcher, launcherCounts } from '../../lib/library';
 import { canBackUp, initialSelection, needsBackup, selectionState, summarize, toggleShown } from '../../lib/backupSelection';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
@@ -74,7 +74,7 @@ export function Backup() {
 
   // A launcher with no games left falls back to every game.
   useEffect(() => {
-    if (launcher !== 'all' && !games.some((g) => g.store === launcher)) setLauncher('all');
+    if (!hasLauncher(games, launcher)) setLauncher('all');
   }, [games, launcher]);
 
   const loadSaved = useMemo(

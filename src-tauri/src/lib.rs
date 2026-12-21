@@ -170,6 +170,13 @@ pub fn run() {
             batch::list_app_backups,
             batch::restore_app_backup,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Checkpoint");
+        .build(tauri::generate_context!())
+        .expect("error while running Checkpoint")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    state.end_open_sessions();
+                }
+            }
+        });
 }
