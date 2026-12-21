@@ -121,3 +121,8 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 5. Use orange as a focused accent, not as a flood of orange surfaces.
 6. Avoid generic dashboard styling, excessive cards and heavy gradients. Use glass only where listed under Layout and components.
 7. Prioritize clarity and trust in every backup and restore flow.
+
+## What's new
+
+- After an update, Checkpoint shows What's new once: the version, a one-line brief and the changes grouped as New, Improved and Fixed, each with a bold name. It comes from `CHANGELOG.md`, bundled at build time.
+- About this update, at the bottom of Settings › About and in console mode's settings, opens it again. In console mode the changes take focus one by one, so the controller scrolls through them.

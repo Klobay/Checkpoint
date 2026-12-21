@@ -357,6 +357,7 @@ let settings: Settings = {
   overlayShortcut: 'Shift+F1',
   overlayPad: 'view+menu',
   overlayPause: false,
+  lastSeenVersion: '',
   tray: false,
   manifestChecked: iso(40 * HOUR),
   manifestEtag: null,
@@ -979,9 +980,12 @@ export function createMockApi(): Api {
       return activity;
     },
     async openPath() {},
+    async markVersionSeen(version) {
+      settings = { ...settings, lastSeenVersion: version };
+    },
     async appInfo() {
       return {
-        version: '0.1.0',
+        version: '0.8.0',
         manifestGames: 21383,
         manifestSource: 'bundled',
         manifestChecked: settings.manifestChecked,

@@ -13,7 +13,12 @@ tag (such as `v0.2.0`) is newer than the app, they show an orange dot with the v
    npm run set-version -- 0.2.0
    ```
 
-2. Build:
+2. Write what changed in a `## 0.2.0` section at the top of `CHANGELOG.md`: a one-line brief,
+   then **New**, **Improved** and **Fixed** groups with one `- ` line per change. The app shows
+   this section once after the update, and any time from **About this update** in Settings ›
+   About and in console mode's settings. `npm test` and `npm run release` stop if the section is missing.
+
+3. Build:
 
    ```bash
    npm run release
@@ -23,9 +28,9 @@ tag (such as `v0.2.0`) is newer than the app, they show an orange dot with the v
    and puts 2 files in `release\v0.2.0`: `Checkpoint_0.2.0_x64-setup.exe` (the setup window) and
    `Checkpoint_0.2.0_x64_portable.exe`.
 
-3. Upload them: open https://github.com/Klobay/Checkpoint/releases/new, type the tag `v0.2.0`
-   and choose **Create new tag**, write what changed in the description (the app shows it next to
-   the update), drag in the 2 files, and click **Publish release**.
+4. Upload them: open https://github.com/Klobay/Checkpoint/releases/new, type the tag `v0.2.0`
+   and choose **Create new tag**, paste the brief from `CHANGELOG.md` in the description (the app
+   shows it next to the update), drag in the 2 files, and click **Publish release**.
 
 Installed copies find the update within a day, or at once with **Check for updates**.
 Don't tick **Set as a pre-release**: the app only looks at the latest full release.

@@ -14,6 +14,11 @@ function fail(message) {
   process.exit(1);
 }
 
+const changelog = readFileSync('CHANGELOG.md', 'utf8');
+if (!new RegExp(`^## v?${version.replaceAll('.', '\\.')}\\b`, 'm').test(changelog)) {
+  fail(`CHANGELOG.md has no "## ${version}" section. Write what changed there first: the app shows it after the update.`);
+}
+
 const setup = `Checkpoint_${version}_x64-setup.exe`;
 const portable = `Checkpoint_${version}_x64_portable.exe`;
 // The standard installer Tauri makes; it goes inside Checkpoint's own setup window.

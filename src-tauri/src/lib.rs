@@ -152,6 +152,7 @@ pub fn run() {
             commands::search_manifest,
             commands::get_settings,
             commands::save_settings,
+            commands::mark_version_seen,
             commands::get_activity,
             commands::open_path,
             commands::app_info,
