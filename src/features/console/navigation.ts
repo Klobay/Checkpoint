@@ -67,6 +67,11 @@ const COMBO_BUTTONS: Record<PadCombo, number[]> = {
   off: [],
 };
 
+export function comboActions(combo: PadCombo = 'view+menu'): Set<Action> {
+  const parts = COMBO_BUTTONS[combo] ?? [];
+  return new Set(BUTTONS.filter(([i]) => parts.includes(i)).map(([, a]) => a));
+}
+
 /** The buttons held together that open the overlay, so none of them acts on its own. */
 export function overlayCombo(buttons: boolean[], combo: PadCombo = 'view+menu'): boolean {
   const need = COMBO_BUTTONS[combo] ?? [];

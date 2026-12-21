@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { hidePointer } from '../../lib/pointer';
 import { moveFocus } from '../../lib/spatial';
 import type { PadCombo } from '../../api';
-import { glyphFamily, keyAction, overlayCombo, padActions, repeatDue, type Action, type Family } from './navigation';
+import { comboActions, glyphFamily, keyAction, overlayCombo, padActions, repeatDue, type Action, type Family } from './navigation';
+import { overlayOpen } from '../../lib/overlayState';
 
 const DIRECTIONS: Action[] = ['left', 'right', 'up', 'down'];
 const dialogOpen = () => document.querySelector('.dialog-backdrop') !== null;
@@ -29,17 +30,21 @@ function inDialog(a: Action) {
  * Controller and keyboard input for console mode. `onAction` gets each press (and
  * repeats of a held direction) with where it came from, for the button hints.
  */
-export function useConsoleInput(onAction: (a: Action, from: Family) => void, combo: PadCombo = 'view+menu') {
+const inFront = () => document.hasFocus() && !overlayOpen();
+
+export function useConsoleInput(onAction: (a: Action, from: Family) => void, combo: PadCombo = 'view+menu', active: () => boolean = inFront) {
   const [family, setFamily] = useState<Family>('keyboard');
   const [connected, setConnected] = useState(false);
   const handler = useRef(onAction);
   handler.current = onAction;
   const comboRef = useRef(combo);
   comboRef.current = combo;
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || dialogOpen()) return;
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || dialogOpen() || !activeRef.current()) return;
       const a = keyAction(e.key);
       if (!a) return;
       // Console mode covers the app: its own shortcuts (Esc goes back, ...) stay quiet.
@@ -54,33 +59,57 @@ export function useConsoleInput(onAction: (a: Action, from: Family) => void, com
     const held = new Map<Action, { at: number; last: number }>();
     let combo = false;
     let frame = 0;
+    const deferred = new Set<Action>();
+    const suppressed = new Set<Action>();
     const poll = (now: number) => {
       frame = requestAnimationFrame(poll);
       const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? null;
       setConnected(pad !== null);
-      if (!pad) return held.clear();
+      if (!pad) {
+        held.clear();
+        deferred.clear();
+        return;
+      }
       const buttons = pad.buttons.map((b) => b.pressed);
+      const pressed = padActions(buttons, [...pad.axes], 'off');
+      if (!activeRef.current()) {
+        held.clear();
+        deferred.clear();
+        pressed.forEach((a) => suppressed.add(a));
+        return;
+      }
+      for (const a of [...suppressed]) if (!pressed.has(a)) suppressed.delete(a);
       if (overlayCombo(buttons, comboRef.current)) combo = true;
       else if (combo && !buttons.some(Boolean)) combo = false;
-      if (combo) return held.clear();
-      const pressed = padActions(buttons, [...pad.axes], comboRef.current);
-      for (const a of [...held.keys()]) if (!pressed.has(a)) held.delete(a);
-      for (const a of pressed) {
-        const h = held.get(a);
-        let fire = false;
-        if (!h) {
-          held.set(a, { at: now, last: now });
-          fire = true;
-        } else if (DIRECTIONS.includes(a) && repeatDue(h.at, h.last, now)) {
-          h.last = now;
-          fire = true;
-        }
-        if (!fire) continue;
-        const from = glyphFamily(pad.id);
+      if (combo) {
+        held.clear();
+        deferred.clear();
+        return;
+      }
+      const from = glyphFamily(pad.id);
+      const fire = (a: Action) => {
         setFamily(from);
         hidePointer();
         if (dialogOpen()) inDialog(a);
         else handler.current(a, from);
+      };
+      const wait = comboActions(comboRef.current);
+      for (const a of [...held.keys()]) {
+        if (pressed.has(a)) continue;
+        held.delete(a);
+        if (deferred.delete(a)) fire(a);
+      }
+      for (const a of pressed) {
+        if (suppressed.has(a)) continue;
+        const h = held.get(a);
+        if (!h) {
+          held.set(a, { at: now, last: now });
+          if (wait.has(a)) deferred.add(a);
+          else fire(a);
+        } else if (DIRECTIONS.includes(a) && repeatDue(h.at, h.last, now)) {
+          h.last = now;
+          fire(a);
+        }
       }
     };
     frame = requestAnimationFrame(poll);

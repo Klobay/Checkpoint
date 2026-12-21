@@ -189,6 +189,24 @@ impl AppState {
         true
     }
 
+    pub fn end_open_sessions(&self) {
+        let events = self.sessions.lock().unwrap().end_all();
+        if events.is_empty() {
+            return;
+        }
+        let vault = self.vault().ok();
+        let mut playtime = self.store.load_playtime();
+        for event in events {
+            if let SessionEvent::Ended { key, start, end } = event {
+                if let Some(v) = &vault {
+                    let _ = v.record_session(&key, start, end);
+                }
+                playtime.record(&key, start, end);
+            }
+        }
+        let _ = self.store.save_playtime(&playtime);
+    }
+
     /// A game was closed: keep what it saved in the save being played.
     fn store_session(&self, app: &AppHandle, key: &str) {
         let title = self.title_for(key).unwrap_or_else(|| key.to_string());
