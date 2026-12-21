@@ -14,7 +14,7 @@ import { canPlay } from '../play/play';
 import { usePlay } from '../play/PlayButton';
 import { useSaves } from '../saves/useSaves';
 import { useSwitchSave } from '../saves/useSwitchSave';
-import logo from '../../assets/logo-mark.svg';
+import { FlagMark } from '../../components/FlagMark';
 import { gridGames, gridMove, nextIndex, nextTab, rowGames, TABS, tabGames, type ConsoleTab, type Family } from './navigation';
 import { Glyph } from './Glyph';
 import { useConsoleInput } from './useConsoleInput';
@@ -141,7 +141,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
   const { fx, settings } = useConsole();
   const reduced = useReducedMotion() ?? false;
   const games = useMemo(() => lib?.games ?? [], [lib]);
-  const [tab, setTab] = useState<ConsoleTab>(() => (tabGames(games, 'recent').length > 0 ? 'recent' : 'all'));
+  const [tab, setTab] = useState<ConsoleTab>(() => (tabGames(games, 'recent').length > 0 ? 'recent' : 'installed'));
   const list = useMemo(() => tabGames(games, tab), [games, tab]);
   const row = useMemo(() => rowGames(list), [list]);
   const grid = useMemo(() => gridGames(list), [list]);
@@ -234,7 +234,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
             animate={{ opacity: 1, scale: 1, transition: { duration: 0.32, ease: [0.2, 0.9, 0.3, 1.25] } }}
             exit={{ opacity: 0, scale: 1.08, transition: { duration: 0.22, ease } }}
           >
-            <img src={logo} alt="" width={120} height={120} draggable={false} />
+            <FlagMark size={120} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -242,7 +242,7 @@ function ConsoleShell({ exit }: { exit(): void }) {
       {!intro && (
         <>
           <motion.header className="console-top" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0, transition: fade }}>
-            <img className="console-logo" src={logo} alt="" width={46} height={46} draggable={false} />
+            <FlagMark className="console-logo" size={46} />
             {!openedGame && (
               <nav className="console-tabs" aria-label="Games">
                 <Glyph action="lb" family={family} />

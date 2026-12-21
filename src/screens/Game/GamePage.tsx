@@ -64,7 +64,7 @@ function GameBody({ game }: { game: GameView }) {
   const { backup, backingUp, openRestore, openAddGame, navigate, launcher, lib, progress } = useApp();
   const [flash, showFlash] = useDoneFlash();
   const images = useImageMenu(game);
-  const backTo = launcher === 'all' ? 'All games' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
+  const backTo = launcher === 'all' ? 'All games' : launcher === 'favorites' ? 'Favorites' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
   // Escape or Backspace (outside text fields and dialogs) goes back to the list.
   useEffect(() => {

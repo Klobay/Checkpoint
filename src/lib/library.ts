@@ -9,8 +9,6 @@ const ORDER: Store[] = ['steam', 'epic', 'gog', 'ea', 'ubisoft', 'battlenet', 'x
 
 export function launcherCounts(games: GameView[]): { value: Launcher; label: string; count: number }[] {
   const out: { value: Launcher; label: string; count: number }[] = [{ value: 'all', label: 'All games', count: games.length }];
-  const favorites = games.filter((g) => g.favorite).length;
-  if (favorites) out.push({ value: 'favorites', label: 'Favorites', count: favorites });
   const installed = games.filter((g) => g.installed).length;
   if (installed) out.push({ value: 'installed', label: 'Installed', count: installed });
   for (const s of ORDER) {

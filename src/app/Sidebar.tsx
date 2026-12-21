@@ -6,7 +6,7 @@ import { useApp } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
-import logo from '../assets/logo-mark.svg';
+import { FlagMark } from '../components/FlagMark';
 import { UpdateDot } from '../components/UpdateDot';
 
 type Place = 'library' | 'favorites' | 'stats' | 'settings';
@@ -37,7 +37,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="brand" data-tauri-drag-region>
-        <img src={logo} alt="" width={23} height={23} draggable={false} />
+        <FlagMark size={23} />
         <span className="wordmark">CHECKPOINT</span>
       </div>
       <nav className="nav" aria-label="Main">

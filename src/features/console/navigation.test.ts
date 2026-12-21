@@ -27,7 +27,6 @@ describe('tabGames', () => {
   });
   it('lists installed games, and all games', () => {
     expect(tabGames(games, 'installed').map((x) => x.title)).toEqual(['Alpha', 'Beta', 'Delta']);
-    expect(tabGames(games, 'all')).toHaveLength(4);
     expect(tabGames(games.map((x, i) => ({ ...x, favorite: i === 0 })), 'favorites')).toHaveLength(1);
     expect(tabGames(games, 'stats')).toEqual([]);
   });

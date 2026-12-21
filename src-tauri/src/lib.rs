@@ -39,6 +39,7 @@ pub fn run() {
         .manage(updates::Pending::default())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            extras::init_pictures(app.path().picture_dir().ok());
             let state = Arc::new(AppState::new(data_dir));
             app.manage(state.clone());
 

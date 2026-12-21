@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, Utc};
 use checkpoint_core::playtime::Playtime;
@@ -20,13 +20,86 @@ async fn blocking<T: Send + 'static>(state: S<'_>, f: impl FnOnce(&AppState) -> 
 pub const NO_GAME: &str = "desktop";
 pub const THUMB_SUFFIX: &str = ".thumb.png";
 
+static PICTURES: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn init_pictures(dir: Option<PathBuf>) {
+    if let Some(dir) = dir {
+        let _ = PICTURES.set(dir);
+    }
+}
+
 pub fn screenshots_root(state: &AppState) -> PathBuf {
-    state.store.dir.join("screenshots")
+    match PICTURES.get() {
+        Some(pictures) => pictures.join("Checkpoint"),
+        None => state.store.dir.join("screenshots"),
+    }
+}
+
+fn folder_slug(game_key: Option<&str>) -> String {
+    game_key.map(slug).filter(|s| !s.is_empty()).unwrap_or_else(|| NO_GAME.to_string())
+}
+
+pub fn folder_name(title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control() { ' ' } else { c })
+        .collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = clean.trim_end_matches(['.', ' ']).to_string();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&clean.to_ascii_uppercase().as_str())
+        || (clean.len() == 4
+            && clean.get(..3).is_some_and(|p| ["COM", "LPT"].contains(&p.to_ascii_uppercase().as_str()))
+            && clean.as_bytes()[3].is_ascii_digit());
+    if clean.is_empty() || reserved {
+        String::new()
+    } else {
+        clean.chars().take(80).collect::<String>().trim_end_matches(['.', ' ']).to_string()
+    }
 }
 
 pub fn screenshots_dir(state: &AppState, game_key: Option<&str>) -> PathBuf {
-    let folder = game_key.map(slug).filter(|s| !s.is_empty()).unwrap_or_else(|| NO_GAME.to_string());
-    screenshots_root(state).join(folder)
+    let folder = match game_key {
+        None => "Desktop".to_string(),
+        Some(key) => state
+            .title_for(key)
+            .map(|t| folder_name(&t))
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| folder_slug(Some(key))),
+    };
+    let dir = screenshots_root(state).join(folder);
+    adopt_old_screenshots(state, game_key, &dir);
+    dir
+}
+
+pub fn thumbs_dir(state: &AppState, game_key: Option<&str>) -> PathBuf {
+    state.store.dir.join("screenshot-thumbs").join(folder_slug(game_key))
+}
+
+pub fn thumb_name(name: &str) -> String {
+    format!("{}{THUMB_SUFFIX}", name.trim_end_matches(".png"))
+}
+
+fn adopt_old_screenshots(state: &AppState, game_key: Option<&str>, dir: &std::path::Path) {
+    let old = state.store.dir.join("screenshots").join(folder_slug(game_key));
+    if old == dir || !old.is_dir() {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(&old) else { return };
+    let thumbs = thumbs_dir(state, game_key);
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !valid_shot_name(&name) {
+            continue;
+        }
+        let target = if name.ends_with(THUMB_SUFFIX) { thumbs.join(&name) } else { dir.join(&name) };
+        if target.exists() || target.parent().is_some_and(|p| std::fs::create_dir_all(p).is_err()) {
+            continue;
+        }
+        if std::fs::rename(entry.path(), &target).is_err() && std::fs::copy(entry.path(), &target).is_ok() {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    let _ = std::fs::remove_dir(&old);
 }
 
 pub fn valid_shot_name(name: &str) -> bool {
@@ -94,4 +167,21 @@ pub fn screenshots_folder(state: S<'_>, game_key: Option<String>) -> R<PathBuf> 
     let dir = screenshots_dir(&state, game_key.as_deref());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::folder_name;
+
+    #[test]
+    fn folder_names_are_safe_on_windows() {
+        assert_eq!(folder_name("Elden Ring"), "Elden Ring");
+        assert_eq!(folder_name("Halo: Reach"), "Halo Reach");
+        assert_eq!(folder_name("What/If?"), "What If");
+        assert_eq!(folder_name("Trailing dots..."), "Trailing dots");
+        assert_eq!(folder_name("CON"), "");
+        assert_eq!(folder_name("com1"), "");
+        assert_eq!(folder_name("Café"), "Café");
+        assert_eq!(folder_name("   "), "");
+    }
 }

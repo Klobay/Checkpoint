@@ -13,13 +13,13 @@ const mark = `<svg xmlns="http://www.w3.org/2000/svg" width="${LOGO_SIZE * 8}" h
   <g>${body(FLAG)}</g>
 </svg>
 `;
-// The tile: 896 wide, the mark 28 px per pixel in the middle.
-const S = 28,
+// The tile fills the icon like other Windows apps, the mark 37 px per pixel in the middle.
+const S = 37,
   O = (1024 - LOGO_SIZE * S) / 2;
 const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <!-- Generated from src/lib/logo.ts. -->
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#0D0D0D"/>
-  <rect x="64.5" y="64.5" width="895" height="895" rx="199.5" fill="none" stroke="#292929" stroke-width="8"/>
+  <rect x="16" y="16" width="992" height="992" rx="224" fill="#0D0D0D"/>
+  <rect x="20" y="20" width="984" height="984" rx="220" fill="none" stroke="#292929" stroke-width="8"/>
   <g transform="translate(${O} ${O}) scale(${S})" shape-rendering="crispEdges">${body(POLE)}${body(FLAG)}</g>
 </svg>
 `;

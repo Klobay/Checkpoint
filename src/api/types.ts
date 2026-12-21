@@ -484,6 +484,8 @@ export interface OverlayApi {
   onOpenGame(cb: (key: string) => void): () => void;
   /** Save the screen as it was when the overlay opened. */
   screenshot(gameKey: string | null): Promise<Screenshot>;
+  /** A key pressed while the overlay is up and the game keeps the keyboard. */
+  onKey(cb: (key: string) => void): () => void;
 }
 
 export interface GameStorage {

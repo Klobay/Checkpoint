@@ -151,6 +151,7 @@ async function createTauriApi(): Promise<Api> {
       onHidden: (cb) => sub('overlay-hidden', () => cb()),
       onOpenGame: (cb) => sub<string>('overlay-open-game', cb),
       screenshot: (gameKey) => invoke('overlay_screenshot', { gameKey }),
+      onKey: (cb) => sub<string>('overlay-key', cb),
     },
     getPlaytime: () => invoke('get_playtime'),
     setFavorite: (gameKey, favorite) => invoke('set_favorite', { gameKey, favorite }),

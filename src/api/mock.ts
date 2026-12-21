@@ -1275,11 +1275,14 @@ export function createMockApi(): Api {
       onOpenGame() {
         return () => {};
       },
+      onKey() {
+        return () => {};
+      },
       async screenshot(gameKey) {
         const folder = gameKey ?? 'desktop';
         const now = new Date();
         const name = `${now.toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-')}.png`;
-        const shot: Screenshot = { name, path: `${U}\\AppData\\Roaming\\Checkpoint\\screenshots\\${folder}\\${name}`, taken: now.toISOString(), size: 2_400_000 };
+        const shot: Screenshot = { name, path: `${U}\\Pictures\\Checkpoint\\${folder}\\${name}`, taken: now.toISOString(), size: 2_400_000 };
         shots.set(folder, [shot, ...(shots.get(folder) ?? [])]);
         shotSubs.forEach((cb) => cb());
         return shot;
@@ -1297,7 +1300,7 @@ export function createMockApi(): Api {
       return [...(shots.get(gameKey ?? 'desktop') ?? [])];
     },
     async screenshotsFolder(gameKey) {
-      return `${U}\\AppData\\Roaming\\Checkpoint\\screenshots\\${gameKey ?? 'desktop'}`;
+      return `${U}\\Pictures\\Checkpoint\\${gameKey ?? 'Desktop'}`;
     },
     screenshotUrl(_gameKey, name) {
       return shotSvg(name);

@@ -90,8 +90,8 @@ describe('favorites', () => {
     expect(filterGames(pinned, 'steam', '').map((x) => x.title)).toEqual(['Elden Ring', 'Celeste']);
     expect(filterGames(pinned, 'all', '')[0].title).toBe('Elden Ring');
   });
-  it('have their own tag and filter', () => {
-    expect(launcherCounts(pinned).find((l) => l.value === 'favorites')?.count).toBe(1);
+  it('have a filter but no tag in the top row', () => {
+    expect(launcherCounts(pinned).some((l) => l.value === 'favorites')).toBe(false);
     expect(filterGames(pinned, 'favorites', '').map((x) => x.title)).toEqual(['Elden Ring']);
     expect(launcherCounts(GAMES).some((l) => l.value === 'favorites')).toBe(false);
   });

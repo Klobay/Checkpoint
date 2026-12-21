@@ -10,16 +10,16 @@ import { GameLogo } from '../../components/GameLogo';
 import { ConfirmDialog } from '../confirm/ConfirmDialog';
 import { feedback } from '../console/consoleContext';
 import { Glyph } from '../console/Glyph';
-import type { Family } from '../console/navigation';
+import { keyAction, type Family } from '../console/navigation';
 import type { Sound } from '../console/sounds';
-import { useConsoleInput } from '../console/useConsoleInput';
+import { dialogOpen, inDialog, useConsoleInput } from '../console/useConsoleInput';
 import { usePlay } from '../play/PlayButton';
 import { canPlay } from '../play/play';
 import { errorText } from '../../lib/errors';
 import { formatBytes, formatRelative, plural, storeName } from '../../lib/format';
 import { moveFocus } from '../../lib/spatial';
 import { ease } from '../../lib/motion';
-import logo from '../../assets/logo-mark.svg';
+import { FlagMark } from '../../components/FlagMark';
 import { formatElapsed, nowPlaying, quickLaunch } from './session';
 import { formatPlaytime } from '../../lib/stats';
 import { padComboLabel } from '../../lib/overlaySettings';
@@ -66,9 +66,18 @@ function OverlayRoot() {
       }, () => {});
     });
     const offHidden = api.overlay.onHidden(() => setVisible(false));
+    const offKey = api.overlay.onKey((key) => {
+      const a = keyAction(key);
+      if (dialogOpen()) {
+        if (a) inDialog(a);
+        return;
+      }
+      (document.activeElement ?? window).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
     return () => {
       offShown();
       offHidden();
+      offKey();
     };
   }, [api, refresh]);
 
@@ -166,6 +175,10 @@ function OverlayPanel({ close, fx, settings }: { close(restoreFocus?: boolean): 
       role="dialog"
       aria-modal="true"
       aria-label="Checkpoint overlay"
+      onMouseMove={(e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]');
+        if (el && el !== document.activeElement && !el.hasAttribute('disabled')) el.focus({ preventScroll: true });
+      }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: 0.18, ease } }}
       exit={{ opacity: 0, transition: { duration: 0.16, ease } }}
@@ -228,7 +241,7 @@ function OverlayTop({ current, close, shortcut }: { current: GameView | null; cl
   return (
     <header className="overlay-top">
       <div className="overlay-brand">
-        <img src={logo} alt="" width={30} height={30} draggable={false} />
+        <FlagMark size={30} />
         <span className="overlay-wordmark">CHECKPOINT</span>
       </div>
       {current && (
