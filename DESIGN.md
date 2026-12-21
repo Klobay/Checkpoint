@@ -92,6 +92,12 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - The pointer hides the moment a controller is used in console mode or the overlay, and stops reacting until the mouse moves again.
 - The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, the session time, its saves and latest backups, with Back up now, Stop game and Open in Checkpoint; with nothing running it offers the last game and Back up changed games. A row of recent games starts another one.
 - Right-click opens nothing except in text fields and on selected text that can be copied.
+- The overlay's shortcut, controller buttons and on/off live in Settings, and the controller buttons and on/off also in console mode's settings. Its Screenshot button saves the screen as it was the moment the overlay opened, so the overlay itself is never in the picture; a short white flash confirms it.
+
+## Stats and favorites
+
+- Playtime is counted from the moment a game's program runs until it closes. Stats shows this week, all time, sessions, a 7-day bar chart (today in orange) and the most played games.
+- Favorites are pinned with the star on a game's page (Y in console mode). They show first in every list, carry a small orange star on their cover, and have their own sidebar entry and console tab.
 
 ## Backup and restore UX
 

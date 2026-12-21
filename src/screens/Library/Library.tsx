@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Plus, RefreshCw, Search, X } from 'lucide-react';
+import { Plus, RefreshCw, Search, Star, X } from 'lucide-react';
 import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
@@ -8,7 +8,7 @@ import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
 import { StatusDot } from '../../components/StatusDot';
 import { plural, statusLine, statusTone } from '../../lib/format';
-import { filterGames, launcherCounts } from '../../lib/library';
+import { filterGames, hasLauncher, launcherCounts } from '../../lib/library';
 import { useImageMenu } from '../../features/art/ImageMenu';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
@@ -29,12 +29,12 @@ export function Library() {
 
   const games = lib?.games ?? [];
   const visible = useMemo(() => filterGames(games, launcher, query), [games, launcher, query]);
-  const title = 'Library';
+  const title = launcher === 'favorites' ? 'Favorites' : 'Library';
   const backedUp = visible.filter((g) => g.status === 'protected').length;
 
   // A launcher with no games left (e.g. after a scan) falls back to every game.
   useEffect(() => {
-    if (lib && launcher !== 'all' && !games.some((g) => g.store === launcher)) showLauncher('all');
+    if (lib && !hasLauncher(games, launcher)) showLauncher('all');
   }, [lib, launcher, games, showLauncher]);
 
   // "/" or Ctrl+K focuses search.
@@ -192,6 +192,12 @@ export function Library() {
             </Button>
           </div>
         </div>
+      ) : visible.length === 0 && launcher === 'favorites' && !query ? (
+        <div className="empty">
+          <Star size={28} className="empty-icon" />
+          <h3>No favorites yet</h3>
+          <p>Open a game and press the star next to its actions. Favorites show first everywhere, and in console mode too.</p>
+        </div>
       ) : visible.length === 0 ? (
         <div className="empty">
           <h3>Nothing matches “{query}”</h3>
@@ -201,7 +207,7 @@ export function Library() {
           </Button>
         </div>
       ) : (
-        <div ref={grid} className="game-grid" role="list" aria-label={title} onKeyDown={onGridKey}>
+        <div key={launcher} ref={grid} className="game-grid" role="list" aria-label={title} onKeyDown={onGridKey}>
           {visible.map((g, i) => (
             <GameCard
               key={g.key}
@@ -269,6 +275,11 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
         <div className="game-card-art">
           <Cover game={game} eager={index < 12} />
           {!game.installed && game.status !== 'noSaves' && <span className="tile-flag">Not installed</span>}
+          {game.favorite && (
+            <span className="tile-fav" aria-label="Favorite">
+              <Star size={12} fill="currentColor" />
+            </span>
+          )}
         </div>
         <div className="game-card-title truncate">{game.title}</div>
         <div className={`game-card-status tone-${tone}`}>

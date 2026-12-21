@@ -125,6 +125,10 @@ impl AppState {
                     if let Some(v) = &vault {
                         let _ = v.record_session(&key, start, end);
                     }
+                    let mut playtime = self.store.load_playtime();
+                    if playtime.record(&key, start, end) {
+                        let _ = self.store.save_playtime(&playtime);
+                    }
                     self.store_session(app, &key);
                     // "Find my saves": for a game with no save folder, see what it changed.
                     if self.guess_after_play(&key, start, end) {

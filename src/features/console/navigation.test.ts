@@ -28,6 +28,8 @@ describe('tabGames', () => {
   it('lists installed games, and all games', () => {
     expect(tabGames(games, 'installed').map((x) => x.title)).toEqual(['Alpha', 'Beta', 'Delta']);
     expect(tabGames(games, 'all')).toHaveLength(4);
+    expect(tabGames(games.map((x, i) => ({ ...x, favorite: i === 0 })), 'favorites')).toHaveLength(1);
+    expect(tabGames(games, 'stats')).toEqual([]);
   });
 });
 
@@ -39,9 +41,9 @@ describe('moving', () => {
     expect(nextIndex(3, 1, 0)).toBe(0);
   });
   it('wraps around the tabs', () => {
-    expect(nextTab('recent', -1)).toBe('all');
-    expect(nextTab('all', 1)).toBe('recent');
-    expect(nextTab('recent', 1)).toBe('installed');
+    expect(nextTab('recent', -1)).toBe('stats');
+    expect(nextTab('stats', 1)).toBe('recent');
+    expect(nextTab('recent', 1)).toBe('favorites');
   });
 });
 
@@ -60,6 +62,10 @@ describe('padActions', () => {
     expect([...padActions(buttons(8, 9), [0, 0])]).toEqual([]);
     expect(overlayCombo(buttons(8, 9))).toBe(true);
     expect(overlayCombo(buttons(9))).toBe(false);
+    expect(overlayCombo(buttons(4, 5), 'lb+rb')).toBe(true);
+    expect([...padActions(buttons(4, 5), [0, 0], 'lb+rb')]).toEqual([]);
+    expect([...padActions(buttons(8, 9), [0, 0], 'lb+rb')].sort()).toEqual(['menu']);
+    expect(overlayCombo(buttons(8, 9), 'off')).toBe(false);
   });
 });
 

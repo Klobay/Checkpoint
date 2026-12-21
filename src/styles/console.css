@@ -493,7 +493,28 @@
 }
 .console-menu.is-wide {
   width: min(640px, 90vw);
+  max-height: calc(100vh - 96px);
   padding: 22px 22px 16px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.console-menu.is-wide::-webkit-scrollbar {
+  display: none;
+}
+.console-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  color: rgba(245, 245, 245, 0.5);
+  font-size: 20px;
+}
+.console-choice strong {
+  min-width: 120px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
 }
 .console-menu-page {
   display: grid;
@@ -801,4 +822,165 @@ html:is([data-console='on'], [data-surface='overlay']) .toast-detail {
 }
 html:is([data-console='on'], [data-surface='overlay']) .toast-close {
   display: none;
+}
+
+.console-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orange);
+  font-weight: 600;
+}
+
+.console-stats {
+  display: grid;
+  align-content: start;
+  gap: 28px;
+  min-height: 0;
+  padding: 4vh 64px 32px;
+  overflow: hidden;
+}
+.console-stats-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.console-stats-tile {
+  display: grid;
+  gap: 10px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: rgba(22, 22, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(12px);
+}
+.console-stats-tile span {
+  color: rgba(245, 245, 245, 0.6);
+  font-size: 16px;
+  font-weight: 500;
+}
+.console-stats-tile strong {
+  font-size: clamp(28px, 2.6vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.console-stats-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+  min-height: 0;
+}
+.console-stats-panel {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px;
+  border-radius: 16px;
+  background: rgba(22, 22, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(12px);
+}
+.console-stats-heading {
+  margin: 0;
+  color: rgba(245, 245, 245, 0.6);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.console-stats-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
+  height: 220px;
+}
+.console-stats-day {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 24px;
+  justify-items: center;
+  gap: 10px;
+}
+.console-stats-day-track {
+  position: relative;
+  width: min(48px, 100%);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+.console-stats-day-track span {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.28);
+  transform-origin: 50% 100%;
+}
+.console-stats-day.is-today .console-stats-day-track span {
+  background: var(--orange);
+}
+.console-stats-day-label {
+  color: rgba(245, 245, 245, 0.55);
+  font-size: 15px;
+}
+.console-stats-day.is-today .console-stats-day-label {
+  color: var(--text);
+  font-weight: 600;
+}
+.console-stats-top {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.console-stats-top li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.console-stats-cover {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.console-stats-cover .cover {
+  position: absolute;
+  inset: 0;
+}
+.console-stats-game {
+  display: grid;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.console-stats-title {
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console-stats-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.console-stats-track span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--orange);
+  transform-origin: 0 50%;
+}
+.console-stats-time {
+  flex: none;
+  color: rgba(245, 245, 245, 0.75);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
 }

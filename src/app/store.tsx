@@ -3,7 +3,7 @@ import type { Api, GameView, LibraryPayload, Progress, UpdateInfo } from '../api
 import { errorText } from '../lib/errors';
 import type { Launcher } from '../lib/library';
 
-export type Route = 'library' | 'game' | 'backup' | 'import' | 'activity' | 'settings';
+export type Route = 'library' | 'game' | 'stats' | 'backup' | 'import' | 'activity' | 'settings';
 
 export interface ToastInput {
   tone?: 'success' | 'danger' | 'info';

@@ -3,6 +3,9 @@ import { PlayButton, useChangeProgram } from '../../features/play/PlayButton';
 import { CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
 import { AppWindow, ArrowLeft, FolderPlus, Info, MoreHorizontal, RotateCcw, Save } from 'lucide-react';
+import { FavoriteButton } from '../../features/favorites/FavoriteButton';
+import { ScreenshotsPanel } from '../../features/screenshots/ScreenshotsPanel';
+import { formatPlaytime } from '../../lib/stats';
 import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
@@ -163,6 +166,7 @@ function GameBody({ game }: { game: GameView }) {
             {!main && <PlayButton game={game} primary />}
             {main}
             {main && <PlayButton game={game} />}
+            <FavoriteButton game={game} />
             <RemoveGame game={game} disabled={game.running} />
             <MoreMenu game={game} items={more} busy={busy} />
           </div>
@@ -189,8 +193,16 @@ function GameBody({ game }: { game: GameView }) {
                 <dt>Backups</dt>
                 <dd>{game.backupCount}</dd>
               </div>
+              {game.playtimeSecs > 0 && (
+                <div>
+                  <dt>Played</dt>
+                  <dd>{formatPlaytime(game.playtimeSecs)}</dd>
+                </div>
+              )}
             </dl>
           )}
+
+          <ScreenshotsPanel game={game} />
 
           <SaveLocations game={game} />
 

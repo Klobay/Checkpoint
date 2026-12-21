@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { hidePointer } from '../../lib/pointer';
 import { moveFocus } from '../../lib/spatial';
+import type { PadCombo } from '../../api';
 import { glyphFamily, keyAction, overlayCombo, padActions, repeatDue, type Action, type Family } from './navigation';
 
 const DIRECTIONS: Action[] = ['left', 'right', 'up', 'down'];
@@ -28,11 +29,13 @@ function inDialog(a: Action) {
  * Controller and keyboard input for console mode. `onAction` gets each press (and
  * repeats of a held direction) with where it came from, for the button hints.
  */
-export function useConsoleInput(onAction: (a: Action, from: Family) => void) {
+export function useConsoleInput(onAction: (a: Action, from: Family) => void, combo: PadCombo = 'view+menu') {
   const [family, setFamily] = useState<Family>('keyboard');
   const [connected, setConnected] = useState(false);
   const handler = useRef(onAction);
   handler.current = onAction;
+  const comboRef = useRef(combo);
+  comboRef.current = combo;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -57,10 +60,10 @@ export function useConsoleInput(onAction: (a: Action, from: Family) => void) {
       setConnected(pad !== null);
       if (!pad) return held.clear();
       const buttons = pad.buttons.map((b) => b.pressed);
-      if (overlayCombo(buttons)) combo = true;
+      if (overlayCombo(buttons, comboRef.current)) combo = true;
       else if (combo && !buttons.some(Boolean)) combo = false;
       if (combo) return held.clear();
-      const pressed = padActions(buttons, [...pad.axes]);
+      const pressed = padActions(buttons, [...pad.axes], comboRef.current);
       for (const a of [...held.keys()]) if (!pressed.has(a)) held.delete(a);
       for (const a of pressed) {
         const h = held.get(a);

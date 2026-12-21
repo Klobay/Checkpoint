@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
-import { Archive, Clock3, ExternalLink, Gamepad2, HardDriveDownload, Play, Save, Square } from 'lucide-react';
+import { Archive, Camera, Clock3, ExternalLink, Gamepad2, HardDriveDownload, Hourglass, Play, Save, Square } from 'lucide-react';
 import { inTauri, type ActivityEntry, type Api, type BackupEntry, type GameView, type SaveView, type Settings } from '../../api';
 import { AppProvider, useApp } from '../../app/store';
 import { Toasts } from '../../app/Toasts';
@@ -21,6 +21,9 @@ import { moveFocus } from '../../lib/spatial';
 import { ease } from '../../lib/motion';
 import logo from '../../assets/logo-mark.svg';
 import { formatElapsed, nowPlaying, quickLaunch } from './session';
+import { formatPlaytime } from '../../lib/stats';
+import { padComboLabel } from '../../lib/overlaySettings';
+import { useScreenshots } from '../screenshots/useScreenshots';
 
 type Fx = (s: Sound) => void;
 
@@ -74,16 +77,18 @@ function OverlayRoot() {
     window.setTimeout(() => api.overlay.hide(), reduced ? 0 : 180);
   }, [api, reduced]);
 
-  return <AnimatePresence>{visible && <OverlayPanel key={opened} close={close} fx={fx} />}</AnimatePresence>;
+  return <AnimatePresence>{visible && <OverlayPanel key={opened} close={close} fx={fx} settings={settings} />}</AnimatePresence>;
 }
 
-function OverlayPanel({ close, fx }: { close(): void; fx: Fx }) {
+function OverlayPanel({ close, fx, settings }: { close(): void; fx: Fx; settings: Settings | null }) {
   const { api, lib, backup, backingUp, toast } = useApp();
   const root = useRef<HTMLDivElement>(null);
   const games = useMemo(() => lib?.games ?? [], [lib]);
   const current = useMemo(() => nowPlaying(games), [games]);
   const rail = useMemo(() => quickLaunch(games, current?.key ?? null), [games, current]);
   const [sweeping, setSweeping] = useState(false);
+  const [shooting, setShooting] = useState(false);
+  const [flash, setFlash] = useState(0);
 
   const focusFirst = useCallback(() => {
     const el = root.current?.querySelector<HTMLElement>('[data-autofocus]') ?? root.current?.querySelector<HTMLElement>('[data-nav]');
@@ -117,6 +122,23 @@ function OverlayPanel({ close, fx }: { close(): void; fx: Fx }) {
     }
   };
 
+  const screenshot = async () => {
+    if (shooting) return;
+    setShooting(true);
+    setFlash((n) => n + 1);
+    fx('select');
+    try {
+      const shot = await api.overlay.screenshot(current?.key ?? null);
+      toast({ tone: 'success', title: 'Screenshot saved', detail: current ? `${current.title} · ${shot.name}` : shot.name });
+      fx('switch');
+    } catch (e) {
+      toast({ tone: 'danger', title: "Couldn't save the screenshot", detail: errorText(e) });
+      fx('error');
+    } finally {
+      setShooting(false);
+    }
+  };
+
   const { family } = useConsoleInput((a) => {
     const inside = root.current?.contains(document.activeElement) ?? false;
     if (a === 'left' || a === 'right' || a === 'up' || a === 'down') {
@@ -129,8 +151,9 @@ function OverlayPanel({ close, fx }: { close(): void; fx: Fx }) {
     } else if (a === 'y') {
       if (current) backUp(current);
       else backUpChanged();
-    } else if (a === 'b' || a === 'menu') close();
-  });
+    } else if (a === 'x') screenshot();
+    else if (a === 'b' || a === 'menu') close();
+  }, settings?.overlayPad);
 
   return (
     <motion.div
@@ -144,7 +167,19 @@ function OverlayPanel({ close, fx }: { close(): void; fx: Fx }) {
       exit={{ opacity: 0, transition: { duration: 0.16, ease } }}
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
-      <OverlayTop current={current} close={close} />
+      <AnimatePresence>
+        {flash > 0 && (
+          <motion.div
+            key={flash}
+            className="overlay-flash"
+            aria-hidden="true"
+            initial={{ opacity: 0.55 }}
+            animate={{ opacity: 0, transition: { duration: 0.35, ease } }}
+            exit={{ opacity: 0 }}
+          />
+        )}
+      </AnimatePresence>
+      <OverlayTop current={current} close={close} shortcut={settings?.overlayShortcut ?? 'Shift+F1'} />
 
       <motion.div
         className="overlay-body"
@@ -154,9 +189,9 @@ function OverlayPanel({ close, fx }: { close(): void; fx: Fx }) {
         onMouseDown={(e) => e.target === e.currentTarget && close()}
       >
         {current ? (
-          <NowPlaying game={current} fx={fx} backUp={() => backUp(current)} busy={backingUp.has(current.key)} />
+          <NowPlaying game={current} fx={fx} backUp={() => backUp(current)} busy={backingUp.has(current.key)} screenshot={screenshot} shooting={shooting} />
         ) : (
-          <Idle next={rail[0] ?? null} fx={fx} sweeping={sweeping} backUpChanged={backUpChanged} />
+          <Idle next={rail[0] ?? null} fx={fx} sweeping={sweeping} backUpChanged={backUpChanged} screenshot={screenshot} shooting={shooting} />
         )}
 
         <div className="overlay-side">{current ? <GameSide game={current} /> : <ActivityPanel />}</div>
@@ -173,12 +208,18 @@ function OverlayPanel({ close, fx }: { close(): void; fx: Fx }) {
         )}
       </motion.div>
 
-      <OverlayHints family={family} hasGame={current !== null} close={close} />
+      <OverlayHints
+        family={family}
+        hasGame={current !== null}
+        close={close}
+        shortcut={settings?.overlayShortcut ?? 'Shift+F1'}
+        combo={settings?.overlayPad ?? 'view+menu'}
+      />
     </motion.div>
   );
 }
 
-function OverlayTop({ current, close }: { current: GameView | null; close(): void }) {
+function OverlayTop({ current, close, shortcut }: { current: GameView | null; close(): void; shortcut: string }) {
   const now = useNow(10_000);
   return (
     <header className="overlay-top">
@@ -196,16 +237,33 @@ function OverlayTop({ current, close }: { current: GameView | null; close(): voi
         <time className="overlay-clock">{new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
         <span className="overlay-date">{new Date(now).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</span>
         <button className="overlay-close" onClick={close} tabIndex={-1} aria-label="Close the overlay">
-          <kbd>Shift</kbd>
-          <span>+</span>
-          <kbd>F1</kbd>
+          {shortcut.split('+').map((k, i) => (
+            <span key={`${k}-${i}`} className="overlay-close-key">
+              {i > 0 && <span>+</span>}
+              <kbd>{k}</kbd>
+            </span>
+          ))}
         </button>
       </div>
     </header>
   );
 }
 
-function NowPlaying({ game, fx, backUp, busy }: { game: GameView; fx: Fx; backUp(): void; busy: boolean }) {
+interface ShotProps {
+  screenshot(): void;
+  shooting: boolean;
+}
+
+function ShotButton({ screenshot, shooting }: ShotProps) {
+  return (
+    <button className="overlay-btn" data-nav onClick={screenshot} disabled={shooting}>
+      <Camera size={18} aria-hidden="true" />
+      {shooting ? 'Saving…' : 'Screenshot'}
+    </button>
+  );
+}
+
+function NowPlaying({ game, fx, backUp, busy, screenshot, shooting }: { game: GameView; fx: Fx; backUp(): void; busy: boolean } & ShotProps) {
   const { api } = useApp();
   const play = usePlay(game);
   const stop = () => {
@@ -236,6 +294,14 @@ function NowPlaying({ game, fx, backUp, busy }: { game: GameView; fx: Fx; backUp
           </div>
           <div>
             <dt>
+              <Hourglass size={15} aria-hidden="true" /> All time
+            </dt>
+            <dd className="tabular">
+              <Total game={game} />
+            </dd>
+          </div>
+          <div>
+            <dt>
               <Save size={15} aria-hidden="true" /> Save
             </dt>
             <dd className="truncate">{game.activeSave}</dd>
@@ -258,6 +324,7 @@ function NowPlaying({ game, fx, backUp, busy }: { game: GameView; fx: Fx; backUp
               Stop game
             </button>
           )}
+          <ShotButton screenshot={screenshot} shooting={shooting} />
           <button className="overlay-btn" data-nav onClick={() => api.overlay.openMain(game.key)}>
             <ExternalLink size={18} aria-hidden="true" />
             Open in Checkpoint
@@ -269,7 +336,7 @@ function NowPlaying({ game, fx, backUp, busy }: { game: GameView; fx: Fx; backUp
   );
 }
 
-function Idle({ next, fx, sweeping, backUpChanged }: { next: GameView | null; fx: Fx; sweeping: boolean; backUpChanged(): void }) {
+function Idle({ next, fx, sweeping, backUpChanged, screenshot, shooting }: { next: GameView | null; fx: Fx; sweeping: boolean; backUpChanged(): void } & ShotProps) {
   const { api } = useApp();
   const play = usePlay(next);
   const start = () => {
@@ -305,6 +372,7 @@ function Idle({ next, fx, sweeping, backUpChanged }: { next: GameView | null; fx
             <HardDriveDownload size={20} aria-hidden="true" />
             {sweeping ? 'Backing up…' : 'Back up changed games'}
           </button>
+          <ShotButton screenshot={screenshot} shooting={shooting} />
           <button className="overlay-btn" data-nav onClick={() => api.overlay.openMain()}>
             <ExternalLink size={18} aria-hidden="true" />
             Open Checkpoint
@@ -349,7 +417,8 @@ function GameSide({ game }: { game: GameView }) {
         )}
         {saves !== null && saves.length > 1 && <p className="overlay-note">Stop the game to switch saves.</p>}
       </Panel>
-      <Panel title="Recent backups" index={1}>
+      <ShotsPanel game={game} />
+      <Panel title="Recent backups" index={2}>
         {backups === null ? (
           <Skeleton rows={3} />
         ) : backups.length === 0 ? (
@@ -445,20 +514,39 @@ function RailTile({ game, index, fx }: { game: GameView; index: number; fx: Fx }
   );
 }
 
-function OverlayHints({ family, hasGame, close }: { family: Family; hasGame: boolean; close(): void }) {
+function OverlayHints({
+  family,
+  hasGame,
+  close,
+  shortcut,
+  combo,
+}: {
+  family: Family;
+  hasGame: boolean;
+  close(): void;
+  shortcut: string;
+  combo: Settings['overlayPad'];
+}) {
   return (
     <footer className="overlay-hints">
       <span className="overlay-hint-combo">
-        {family === 'keyboard' ? (
+        {family === 'keyboard' && combo !== 'off' ? (
           <>
-            <Gamepad2 size={18} aria-hidden="true" /> Hold View + Menu on a controller to open this anywhere
+            <Gamepad2 size={18} aria-hidden="true" /> Hold {padComboLabel(combo)} on a controller to open this anywhere
           </>
         ) : (
           <>
-            <kbd className="glyph glyph-key">Shift</kbd>
-            <kbd className="glyph glyph-key">F1</kbd> opens this from the keyboard
+            {shortcut.split('+').map((k, i) => (
+              <kbd key={`${k}-${i}`} className="glyph glyph-key">
+                {k}
+              </kbd>
+            ))}{' '}
+            opens this from the keyboard
           </>
         )}
+      </span>
+      <span className="overlay-hint">
+        <Glyph action="x" family={family} /> Screenshot
       </span>
       <span className="overlay-hint">
         <Glyph action="a" family={family} /> Select
@@ -480,6 +568,27 @@ function Skeleton({ rows }: { rows: number }) {
         <span key={i} />
       ))}
     </div>
+  );
+}
+
+function Total({ game }: { game: GameView }) {
+  const now = useNow(1000);
+  const live = game.playingSince ? Math.max(0, now - Date.parse(game.playingSince)) / 1000 : 0;
+  return <>{formatPlaytime(game.playtimeSecs + live)}</>;
+}
+
+function ShotsPanel({ game }: { game: GameView }) {
+  const { api } = useApp();
+  const { shots } = useScreenshots(game.key, 3);
+  if (!shots || shots.length === 0) return null;
+  return (
+    <Panel title="Screenshots" index={1}>
+      <div className="overlay-shots">
+        {shots.map((s) => (
+          <img key={s.name} src={api.screenshotUrl(game.key, s.name)} alt={`Screenshot taken ${formatRelative(s.taken)}`} draggable={false} />
+        ))}
+      </div>
+    </Panel>
   );
 }
 

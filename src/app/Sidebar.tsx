@@ -1,25 +1,32 @@
 import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { Gamepad2, Settings as SettingsIcon } from 'lucide-react';
+import { BarChart3, Gamepad2, Settings as SettingsIcon, Star } from 'lucide-react';
 import { CountUp } from '../components/CountUp';
-import { useApp, type Route } from './store';
+import { useApp } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
 import logo from '../assets/logo-mark.svg';
 import { UpdateDot } from '../components/UpdateDot';
 
-const NAV: { route: Route; label: string; icon: typeof Gamepad2 }[] = [{ route: 'library', label: 'Library', icon: Gamepad2 }];
+type Place = 'library' | 'favorites' | 'stats' | 'settings';
 
 const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
 
 export function Sidebar() {
-  const { route, navigate, lib, progress, update } = useApp();
-  // A game's page belongs to the Library; the screens opened from Settings belong to Settings.
-  const current = route === 'game' ? 'library' : route === 'library' ? 'library' : 'settings';
+  const { route, navigate, launcher, showLauncher, lib, progress, update } = useApp();
+  const inLibrary = route === 'library' || route === 'game';
+  const current: Place = inLibrary ? (launcher === 'favorites' ? 'favorites' : 'library') : route === 'stats' ? 'stats' : 'settings';
+  const go: Record<Place, () => void> = {
+    library: () => showLauncher(launcher === 'favorites' ? 'all' : launcher),
+    favorites: () => showLauncher('favorites'),
+    stats: () => navigate('stats'),
+    settings: () => navigate('settings'),
+  };
+  const favorites = lib?.games.filter((g) => g.favorite).length ?? 0;
 
-  const item = (r: Route, label: string, Icon: typeof Gamepad2, extra?: ReactNode) => (
-    <button key={r} className={`nav-item${current === r ? ' is-active' : ''}`} onClick={() => navigate(r)} aria-current={current === r ? 'page' : undefined}>
+  const item = (r: Place, label: string, Icon: typeof Gamepad2, extra?: ReactNode) => (
+    <button key={r} className={`nav-item${current === r ? ' is-active' : ''}`} onClick={go[r]} aria-current={current === r ? 'page' : undefined}>
       {current === r && <motion.span className="nav-indicator" layoutId="nav-indicator" transition={{ duration: dur.slow, ease }} />}
       <Icon size={17} strokeWidth={1.8} />
       <span>{label}</span>
@@ -34,7 +41,9 @@ export function Sidebar() {
         <span className="wordmark">CHECKPOINT</span>
       </div>
       <nav className="nav" aria-label="Main">
-        {NAV.map((n) => item(n.route, n.label, n.icon))}
+        {item('library', 'Library', Gamepad2)}
+        {item('favorites', 'Favorites', Star, favorites > 0 ? <span className="nav-count">{favorites}</span> : undefined)}
+        {item('stats', 'Stats', BarChart3)}
       </nav>
       <div className="sidebar-spacer" />
       <div className="sidebar-foot">

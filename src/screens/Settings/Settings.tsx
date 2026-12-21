@@ -12,6 +12,8 @@ import { dur, ease } from '../../lib/motion';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { UpdateDot } from '../../components/UpdateDot';
 import { Storage } from './Storage';
+import { ShortcutField } from './ShortcutField';
+import { PAD_COMBOS, padComboLabel } from '../../lib/overlaySettings';
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -260,6 +262,36 @@ export function SettingsScreen() {
           label="Start in console mode"
           hint="Checkpoint opens straight into console mode. Leave it from its menu or with Esc."
         />
+      </Section>
+
+      <Section
+        title="Overlay"
+        desc="Opens over the game you're playing, in desktop or console mode: back up, stop the game, take a screenshot or start another game."
+      >
+        <Switch
+          id="overlay-enabled"
+          checked={s.overlayEnabled}
+          onChange={(v) => save({ ...s, overlayEnabled: v })}
+          label="Use the overlay"
+          hint="Works over games in borderless or windowed mode, not exclusive full screen."
+        />
+        <div className={`field-row${s.overlayEnabled ? '' : ' is-disabled'}`}>
+          <div className="field">
+            <span className="field-label">Keyboard shortcut</span>
+            <ShortcutField value={s.overlayShortcut} onChange={(v) => save({ ...s, overlayShortcut: v })} disabled={!s.overlayEnabled} />
+          </div>
+          <div className="field">
+            <span className="field-label" id="overlay-pad-label">
+              Controller buttons, held together
+            </span>
+            <Select
+              labelId="overlay-pad-label"
+              value={s.overlayPad}
+              options={PAD_COMBOS.map((c) => ({ value: c, label: padComboLabel(c) }))}
+              onChange={(v) => save({ ...s, overlayPad: v })}
+            />
+          </div>
+        </div>
       </Section>
 
       <Section title="Game folders" desc="Checkpoint checks common game folders on every drive. Add folders where you keep games installed outside a launcher.">

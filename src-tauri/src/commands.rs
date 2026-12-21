@@ -480,6 +480,7 @@ pub async fn save_settings(app: AppHandle, state: S<'_>, settings: Settings) -> 
         s.retention = s.retention.clamp(1, 100);
         st.store.save_settings(&s).map_err(|e| e.to_string())?;
         *st.settings.lock().unwrap() = s.clone();
+        crate::overlay::apply(&s);
         Ok(s)
     })
     .await;
