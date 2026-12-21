@@ -2,6 +2,7 @@
 
 mod art;
 mod commands;
+mod extras;
 mod manifest_update;
 mod storage;
 mod autocheck;
@@ -43,7 +44,7 @@ pub fn run() {
 
             // Tray icon: always present, so scheduled backups stay visible.
             let open = MenuItem::with_id(app, "open", "Open Checkpoint", true, None::<&str>)?;
-            let overlay_item = MenuItem::with_id(app, "overlay", "Show overlay", true, Some("Shift+F1"))?;
+            let overlay_item = MenuItem::with_id(app, "overlay", "Show overlay", true, None::<&str>)?;
             let backup = MenuItem::with_id(app, "backup", "Back up changed games", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &overlay_item, &backup, &quit])?;
@@ -76,7 +77,7 @@ pub fn run() {
             updates::start(app.handle().clone(), state.clone());
             storage::carry_over(app.handle().clone(), state.clone());
             sessions::start(app.handle().clone(), state.clone());
-            overlay::start(app.handle().clone());
+            overlay::start(app.handle().clone(), &state.settings());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })
@@ -160,6 +161,11 @@ pub fn run() {
             overlay::overlay_toggle,
             overlay::overlay_hide,
             overlay::overlay_open_main,
+            overlay::overlay_screenshot,
+            extras::get_playtime,
+            extras::set_favorite,
+            extras::list_screenshots,
+            extras::screenshots_folder,
             batch::backup_games,
             batch::list_app_backups,
             batch::restore_app_backup,

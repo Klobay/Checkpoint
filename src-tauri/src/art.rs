@@ -137,6 +137,20 @@ fn limiter() -> &'static Semaphore {
 pub fn handle(state: Arc<AppState>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let raw = request.uri().path().trim_start_matches('/').to_string();
     let key = percent_decode(&raw);
+    if let Some(name) = request.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("shot="))).map(percent_decode) {
+        let game = (key != crate::extras::NO_GAME).then_some(key.as_str());
+        let path = crate::extras::screenshots_dir(&state, game).join(&name);
+        tauri::async_runtime::spawn(async move {
+            if !crate::extras::valid_shot_name(&name) {
+                return not_found(responder);
+            }
+            match tokio::fs::read(&path).await {
+                Ok(bytes) => respond(responder, StatusCode::OK, "image/png", bytes),
+                Err(_) => not_found(responder),
+            }
+        });
+        return;
+    }
     let kind = Kind::from_query(request.uri().query());
     tauri::async_runtime::spawn(async move {
         let local = match kind {

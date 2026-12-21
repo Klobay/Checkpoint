@@ -45,6 +45,9 @@ pub struct Settings {
     pub console_volume: u8,
     pub console_vibration: bool,
     pub console_clock: bool,
+    pub overlay_enabled: bool,
+    pub overlay_shortcut: String,
+    pub overlay_pad: String,
     pub manifest_checked: Option<DateTime<Utc>>,
     pub manifest_etag: Option<String>,
 }
@@ -65,6 +68,9 @@ impl Default for Settings {
             console_volume: 70,
             console_vibration: true,
             console_clock: true,
+            overlay_enabled: true,
+            overlay_shortcut: crate::hotkey::DEFAULT_SHORTCUT.to_string(),
+            overlay_pad: crate::hotkey::DEFAULT_PAD_COMBO.to_string(),
             manifest_checked: None,
             manifest_etag: None,
         }
@@ -215,6 +221,18 @@ impl AppStore {
     }
     pub fn save_programs(&self, programs: &BTreeMap<String, PathBuf>) -> Result<()> {
         self.write("programs.json", programs)
+    }
+    pub fn load_playtime(&self) -> crate::playtime::Playtime {
+        self.read("playtime.json")
+    }
+    pub fn save_playtime(&self, p: &crate::playtime::Playtime) -> Result<()> {
+        self.write("playtime.json", p)
+    }
+    pub fn load_favorites(&self) -> Vec<String> {
+        self.read("favorites.json")
+    }
+    pub fn save_favorites(&self, keys: &[String]) -> Result<()> {
+        self.write("favorites.json", keys)
     }
     pub fn load_scan_cache(&self) -> Vec<ScannedGame> {
         self.read("scan-cache.json")
@@ -441,6 +459,12 @@ pub struct GameView {
     /// When the session running now started (filled in by the app).
     #[serde(default)]
     pub playing_since: Option<DateTime<Utc>>,
+    /// Time played in total, as far as Checkpoint saw (filled in by the app).
+    #[serde(default)]
+    pub playtime_secs: u64,
+    /// Pinned by the user (filled in by the app).
+    #[serde(default)]
+    pub favorite: bool,
     /// The game or its launcher keeps saves in its own cloud, which can put back a save
     /// the player switched away from.
     #[serde(default)]
@@ -532,6 +556,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 own_cloud: own_cloud(&g.info.key, g.info.store),
                 last_played: last_played(&g.info.key),
                 playing_since: None,
+                playtime_secs: 0,
+                favorite: false,
                 suggestions: Vec::new(),
             }
         })
@@ -571,6 +597,8 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             own_cloud: own_cloud(key, Store::SavesOnly),
             last_played: last_played(key),
             playing_since: None,
+            playtime_secs: 0,
+            favorite: false,
             suggestions: Vec::new(),
         });
     }

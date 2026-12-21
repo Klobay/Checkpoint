@@ -474,6 +474,7 @@ version = "0.8.0"
 dependencies = [
  "checkpoint-core",
  "chrono",
+ "png",
  "reqwest 0.12.28",
  "semver",
  "serde",
