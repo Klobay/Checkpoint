@@ -6,10 +6,10 @@ import { comboActions, glyphFamily, keyAction, overlayCombo, padActions, repeatD
 import { overlayOpen } from '../../lib/overlayState';
 
 const DIRECTIONS: Action[] = ['left', 'right', 'up', 'down'];
-export const dialogOpen = () => document.querySelector('.dialog-backdrop') !== null;
+const dialogOpen = () => document.querySelector('.dialog-backdrop') !== null;
 
 /** In a dialog (a confirmation, a program to pick), the controller moves focus and presses buttons. */
-export function inDialog(a: Action) {
+function inDialog(a: Action) {
   const panel = document.querySelector<HTMLElement>('.dialog-backdrop [role="dialog"]');
   if (!panel) return;
   if (a === 'b') {

@@ -274,7 +274,15 @@ export function SettingsScreen() {
           checked={s.overlayEnabled}
           onChange={(v) => save({ ...s, overlayEnabled: v })}
           label="Use the overlay"
-          hint="Works over games in borderless or windowed mode, not exclusive full screen."
+          hint="Takes the controller and keyboard from the game while it's open. A game in exclusive full screen steps aside and comes back when you close it."
+        />
+        <Switch
+          id="overlay-pause"
+          checked={s.overlayPause}
+          onChange={(v) => save({ ...s, overlayPause: v })}
+          disabled={!s.overlayEnabled}
+          label="Pause the game while the overlay is open"
+          hint="Freezes the game, so nothing reaches it until you close the overlay. Leave off for online games."
         />
         <div className={`field-row${s.overlayEnabled ? '' : ' is-disabled'}`}>
           <div className="field">

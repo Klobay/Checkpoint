@@ -1,6 +1,6 @@
 use std::io::BufWriter;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use checkpoint_core::hotkey::{pad_combo, parse_shortcut, Shortcut};
@@ -18,9 +18,10 @@ pub struct Config {
     pub enabled: bool,
     pub shortcut: Option<Shortcut>,
     pub pad: Option<u16>,
+    pub pause: bool,
 }
 
-static CONFIG: Mutex<Config> = Mutex::new(Config { enabled: true, shortcut: None, pad: None });
+static CONFIG: Mutex<Config> = Mutex::new(Config { enabled: true, shortcut: None, pad: None, pause: false });
 
 pub struct Frame {
     pub width: u32,
@@ -28,7 +29,13 @@ pub struct Frame {
     pub bgra: Vec<u8>,
 }
 
-static FRAME: Mutex<Option<Frame>> = Mutex::new(None);
+pub struct Capture {
+    pub screen: Frame,
+    pub shot: Area,
+}
+
+static CAPTURE: Mutex<Option<Capture>> = Mutex::new(None);
+static CAPTURE_ID: AtomicU32 = AtomicU32::new(0);
 
 pub fn config() -> Config {
     *CONFIG.lock().unwrap()
@@ -39,6 +46,7 @@ pub fn apply(settings: &Settings) {
         enabled: settings.overlay_enabled,
         shortcut: parse_shortcut(&settings.overlay_shortcut),
         pad: pad_combo(&settings.overlay_pad),
+        pause: settings.overlay_pause,
     };
     platform::reload_hotkey();
 }
@@ -62,6 +70,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
 pub struct Area {
     pub x: i32,
     pub y: i32,
@@ -84,23 +93,63 @@ pub fn show(app: &AppHandle) {
     }
     let Some(w) = app.get_webview_window(LABEL) else { return };
     platform::exclude_from_capture(&w);
-    let (monitor, frame) = match platform::game_screen() {
+    let (monitor, capture) = match platform::game_screen() {
         Some(found) => found,
         None => (cursor_monitor(app), None),
     };
-    *FRAME.lock().unwrap() = frame;
-    if !platform::present(&w, monitor.as_ref()) {
-        if let Some(m) = monitor {
-            let _ = w.set_position(PhysicalPosition::new(m.x, m.y));
-            let _ = w.set_size(PhysicalSize::new(m.width, m.height));
-        }
-        let _ = w.show();
-        let _ = w.set_always_on_top(true);
-        let _ = w.set_focus();
+    let frame_id = capture.is_some().then(|| CAPTURE_ID.fetch_add(1, Ordering::SeqCst) + 1);
+    *CAPTURE.lock().unwrap() = capture;
+    if config().pause {
+        platform::pause_foreground();
     }
+    if let Some(m) = monitor {
+        let _ = w.set_position(PhysicalPosition::new(m.x, m.y));
+        let _ = w.set_size(PhysicalSize::new(m.width, m.height));
+    }
+    let _ = w.show();
+    let _ = w.set_always_on_top(true);
+    let _ = w.set_focus();
     VISIBLE.store(true, Ordering::SeqCst);
-    platform::grab_keys(true);
-    let _ = app.emit("overlay-shown", ());
+    let _ = app.emit("overlay-shown", frame_id);
+}
+
+pub fn release() {
+    platform::resume_paused();
+}
+
+pub fn frame_bmp() -> Option<Vec<u8>> {
+    let guard = CAPTURE.lock().unwrap();
+    let f = &guard.as_ref()?.screen;
+    let size = 54 + f.bgra.len();
+    let mut out = Vec::with_capacity(size);
+    out.extend_from_slice(b"BM");
+    out.extend_from_slice(&(size as u32).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&54u32.to_le_bytes());
+    out.extend_from_slice(&40u32.to_le_bytes());
+    out.extend_from_slice(&(f.width as i32).to_le_bytes());
+    out.extend_from_slice(&(-(f.height as i32)).to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    out.extend_from_slice(&[0u8; 24]);
+    out.extend_from_slice(&f.bgra);
+    Some(out)
+}
+
+fn crop(frame: &Frame, area: Area) -> Frame {
+    let x = (area.x.max(0) as u32).min(frame.width);
+    let y = (area.y.max(0) as u32).min(frame.height);
+    let width = area.width.min(frame.width - x).max(1);
+    let height = area.height.min(frame.height - y).max(1);
+    if x == 0 && y == 0 && width == frame.width && height == frame.height {
+        return Frame { width, height, bgra: frame.bgra.clone() };
+    }
+    let mut bgra = Vec::with_capacity((width * height * 4) as usize);
+    for row in y..y + height {
+        let start = ((row * frame.width + x) * 4) as usize;
+        bgra.extend_from_slice(&frame.bgra[start..start + (width * 4) as usize]);
+    }
+    Frame { width, height, bgra }
 }
 
 pub fn hide(app: &AppHandle, restore_focus: bool) {
@@ -108,10 +157,10 @@ pub fn hide(app: &AppHandle, restore_focus: bool) {
     if !VISIBLE.swap(false, Ordering::SeqCst) {
         return;
     }
-    platform::grab_keys(false);
     let _ = app.emit("overlay-hidden", ());
+    platform::resume_paused();
     let _ = w.hide();
-    *FRAME.lock().unwrap() = None;
+    *CAPTURE.lock().unwrap() = None;
     if restore_focus {
         platform::restore_foreground();
     }
@@ -205,16 +254,18 @@ pub async fn overlay_screenshot(app: AppHandle, state: State<'_, Arc<AppState>>,
     let dir = screenshots_dir(&state, game_key.as_deref());
     let thumbs = crate::extras::thumbs_dir(&state, game_key.as_deref());
     let shot = tauri::async_runtime::spawn_blocking(move || {
-        let guard = FRAME.lock().unwrap();
-        let frame = guard
+        let frame = CAPTURE
+            .lock()
+            .unwrap()
             .as_ref()
+            .map(|c| crop(&c.screen, c.shot))
             .ok_or_else(|| "Checkpoint couldn't capture the screen. Close the overlay and open it again.".to_string())?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let name = shot_name(&dir);
         let path = dir.join(&name);
-        write_png(&path, frame)?;
+        write_png(&path, &frame)?;
         if std::fs::create_dir_all(&thumbs).is_ok() {
-            let _ = write_png(&thumbs.join(crate::extras::thumb_name(&name)), &thumbnail(frame));
+            let _ = write_png(&thumbs.join(crate::extras::thumb_name(&name)), &thumbnail(&frame));
         }
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         Ok::<_, String>(Screenshot { name, path, taken: chrono::Utc::now(), size })
@@ -236,32 +287,14 @@ mod platform {
     use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
     use std::time::{Duration, Instant};
 
-    use tauri::{AppHandle, Emitter};
+    use tauri::AppHandle;
 
-    use super::{Area, Frame};
+    use super::{Area, Capture, Frame};
 
     const MOD_NOREPEAT: u32 = 0x4000;
     const WM_HOTKEY: u32 = 0x0312;
     const WM_USER: u32 = 0x0400;
     const WM_APP_RELOAD: u32 = 0x8001;
-    const WM_APP_GRAB: u32 = 0x8002;
-    const NAV_ID: i32 = 0xC100;
-    const NAV_KEYS: [(u32, &str, bool); 9] = [
-        (0x25, "ArrowLeft", true),
-        (0x26, "ArrowUp", true),
-        (0x27, "ArrowRight", true),
-        (0x28, "ArrowDown", true),
-        (0x0D, "Enter", false),
-        (0x1B, "Escape", false),
-        (0x08, "Backspace", false),
-        (0x50, "p", false),
-        (0x53, "s", false),
-    ];
-    const GWL_EXSTYLE: i32 = -20;
-    const WS_EX_NOACTIVATE: isize = 0x0800_0000;
-    const HWND_TOPMOST: isize = -1;
-    const SWP_NOACTIVATE: u32 = 0x0010;
-    const SWP_SHOWWINDOW: u32 = 0x0040;
     const PM_NOREMOVE: u32 = 0;
     const HOTKEY_ID: i32 = 0xC0DE;
     const HOLD: Duration = Duration::from_millis(350);
@@ -270,6 +303,9 @@ mod platform {
     const SRCCOPY: u32 = 0x00CC_0020;
 
     static FOREGROUND: AtomicIsize = AtomicIsize::new(0);
+    static PAUSED: AtomicIsize = AtomicIsize::new(0);
+    const SW_RESTORE: i32 = 9;
+    const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
     static HOTKEY_THREAD: AtomicU32 = AtomicU32::new(0);
 
     #[repr(C)]
@@ -364,15 +400,23 @@ mod platform {
         fn SetForegroundWindow(hwnd: isize) -> i32;
         fn IsWindow(hwnd: isize) -> i32;
         fn GetDC(hwnd: isize) -> isize;
-        fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
-        fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
-        fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
+        fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+        fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
         fn ReleaseDC(hwnd: isize, dc: isize) -> i32;
     }
 
     #[link(name = "kernel32")]
     extern "system" {
         fn GetCurrentThreadId() -> u32;
+        fn GetCurrentProcessId() -> u32;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+        fn CloseHandle(handle: isize) -> i32;
+    }
+
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtSuspendProcess(process: isize) -> i32;
+        fn NtResumeProcess(process: isize) -> i32;
     }
 
     #[link(name = "gdi32")]
@@ -406,7 +450,7 @@ mod platform {
         Rect { left: a.left.max(b.left), top: a.top.max(b.top), right: a.right.min(b.right), bottom: a.bottom.min(b.bottom) }
     }
 
-    pub fn game_screen() -> Option<(Option<Area>, Option<Frame>)> {
+    pub fn game_screen() -> Option<(Option<Area>, Option<Capture>)> {
         unsafe {
             let previous = SetThreadDpiAwarenessContext(PER_MONITOR_AWARE_V2);
             let fg = GetForegroundWindow();
@@ -422,9 +466,16 @@ mod platform {
                     && !SHELL_CLASSES.contains(&class_name(fg).as_str())
                     && (DwmGetWindowAttribute(fg, DWMWA_EXTENDED_FRAME_BOUNDS, &mut window, std::mem::size_of::<Rect>() as u32) == 0
                         || GetWindowRect(fg, &mut window) != 0);
-                let shot = has_window.then(|| area(intersect(window, screen))).flatten().or_else(|| area(screen));
-                let frame = shot.and_then(|a| capture(a.x, a.y, a.width, a.height));
-                Some((area(screen), frame))
+                let monitor = area(screen);
+                let shot = has_window
+                    .then(|| area(intersect(window, screen)))
+                    .flatten()
+                    .map(|a| Area { x: a.x - screen.left, y: a.y - screen.top, ..a });
+                let captured = monitor.and_then(|m| capture(m.x, m.y, m.width, m.height)).map(|f| Capture {
+                    shot: shot.unwrap_or(Area { x: 0, y: 0, width: f.width, height: f.height }),
+                    screen: f,
+                });
+                Some((monitor, captured))
             } else {
                 None
             };
@@ -441,29 +492,48 @@ mod platform {
         }
     }
 
-    pub fn present(w: &tauri::WebviewWindow, area: Option<&Area>) -> bool {
-        let (Ok(hwnd), Some(a)) = (w.hwnd(), area) else { return false };
-        let hwnd = hwnd.0 as isize;
-        unsafe {
-            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            if style & WS_EX_NOACTIVATE == 0 {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE);
-            }
-            SetWindowPos(hwnd, HWND_TOPMOST, a.x, a.y, a.width as i32, a.height as i32, SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0
-        }
-    }
-
-    pub fn grab_keys(on: bool) {
-        let thread = HOTKEY_THREAD.load(Ordering::SeqCst);
-        if thread != 0 {
-            unsafe { PostThreadMessageW(thread, WM_APP_GRAB, on as usize, 0) };
-        }
-    }
-
     pub fn restore_foreground() {
         let hwnd = FOREGROUND.swap(0, Ordering::SeqCst);
         if hwnd != 0 && unsafe { IsWindow(hwnd) } != 0 {
-            unsafe { SetForegroundWindow(hwnd) };
+            unsafe {
+                if IsIconic(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                }
+                SetForegroundWindow(hwnd);
+            }
+        }
+    }
+
+    pub fn pause_foreground() {
+        let hwnd = FOREGROUND.load(Ordering::SeqCst);
+        if hwnd == 0 || PAUSED.load(Ordering::SeqCst) != 0 || SHELL_CLASSES.contains(&class_name(hwnd).as_str()) {
+            return;
+        }
+        unsafe {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == 0 || pid == GetCurrentProcessId() {
+                return;
+            }
+            let process = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
+            if process == 0 {
+                return;
+            }
+            if NtSuspendProcess(process) >= 0 {
+                PAUSED.store(process, Ordering::SeqCst);
+            } else {
+                CloseHandle(process);
+            }
+        }
+    }
+
+    pub fn resume_paused() {
+        let process = PAUSED.swap(0, Ordering::SeqCst);
+        if process != 0 {
+            unsafe {
+                NtResumeProcess(process);
+                CloseHandle(process);
+            }
         }
     }
 
@@ -530,22 +600,9 @@ mod platform {
             while GetMessageW(&mut msg, 0, 0, 0) > 0 {
                 if msg.message == WM_APP_RELOAD {
                     register();
-                } else if msg.message == WM_APP_GRAB {
-                    for (i, (vk, _, repeat)) in NAV_KEYS.iter().enumerate() {
-                        let id = NAV_ID + i as i32;
-                        UnregisterHotKey(0, id);
-                        if msg.wparam != 0 {
-                            RegisterHotKey(0, id, if *repeat { 0 } else { MOD_NOREPEAT }, *vk);
-                        }
-                    }
                 } else if msg.message == WM_HOTKEY && msg.wparam as i32 == HOTKEY_ID {
                     let app = keys.clone();
                     let _ = keys.run_on_main_thread(move || super::toggle(&app));
-                } else if msg.message == WM_HOTKEY {
-                    let index = (msg.wparam as i32).wrapping_sub(NAV_ID);
-                    if let Some((_, name, _)) = usize::try_from(index).ok().and_then(|i| NAV_KEYS.get(i)) {
-                        let _ = keys.emit_to(super::LABEL, "overlay-key", *name);
-                    }
                 }
             }
         });
@@ -596,17 +653,15 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use super::{Area, Frame};
+    use super::{Area, Capture};
 
-    pub fn game_screen() -> Option<(Option<Area>, Option<Frame>)> {
+    pub fn game_screen() -> Option<(Option<Area>, Option<Capture>)> {
         None
     }
+    pub fn pause_foreground() {}
+    pub fn resume_paused() {}
     pub fn exclude_from_capture(_w: &tauri::WebviewWindow) {}
     pub fn restore_foreground() {}
     pub fn reload_hotkey() {}
-    pub fn present(_w: &tauri::WebviewWindow, _area: Option<&Area>) -> bool {
-        false
-    }
-    pub fn grab_keys(_on: bool) {}
     pub fn listen(_app: tauri::AppHandle) {}
 }

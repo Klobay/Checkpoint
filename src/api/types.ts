@@ -253,6 +253,8 @@ export interface Settings {
   overlayShortcut: string;
   /** Controller buttons held to open the overlay. */
   overlayPad: PadCombo;
+  /** Freeze the game while the overlay is open. */
+  overlayPause: boolean;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -345,6 +347,8 @@ export interface Api {
   playGame(key: string, program?: string | null): Promise<PlayResult>;
   /** End the running game's programs; how many were ended. */
   stopGame(key: string): Promise<number>;
+  /** Bring the running game's window to the front; false when none was found. */
+  focusGame(key: string): Promise<boolean>;
   /** Programs in the game's folder that could be the game. */
   programCandidates(key: string): Promise<string[]>;
   /** The program Play starts, when the user picked one. */
@@ -478,14 +482,15 @@ export interface OverlayApi {
   hide(restoreFocus?: boolean): void;
   /** Bring Checkpoint's main window forward and close the overlay. */
   openMain(gameKey?: string | null): void;
-  onShown(cb: () => void): () => void;
+  /** The overlay opened; `frame` names the screen captured as it opened, if any. */
+  onShown(cb: (frame: number | null) => void): () => void;
+  /** The address of a captured screen, shown behind the overlay. */
+  frameUrl(frame: number): string;
   onHidden(cb: () => void): () => void;
   /** The main window was asked to open a game from the overlay. */
   onOpenGame(cb: (key: string) => void): () => void;
   /** Save the screen as it was when the overlay opened. */
   screenshot(gameKey: string | null): Promise<Screenshot>;
-  /** A key pressed while the overlay is up and the game keeps the keyboard. */
-  onKey(cb: (key: string) => void): () => void;
 }
 
 export interface GameStorage {
