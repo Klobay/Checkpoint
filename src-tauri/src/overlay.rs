@@ -132,6 +132,36 @@ fn shot_name(dir: &Path) -> String {
     name
 }
 
+const THUMB_WIDTH: u32 = 480;
+
+fn thumbnail(frame: &Frame) -> Frame {
+    let width = THUMB_WIDTH.min(frame.width).max(1);
+    let height = ((frame.height as u64 * width as u64) / frame.width.max(1) as u64).max(1) as u32;
+    let mut bgra = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        let y0 = (y as u64 * frame.height as u64 / height as u64) as u32;
+        let y1 = (((y + 1) as u64 * frame.height as u64 / height as u64) as u32).max(y0 + 1).min(frame.height);
+        for x in 0..width {
+            let x0 = (x as u64 * frame.width as u64 / width as u64) as u32;
+            let x1 = (((x + 1) as u64 * frame.width as u64 / width as u64) as u32).max(x0 + 1).min(frame.width);
+            let mut sum = [0u32; 3];
+            let mut n = 0u32;
+            for sy in (y0..y1).step_by(2) {
+                for sx in (x0..x1).step_by(2) {
+                    let i = ((sy * frame.width + sx) * 4) as usize;
+                    sum[0] += frame.bgra[i] as u32;
+                    sum[1] += frame.bgra[i + 1] as u32;
+                    sum[2] += frame.bgra[i + 2] as u32;
+                    n += 1;
+                }
+            }
+            let n = n.max(1);
+            bgra.extend_from_slice(&[(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, 255]);
+        }
+    }
+    Frame { width, height, bgra }
+}
+
 fn write_png(path: &Path, frame: &Frame) -> Result<(), String> {
     let mut rgb = Vec::with_capacity((frame.width * frame.height * 3) as usize);
     for px in frame.bgra.chunks_exact(4) {
@@ -178,6 +208,7 @@ pub async fn overlay_screenshot(app: AppHandle, state: State<'_, Arc<AppState>>,
         let name = shot_name(&dir);
         let path = dir.join(&name);
         write_png(&path, frame)?;
+        let _ = write_png(&dir.join(name.replace(".png", crate::extras::THUMB_SUFFIX)), &thumbnail(frame));
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         Ok::<_, String>(Screenshot { name, path, taken: chrono::Utc::now(), size })
     })

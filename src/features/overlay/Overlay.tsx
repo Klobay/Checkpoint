@@ -597,7 +597,7 @@ function ShotsPanel({ game }: { game: GameView }) {
     <Panel title="Screenshots" index={1}>
       <div className="overlay-shots">
         {shots.map((s) => (
-          <img key={s.name} src={api.screenshotUrl(game.key, s.name)} alt={`Screenshot taken ${formatRelative(s.taken)}`} draggable={false} />
+          <img key={s.name} src={api.screenshotUrl(game.key, s.name, true)} alt={`Screenshot taken ${formatRelative(s.taken)}`} draggable={false} />
         ))}
       </div>
     </Panel>

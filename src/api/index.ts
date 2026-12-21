@@ -156,7 +156,7 @@ async function createTauriApi(): Promise<Api> {
     setFavorite: (gameKey, favorite) => invoke('set_favorite', { gameKey, favorite }),
     listScreenshots: (gameKey) => invoke('list_screenshots', { gameKey }),
     screenshotsFolder: (gameKey) => invoke('screenshots_folder', { gameKey }),
-    screenshotUrl: (gameKey, name) => `${convertFileSrc(gameKey ?? 'desktop', 'art')}?shot=${encodeURIComponent(name)}`,
+    screenshotUrl: (gameKey, name, thumb = false) => `${convertFileSrc(gameKey ?? 'desktop', 'art')}?shot=${encodeURIComponent(name)}${thumb ? '&thumb' : ''}`,
     onScreenshotSaved: (cb) => sub('screenshot-saved', () => cb()),
   };
 }

@@ -137,7 +137,7 @@ type Focus = { zone: 'row' | 'grid'; row: number; grid: number };
 const START: Focus = { zone: 'row', row: 0, grid: 0 };
 
 function ConsoleShell({ exit }: { exit(): void }) {
-  const { lib } = useApp();
+  const { lib, api } = useApp();
   const { fx, settings } = useConsole();
   const reduced = useReducedMotion() ?? false;
   const games = useMemo(() => lib?.games ?? [], [lib]);
@@ -159,6 +159,10 @@ function ConsoleShell({ exit }: { exit(): void }) {
   const gridAt = Math.min(focus.grid, Math.max(0, grid.length - 1));
   const game = (focus.zone === 'row' ? row[rowAt] : grid[gridAt]) ?? null;
   const openedGame = opened ? (games.find((g) => g.key === opened.key) ?? null) : null;
+  useEffect(() => {
+    if (opened && lib && !openedGame) setOpened(null);
+  }, [opened, lib, openedGame]);
+  useEffect(() => api.overlay.onOpenGame((key) => setOpened({ key, saves: false })), [api]);
   const shown = openedGame ?? game;
 
   // The screen in front handles the controller.
@@ -355,6 +359,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
   const play = usePlay(game);
   const playable = game !== null && canPlay(game);
   const scroller = useRef<HTMLDivElement>(null);
+  const pointed = useRef(false);
   const gridEl = useRef<HTMLUListElement>(null);
   const [cols, setCols] = useState(6);
 
@@ -383,6 +388,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
       top = Math.max(0, sc.scrollTop + (r.top - sc.getBoundingClientRect().top) - (sc.clientHeight - r.height) / 2);
     }
     // Nothing returned: newer browsers give back a promise, which isn't a clean-up.
+    pointed.current = false;
     sc.scrollTo({ top, behavior });
   }, [focus.zone, focus.grid, reduced]);
 
@@ -406,7 +412,8 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
         else move({ ...focus, grid: i }, i === focus.grid);
       } else if (a === 'lb' || a === 'rb') switchTab(a === 'lb' ? -1 : 1);
       else if (a === 'a' && game) open(game.key);
-      else if (a === 'y' && game) open(game.key, true);
+      else if (a === 'y' && game && game.saveCount > 1) open(game.key, true);
+      else if (a === 'y') fx('edge');
       else if (a === 'x' && playable && !play.busy && !play.waiting) {
         fx('select');
         play.run();
@@ -429,7 +436,13 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
 
   return (
     <>
-      <div className="console-home-scroll" ref={scroller}>
+      <div
+        className="console-home-scroll"
+        ref={scroller}
+        onPointerMove={(e) => {
+          if (e.movementX || e.movementY) pointed.current = true;
+        }}
+      >
         <section className="console-home">
           <AnimatePresence mode="wait" initial={false}>
             {game ? (
@@ -475,7 +488,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
                   <button
                     className={`console-tile${focus.zone === 'row' && i === focus.row ? ' is-selected' : ''}`}
                     tabIndex={-1}
-                    onMouseEnter={() => setFocus({ ...focus, zone: 'row', row: i })}
+                    onMouseEnter={() => pointed.current && setFocus({ ...focus, zone: 'row', row: i })}
                     onClick={() => (focus.zone === 'row' && i === focus.row ? open(g.key) : setFocus({ ...focus, zone: 'row', row: i }))}
                   >
                     <Cover game={g} eager={Math.abs(i - focus.row) < 8} />
@@ -509,7 +522,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
                     <button
                       className={`console-tile is-small${on ? ' is-selected' : ''}`}
                       tabIndex={-1}
-                      onMouseEnter={() => setFocus({ ...focus, zone: 'grid', grid: i })}
+                      onMouseEnter={() => pointed.current && setFocus({ ...focus, zone: 'grid', grid: i })}
                       onClick={() => (on ? open(g.key) : setFocus({ ...focus, zone: 'grid', grid: i }))}
                     >
                       <Cover game={g} />
