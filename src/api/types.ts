@@ -442,7 +442,7 @@ export interface Api {
   setFavorite(gameKey: string, favorite: boolean): Promise<void>;
   listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
   screenshotsFolder(gameKey: string | null): Promise<string>;
-  screenshotUrl(gameKey: string | null, name: string): string;
+  screenshotUrl(gameKey: string | null, name: string, thumb?: boolean): string;
   onScreenshotSaved(cb: () => void): () => void;
 }
 

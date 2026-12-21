@@ -30,7 +30,7 @@ export function ScreenshotsPanel({ game }: { game: GameView }) {
       <div className="shots-grid">
         {shots.map((s) => (
           <button key={s.name} className="shot" onClick={() => openFolder(s.path)} title={`Taken ${formatRelative(s.taken)}`}>
-            <img src={api.screenshotUrl(game.key, s.name)} alt={`Screenshot of ${game.title}, taken ${formatRelative(s.taken)}`} loading="lazy" draggable={false} />
+            <img src={api.screenshotUrl(game.key, s.name, true)} alt={`Screenshot of ${game.title}, taken ${formatRelative(s.taken)}`} loading="lazy" draggable={false} />
           </button>
         ))}
       </div>

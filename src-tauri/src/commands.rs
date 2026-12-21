@@ -494,8 +494,9 @@ pub async fn save_settings(app: AppHandle, state: S<'_>, settings: Settings) -> 
 }
 
 #[tauri::command]
-pub fn get_activity(state: S<'_>) -> Vec<ActivityEntry> {
-    state.store.activity()
+pub async fn get_activity(state: S<'_>) -> R<Vec<ActivityEntry>> {
+    let st = state.inner().clone();
+    blocking(move || Ok(st.store.activity())).await
 }
 
 #[tauri::command]

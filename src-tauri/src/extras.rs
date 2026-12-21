@@ -12,7 +12,13 @@ use crate::state::AppState;
 type S<'a> = State<'a, Arc<AppState>>;
 type R<T> = Result<T, String>;
 
+async fn blocking<T: Send + 'static>(state: S<'_>, f: impl FnOnce(&AppState) -> R<T> + Send + 'static) -> R<T> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || f(&st)).await.map_err(|e| e.to_string())?
+}
+
 pub const NO_GAME: &str = "desktop";
+pub const THUMB_SUFFIX: &str = ".thumb.png";
 
 pub fn screenshots_root(state: &AppState) -> PathBuf {
     state.store.dir.join("screenshots")
@@ -39,32 +45,39 @@ pub struct Screenshot {
 }
 
 #[tauri::command]
-pub fn get_playtime(state: S<'_>) -> Playtime {
-    state.store.load_playtime()
+pub async fn get_playtime(state: S<'_>) -> R<Playtime> {
+    blocking(state, |st| Ok(st.store.load_playtime())).await
 }
 
 #[tauri::command]
-pub fn set_favorite(app: AppHandle, state: S<'_>, game_key: String, favorite: bool) -> R<()> {
-    let mut keys = state.store.load_favorites();
-    keys.retain(|k| *k != game_key);
-    if favorite {
-        keys.insert(0, game_key);
-    }
-    state.store.save_favorites(&keys).map_err(|e| e.to_string())?;
+pub async fn set_favorite(app: AppHandle, state: S<'_>, game_key: String, favorite: bool) -> R<()> {
+    blocking(state, move |st| {
+        let mut keys = st.store.load_favorites();
+        keys.retain(|k| *k != game_key);
+        if favorite {
+            keys.insert(0, game_key);
+        }
+        st.store.save_favorites(&keys).map_err(|e| e.to_string())
+    })
+    .await?;
     let _ = app.emit("library-updated", ());
     Ok(())
 }
 
 #[tauri::command]
-pub fn list_screenshots(state: S<'_>, game_key: Option<String>) -> Vec<Screenshot> {
-    let dir = screenshots_dir(&state, game_key.as_deref());
+pub async fn list_screenshots(state: S<'_>, game_key: Option<String>) -> R<Vec<Screenshot>> {
+    blocking(state, move |st| Ok(read_screenshots(st, game_key.as_deref()))).await
+}
+
+fn read_screenshots(state: &AppState, game_key: Option<&str>) -> Vec<Screenshot> {
+    let dir = screenshots_dir(state, game_key);
     let mut shots: Vec<Screenshot> = std::fs::read_dir(&dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            if !valid_shot_name(&name) {
+            if !valid_shot_name(&name) || name.ends_with(THUMB_SUFFIX) {
                 return None;
             }
             let meta = e.metadata().ok()?;
