@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { glyphFamily, keyAction, padActions, repeatDue, type Action, type Family } from './navigation';
+import { hidePointer } from '../../lib/pointer';
+import { moveFocus } from '../../lib/spatial';
+import { glyphFamily, keyAction, overlayCombo, padActions, repeatDue, type Action, type Family } from './navigation';
 
 const DIRECTIONS: Action[] = ['left', 'right', 'up', 'down'];
 const dialogOpen = () => document.querySelector('.dialog-backdrop') !== null;
@@ -17,11 +19,9 @@ function inDialog(a: Action) {
     (document.activeElement as HTMLElement | null)?.click();
     return;
   }
-  const step = a === 'left' || a === 'up' ? -1 : a === 'right' || a === 'down' ? 1 : 0;
-  if (!step) return;
-  const items = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex="0"]')];
-  const i = items.indexOf(document.activeElement as HTMLElement);
-  items[Math.max(0, Math.min(items.length - 1, i + step))]?.focus();
+  if (a !== 'left' && a !== 'right' && a !== 'up' && a !== 'down') return;
+  const items = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex="0"]')].filter((el) => !el.closest('.dialog-head'));
+  moveFocus(items, a);
 }
 
 /**
@@ -49,16 +49,18 @@ export function useConsoleInput(onAction: (a: Action, from: Family) => void) {
 
     // Held buttons and when each was pressed and last acted on.
     const held = new Map<Action, { at: number; last: number }>();
+    let combo = false;
     let frame = 0;
     const poll = (now: number) => {
       frame = requestAnimationFrame(poll);
       const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? null;
       setConnected(pad !== null);
       if (!pad) return held.clear();
-      const pressed = padActions(
-        pad.buttons.map((b) => b.pressed),
-        [...pad.axes],
-      );
+      const buttons = pad.buttons.map((b) => b.pressed);
+      if (overlayCombo(buttons)) combo = true;
+      else if (combo && !buttons.some(Boolean)) combo = false;
+      if (combo) return held.clear();
+      const pressed = padActions(buttons, [...pad.axes]);
       for (const a of [...held.keys()]) if (!pressed.has(a)) held.delete(a);
       for (const a of pressed) {
         const h = held.get(a);
@@ -73,6 +75,7 @@ export function useConsoleInput(onAction: (a: Action, from: Family) => void) {
         if (!fire) continue;
         const from = glyphFamily(pad.id);
         setFamily(from);
+        hidePointer();
         if (dialogOpen()) inDialog(a);
         else handler.current(a, from);
       }

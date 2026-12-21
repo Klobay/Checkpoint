@@ -17,6 +17,7 @@ import logo from '../../assets/logo-mark.svg';
 import { gridGames, gridMove, nextIndex, nextTab, rowGames, TABS, tabGames, type ConsoleTab, type Family } from './navigation';
 import { Glyph } from './Glyph';
 import { useConsoleInput } from './useConsoleInput';
+import { showPointer } from '../../lib/pointer';
 import { ConsoleContext, feedback, useConsole, type Handler, type HandlerRef, type Hint } from './consoleContext';
 import { ConsoleMenu } from './ConsoleMenu';
 
@@ -92,6 +93,7 @@ export function ConsoleMode() {
   // The desktop steps back while console mode is in front.
   useEffect(() => {
     document.documentElement.dataset.console = phase;
+    if (phase === 'off') showPointer();
     return () => void delete document.documentElement.dataset.console;
   }, [phase]);
 

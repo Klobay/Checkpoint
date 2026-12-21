@@ -484,8 +484,7 @@
 }
 .console-menu {
   display: grid;
-  gap: 8px;
-  width: 400px;
+  width: 420px;
   padding: 16px;
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -496,33 +495,60 @@
   width: min(640px, 90vw);
   padding: 22px 22px 16px;
 }
+.console-menu-page {
+  display: grid;
+  gap: 12px;
+}
+.console-menu-list {
+  display: grid;
+  grid-auto-flow: row;
+  gap: 4px;
+}
 .console-menu-item {
-  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  height: 60px;
   padding: 0 20px;
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: var(--text);
+  color: rgba(245, 245, 245, 0.8);
   font-size: 19px;
   font-weight: 600;
   text-align: left;
-  transition: background-color var(--t-fast) var(--ease);
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.console-menu-item svg {
+  flex: none;
+  color: rgba(245, 245, 245, 0.55);
+  transition: color var(--t-fast) var(--ease);
 }
 .console-menu-item.is-focused {
   background: rgba(255, 255, 255, 0.08);
   box-shadow: inset 0 0 0 2px var(--orange);
+  color: var(--text);
+}
+.console-menu-item.is-focused svg {
+  color: var(--orange);
 }
 .console-menu-hints {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 6px 0;
+  gap: 20px;
+  padding: 12px 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   color: var(--text-2);
   font-size: 14px;
 }
-.console-menu-hints .glyph:not(:first-child) {
-  margin-left: 12px;
+.console-menu-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Console settings: one list, read from a sofa. */
@@ -655,4 +681,124 @@
 .console-game-logo.is-loaded + .console-title {
   font-size: clamp(24px, 2.2vw, 32px);
   letter-spacing: -0.01em;
+}
+
+html[data-pointer='hidden'],
+html[data-pointer='hidden'] * {
+  cursor: none !important;
+}
+html[data-pointer='hidden'] .console *,
+html[data-pointer='hidden'] .overlay *,
+html[data-pointer='hidden'][data-console='on'] .dialog-backdrop * {
+  pointer-events: none !important;
+}
+html[data-pointer='hidden'] .console-exit {
+  opacity: 0;
+}
+
+html:is([data-console='on'], [data-surface='overlay']) .dialog-backdrop {
+  padding: 64px;
+  background: rgba(0, 0, 0, 0.72);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog {
+  width: min(620px, 90vw) !important;
+  border-radius: 20px;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(22, 22, 22, 0.94);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog-head {
+  padding: 28px 32px 4px;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog-head .btn-icon {
+  display: none;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog-head h2 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog-body {
+  padding: 16px 32px 24px;
+  font-size: 17px;
+  line-height: 1.55;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog-body .field-hint {
+  font-size: 16px;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog-foot {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 8px;
+  padding: 16px 24px 24px;
+  border-top-color: rgba(255, 255, 255, 0.06);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn {
+  height: 60px;
+  padding: 0 24px;
+  border-radius: 12px;
+  font-size: 19px;
+  font-weight: 600;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn-ghost,
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn-secondary {
+  justify-content: flex-start;
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn-primary,
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn-danger {
+  justify-content: flex-start;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn-danger {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog button:focus,
+html:is([data-console='on'], [data-surface='overlay']) .dialog button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 3px #161616,
+    0 0 0 6px var(--orange);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .program-option {
+  min-height: 64px;
+  font-size: 17px;
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .program-option:focus {
+  box-shadow: inset 0 0 0 2px var(--orange);
+}
+html:is([data-console='on'], [data-surface='overlay']) .dialog .btn:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+html:is([data-console='on'], [data-surface='overlay']) .toasts {
+  top: 120px;
+  right: 64px;
+  bottom: auto;
+  width: 420px;
+}
+html:is([data-console='on'], [data-surface='overlay']) .toast {
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(22, 22, 22, 0.94);
+  cursor: default;
+}
+html:is([data-console='on'], [data-surface='overlay']) .toast > svg {
+  width: 22px;
+  height: 22px;
+}
+html:is([data-console='on'], [data-surface='overlay']) .toast-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+html:is([data-console='on'], [data-surface='overlay']) .toast-detail {
+  font-size: 15px;
+}
+html:is([data-console='on'], [data-surface='overlay']) .toast-close {
+  display: none;
 }

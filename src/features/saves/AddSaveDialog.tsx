@@ -116,7 +116,7 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
         </div>
         {kind === 'files' && (
           <div className="field">
-            <div className="pick-row">
+            <div className="button-row">
               <Button size="sm" icon={<Files size={14} />} onClick={addFiles}>
                 Choose files…
               </Button>
@@ -134,7 +134,7 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
         )}
         {kind === 'archive' && (
           <div className="field">
-            <div className="pick-row">
+            <div className="button-row">
               <Button size="sm" icon={<FileArchive size={14} />} onClick={pickArchive}>
                 Choose archive…
               </Button>

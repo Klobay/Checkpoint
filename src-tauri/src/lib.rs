@@ -9,6 +9,7 @@ mod batch;
 mod saves;
 mod scheduler;
 mod sessions;
+mod overlay;
 mod play;
 mod state;
 mod updates;
@@ -21,7 +22,7 @@ use tauri::{Manager, WindowEvent};
 
 use state::AppState;
 
-fn show_main(app: &tauri::AppHandle) {
+pub(crate) fn show_main(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -42,9 +43,10 @@ pub fn run() {
 
             // Tray icon: always present, so scheduled backups stay visible.
             let open = MenuItem::with_id(app, "open", "Open Checkpoint", true, None::<&str>)?;
+            let overlay_item = MenuItem::with_id(app, "overlay", "Show overlay", true, Some("Shift+F1"))?;
             let backup = MenuItem::with_id(app, "backup", "Back up changed games", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &backup, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &overlay_item, &backup, &quit])?;
             let tray_state = state.clone();
             TrayIconBuilder::with_id("tray")
                 .icon(app.default_window_icon().cloned().expect("window icon"))
@@ -53,6 +55,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "open" => show_main(app),
+                    "overlay" => overlay::show(app),
                     "backup" => {
                         let (a, st) = (app.clone(), tray_state.clone());
                         tauri::async_runtime::spawn_blocking(move || {
@@ -73,6 +76,7 @@ pub fn run() {
             updates::start(app.handle().clone(), state.clone());
             storage::carry_over(app.handle().clone(), state.clone());
             sessions::start(app.handle().clone(), state.clone());
+            overlay::start(app.handle().clone());
             scheduler::start(app.handle().clone(), state);
             Ok(())
         })
@@ -81,6 +85,13 @@ pub fn run() {
             art::handle(state, request, responder);
         })
         .on_window_event(|window, event| {
+            if window.label() == overlay::LABEL {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    overlay::hide(window.app_handle(), true);
+                }
+                return;
+            }
             if let WindowEvent::Focused(true) = event {
                 let state = window.state::<Arc<AppState>>().inner().clone();
                 scheduler::on_focus(window.app_handle(), state);
@@ -146,6 +157,9 @@ pub fn run() {
             saves::delete_save,
             saves::switch_save,
             autocheck::resolve_review,
+            overlay::overlay_toggle,
+            overlay::overlay_hide,
+            overlay::overlay_open_main,
             batch::backup_games,
             batch::list_app_backups,
             batch::restore_app_backup,

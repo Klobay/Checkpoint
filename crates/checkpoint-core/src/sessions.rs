@@ -64,6 +64,11 @@ impl Tracker {
         self.open.contains_key(key)
     }
 
+    /// When the open session of `key` started.
+    pub fn started(&self, key: &str) -> Option<DateTime<Utc>> {
+        self.open.get(key).map(|o| o.start)
+    }
+
     pub fn any_open(&self) -> bool {
         !self.open.is_empty()
     }

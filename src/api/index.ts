@@ -143,6 +143,14 @@ async function createTauriApi(): Promise<Api> {
       close: () => void win.close(),
       setFullscreen: (on) => void win.setFullscreen(on),
     },
+    overlay: {
+      toggle: () => void invoke('overlay_toggle'),
+      hide: () => void invoke('overlay_hide'),
+      openMain: (gameKey = null) => void invoke('overlay_open_main', { gameKey }),
+      onShown: (cb) => sub('overlay-shown', () => cb()),
+      onHidden: (cb) => sub('overlay-hidden', () => cb()),
+      onOpenGame: (cb) => sub<string>('overlay-open-game', cb),
+    },
   };
 }
 

@@ -36,6 +36,20 @@ fn tracker_keeps_session_through_short_gap() {
 }
 
 #[test]
+fn tracker_reports_when_the_open_session_started() {
+    let t0 = Utc::now();
+    let at = |s: i64| t0 + Duration::seconds(s);
+    let mut t = Tracker::default();
+    assert_eq!(t.started("Game"), None);
+    t.update(at(0), &set(&["Game"]));
+    t.update(at(30), &set(&["Game"]));
+    assert_eq!(t.started("Game"), Some(at(0)));
+    t.update(at(31), &set(&[]));
+    t.update(at(45), &set(&[]));
+    assert_eq!(t.started("Game"), None);
+}
+
+#[test]
 fn running_games_matches_install_folder() {
     let games = vec![("Game".to_string(), PathBuf::from("C:/Games/Game")), ("Other".to_string(), PathBuf::from("C:/Games/Game2"))];
     let programs = vec![PathBuf::from("C:\\Games\\Game2\\bin\\game2.exe")];

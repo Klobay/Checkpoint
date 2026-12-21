@@ -86,6 +86,13 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - The notifications panel stages focus: the app behind it dims and softens, the bell stays lit, and its items arrive in a short stagger.
 - No bouncing, scanlines, CRT effects, pixel transitions, or theatrical animation.
 
+## Console mode and the overlay
+
+- Console mode is console all the way down: its menu is one vertical list, and confirmations, program pickers and toasts take the console's look (large type, buttons stacked top to bottom, orange focus ring, no close crosses) while it's open.
+- The pointer hides the moment a controller is used in console mode or the overlay, and stops reacting until the mouse moves again.
+- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, the session time, its saves and latest backups, with Back up now, Stop game and Open in Checkpoint; with nothing running it offers the last game and Back up changed games. A row of recent games starts another one.
+- Right-click opens nothing except in text fields and on selected text that can be copied.
+
 ## Backup and restore UX
 
 - Make backup status immediately understandable.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../../api';
-import { glyphFamily, gridGames, gridMove, keyAction, nextIndex, nextTab, padActions, repeatDue, rowGames, tabGames } from './navigation';
+import { glyphFamily, gridGames, gridMove, keyAction, nextIndex, nextTab, overlayCombo, padActions, repeatDue, rowGames, tabGames } from './navigation';
 
 const g = (title: string, o: Partial<GameView> = {}) => ({ key: title, title, installed: true, lastPlayed: null, lastModified: null, ...o }) as GameView;
 
@@ -55,6 +55,11 @@ describe('padActions', () => {
     expect([...padActions(buttons(), [0.8, -0.1])]).toEqual(['right']);
     expect([...padActions(buttons(), [0.3, 0.9])]).toEqual(['down']);
     expect([...padActions(buttons(), [0.2, -0.2])]).toEqual([]);
+  });
+  it('leaves View + Menu held together to the overlay', () => {
+    expect([...padActions(buttons(8, 9), [0, 0])]).toEqual([]);
+    expect(overlayCombo(buttons(8, 9))).toBe(true);
+    expect(overlayCombo(buttons(9))).toBe(false);
   });
 });
 

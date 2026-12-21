@@ -93,7 +93,7 @@ export function useApp(): Ctx {
   return c;
 }
 
-export function AppProvider({ api, children }: { api: Api; children: ReactNode }) {
+export function AppProvider({ api, children, surface = 'main' }: { api: Api; children: ReactNode; surface?: 'main' | 'overlay' }) {
   const [lib, setLib] = useState<LibraryPayload | null>(null);
   const [nav, setNav] = useState<{ route: Route; prev: Route | null }>({ route: 'library', prev: null });
   const route = nav.route;
@@ -212,14 +212,16 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
 
   useEffect(() => {
     refresh();
-    api.startupArchive().then((p) => {
-      if (p) openFileRef.current(p);
-    });
-    api.pendingUpdate().then((u) => u && setUpdate(u));
-    api
-      .getSettings()
-      .then((s) => s.startConsole && setConsoleMode(true))
-      .catch(() => {});
+    if (surface === 'main') {
+      api.startupArchive().then((p) => {
+        if (p) openFileRef.current(p);
+      });
+      api.pendingUpdate().then((u) => u && setUpdate(u));
+      api
+        .getSettings()
+        .then((s) => s.startConsole && setConsoleMode(true))
+        .catch(() => {});
+    }
     const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
     const offSaved = api.onSessionSaved((s) => {
@@ -253,7 +255,7 @@ export function AppProvider({ api, children }: { api: Api; children: ReactNode }
       offUpdate();
       offProg();
     };
-  }, [api, refresh]);
+  }, [api, refresh, surface]);
 
   const value = useMemo<Ctx>(
     () => ({

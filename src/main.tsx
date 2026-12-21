@@ -12,16 +12,29 @@ import './styles/components.css';
 import './styles/shell.css';
 import './styles/screens.css';
 import './styles/console.css';
+import './styles/overlay.css';
 import { getApi } from './api';
 import { AppProvider } from './app/store';
 import { App } from './app/App';
+import { Overlay } from './features/overlay/Overlay';
+import { blockContextMenu } from './lib/contextMenu';
+import { installPointerWatch } from './lib/pointer';
 
-// Block the browser's default context menu and file-drop navigation inside the app.
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
+blockContextMenu();
+installPointerWatch();
+
+const isOverlay = '__CHECKPOINT_OVERLAY__' in window || new URLSearchParams(window.location.search).has('overlay');
 
 getApi().then((api) => {
-  createRoot(document.getElementById('root')!).render(
+  const root = createRoot(document.getElementById('root')!);
+  if (isOverlay) {
+    document.documentElement.dataset.surface = 'overlay';
+    root.render(<Overlay api={api} />);
+    return;
+  }
+  root.render(
     <AppProvider api={api}>
       <App />
     </AppProvider>,
