@@ -90,6 +90,7 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 ## Console mode and the overlay
 
 - Console mode's Home shows the chosen tab's games in the top row and every game, A to Z, below it.
+- While a game runs, console mode offers Resume beside Stop on its page (and Y on Home), which brings the game's window back to the front.
 - Closing the window quits Checkpoint unless Keep running in the tray is on.
 - Console mode is console all the way down: its menu is one vertical list, and confirmations, program pickers and toasts take the console's look (large type, buttons stacked top to bottom, orange focus ring, no close crosses) while it's open.
 - The pointer hides the moment a controller is used in console mode or the overlay, and stops reacting until the mouse moves again.

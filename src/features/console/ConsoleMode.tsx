@@ -12,6 +12,7 @@ import { saveMeta } from '../../lib/saves';
 import { formatPlaytime } from '../../lib/stats';
 import { canPlay } from '../play/play';
 import { usePlay } from '../play/PlayButton';
+import { useResume } from '../play/useResume';
 import { useSaves } from '../saves/useSaves';
 import { useSwitchSave } from '../saves/useSwitchSave';
 import { FlagMark } from '../../components/FlagMark';
@@ -357,6 +358,7 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
   const { fx } = useConsole();
   const reduced = useReducedMotion() ?? false;
   const play = usePlay(game);
+  const resume = useResume(game);
   const playable = game !== null && canPlay(game);
   const scroller = useRef<HTMLDivElement>(null);
   const pointed = useRef(false);
@@ -412,7 +414,10 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
         else move({ ...focus, grid: i }, i === focus.grid);
       } else if (a === 'lb' || a === 'rb') switchTab(a === 'lb' ? -1 : 1);
       else if (a === 'a' && game) open(game.key);
-      else if (a === 'y' && game && game.saveCount > 1) open(game.key, true);
+      else if (a === 'y' && game?.running) {
+        fx('select');
+        resume.run();
+      } else if (a === 'y' && game && game.saveCount > 1) open(game.key, true);
       else if (a === 'y') fx('edge');
       else if (a === 'x' && playable && !play.busy && !play.waiting) {
         fx('select');
@@ -429,7 +434,11 @@ function Home({ tab, row, grid, focus, setFocus, game, family, handler, open, sw
   const hints: Hint[] = [
     ...(game ? [{ action: 'a' as const, label: 'Open', run: () => open(game.key) }] : []),
     ...(playable ? [{ action: 'x' as const, label: game!.running ? 'Stop' : 'Play', run: play.run }] : []),
-    ...(game && game.saveCount > 1 ? [{ action: 'y' as const, label: 'Switch save', run: () => open(game.key, true) }] : []),
+    ...(game?.running
+      ? [{ action: 'y' as const, label: 'Resume', run: resume.run }]
+      : game && game.saveCount > 1
+        ? [{ action: 'y' as const, label: 'Switch save', run: () => open(game.key, true) }]
+        : []),
     { action: 'menu', label: 'Menu', run: openMenu },
   ];
   const tabLabel = TABS.find((t) => t.value === tab)!.label;
@@ -555,12 +564,14 @@ interface GameScreenProps {
 function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused }: GameScreenProps) {
   const { fx } = useConsole();
   const play = usePlay(game);
+  const resume = useResume(game);
   const { saves, reload } = useSaves(game.key);
   const { askSwitch, switching } = useSwitchSave(game, saves, reload);
   const fav = useFavorite(game);
   const playable = canPlay(game);
-  // Focus: the Play button (when there is one), then each save.
-  const items: ('play' | SaveView)[] = [...(playable ? ['play' as const] : []), ...(saves ?? [])];
+  // Focus: Resume and Play/Stop side by side (when there are), then each save.
+  const buttons: ('resume' | 'play')[] = [...(game.running ? ['resume' as const] : []), ...(playable ? ['play' as const] : [])];
+  const items: ('resume' | 'play' | SaveView)[] = [...buttons, ...(saves ?? [])];
   const [focus, setFocus] = useState(0);
   const at = Math.min(focus, Math.max(0, items.length - 1));
 
@@ -570,8 +581,8 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
     if (placed.current || !saves) return;
     placed.current = true;
     const i = saves.findIndex((s) => !s.active);
-    if (i >= 0) setFocus(i + (playable ? 1 : 0));
-  }, [saves, playable]);
+    if (i >= 0) setFocus(i + buttons.length);
+  }, [saves, buttons.length]);
 
   // The save in use changed: switched.
   const active = useRef(game.activeSave);
@@ -580,8 +591,11 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
     active.current = game.activeSave;
   }, [game.activeSave, fx]);
 
-  const choose = (item: 'play' | SaveView | undefined) => {
-    if (item === 'play') {
+  const choose = (item: 'resume' | 'play' | SaveView | undefined) => {
+    if (item === 'resume') {
+      fx('select');
+      resume.run();
+    } else if (item === 'play') {
       if (!play.busy && !play.waiting) {
         fx('select');
         play.run();
@@ -594,8 +608,22 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
 
   if (!paused) {
     handler.current = (a) => {
-      if (a === 'up' || a === 'down') {
-        const next = nextIndex(at, a === 'up' ? -1 : 1, items.length);
+      const inButtons = at < buttons.length;
+      if (a === 'left' || a === 'right') {
+        const next = inButtons ? nextIndex(at, a === 'left' ? -1 : 1, buttons.length) : at;
+        fx(next === at ? 'edge' : 'move');
+        setFocus(next);
+      } else if (a === 'up' || a === 'down') {
+        const next =
+          a === 'down'
+            ? inButtons
+              ? Math.min(buttons.length, items.length - 1)
+              : nextIndex(at, 1, items.length)
+            : inButtons
+              ? at
+              : at === buttons.length
+                ? 0
+                : at - 1;
         fx(next === at ? 'edge' : 'move');
         setFocus(next);
       } else if (a === 'a') choose(items[at]);
@@ -610,7 +638,9 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
 
   const current = items[at];
   const hints: Hint[] = [
-    ...(current === 'play'
+    ...(current === 'resume'
+      ? [{ action: 'a' as const, label: 'Resume', run: () => choose('resume') }]
+      : current === 'play'
       ? [{ action: 'a' as const, label: play.label, run: () => choose('play') }]
       : current && !current.active && !game.running
         ? [{ action: 'a' as const, label: 'Switch to this save', run: () => choose(current) }]
@@ -639,22 +669,40 @@ function GameScreen({ game, focusSaves, family, handler, back, openMenu, paused 
             {game.playtimeSecs > 0 && <span>{formatPlaytime(game.playtimeSecs)} played</span>}
             <span>{statusLine(game)}</span>
           </p>
-          {playable && (
-            <button
-              className={`console-play${at === 0 ? ' is-focused' : ''}${game.running ? ' is-stop' : ''}`}
-              onMouseEnter={() => setFocus(0)}
-              onClick={() => choose('play')}
-              disabled={play.waiting}
-              tabIndex={-1}
-            >
-              {play.busy ? '…' : play.label}
-            </button>
+          {buttons.length > 0 && (
+            <div className="console-actions">
+              {buttons.map((b, i) =>
+                b === 'resume' ? (
+                  <button
+                    key={b}
+                    className={`console-play${at === i ? ' is-focused' : ''}`}
+                    onMouseEnter={() => setFocus(i)}
+                    onClick={() => choose('resume')}
+                    disabled={resume.busy}
+                    tabIndex={-1}
+                  >
+                    Resume
+                  </button>
+                ) : (
+                  <button
+                    key={b}
+                    className={`console-play${at === i ? ' is-focused' : ''}${game.running ? ' is-stop' : ''}`}
+                    onMouseEnter={() => setFocus(i)}
+                    onClick={() => choose('play')}
+                    disabled={play.waiting}
+                    tabIndex={-1}
+                  >
+                    {play.busy ? '…' : play.label}
+                  </button>
+                ),
+              )}
+            </div>
           )}
           <h2 className="console-saves-title">Saves</h2>
           <ul className="console-saves">
             {saves === null && <li className="console-save is-loading" />}
             {(saves ?? []).map((s, i) => {
-              const n = i + (playable ? 1 : 0);
+              const n = i + buttons.length;
               return (
                 <li key={s.id}>
                   <button

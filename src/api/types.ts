@@ -347,6 +347,8 @@ export interface Api {
   playGame(key: string, program?: string | null): Promise<PlayResult>;
   /** End the running game's programs; how many were ended. */
   stopGame(key: string): Promise<number>;
+  /** Bring the running game's window to the front; false when none was found. */
+  focusGame(key: string): Promise<boolean>;
   /** Programs in the game's folder that could be the game. */
   programCandidates(key: string): Promise<string[]>;
   /** The program Play starts, when the user picked one. */

@@ -3,6 +3,7 @@
 mod art;
 mod commands;
 mod extras;
+mod focus;
 mod manifest_update;
 mod storage;
 mod autocheck;
@@ -159,6 +160,7 @@ pub fn run() {
             saves::list_saves,
             play::play_game,
             play::stop_game,
+            focus::focus_game,
             play::program_candidates_of,
             play::chosen_program,
             play::set_program,

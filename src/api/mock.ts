@@ -608,6 +608,9 @@ export function createMockApi(): Api {
       setTimeout(() => endSession(key), 600);
       return 1;
     },
+    async focusGame(key) {
+      return games.find((x) => x.key === key)?.running ?? false;
+    },
     async programCandidates(key) {
       return candidatesOf(games.find((x) => x.key === key)!);
     },
