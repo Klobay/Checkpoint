@@ -129,6 +129,7 @@ fn switch_mirrors_target_and_keeps_progress() {
     assert_eq!(env.vault.slots(KEY).unwrap().active, mid);
     assert!(out.saved_progress.is_some());
     assert_eq!(read_latest(&env, MAIN_SLOT, "a.sav"), "end, further");
+    crate::autosave::settle(&env.vault, KEY, &live(&env)).unwrap();
 
     // And back again: Main is restored exactly, including b.sav.
     let l = live(&env);

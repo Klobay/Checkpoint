@@ -113,7 +113,7 @@ export function Import() {
           {recent.map((e, i) => (
             <motion.div className="recent-row" key={e.id} {...stagger(i)}>
               <span className={`dot ${e.ok ? 'dot-success' : 'dot-danger'}`} />
-              <span>{e.title}</span>
+              <span className="truncate">{e.title}</span>
               <span className="mono faint truncate" title={e.detail}>
                 {e.ok ? e.detail : errorText(e.detail)}
               </span>

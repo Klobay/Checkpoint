@@ -77,7 +77,7 @@ export function RemoveGame({ game, disabled = false }: { game: GameView; disable
             layoutId={layoutId}
             transition={MORPH}
             className="btn btn-ghost hold-btn"
-            style={{ borderRadius: 10 }}
+            style={{ borderRadius: 8 }}
             animate={{ opacity: disabled ? 0.45 : 1 }}
             aria-label={`Hold to remove ${game.title}`}
             title={disabled ? CLOSE_FIRST : 'Hold to remove'}
@@ -179,7 +179,7 @@ function RemoveWindow({
         layoutId={layoutId}
         transition={MORPH}
         className="remove-window"
-        style={{ borderRadius: 16 }}
+        style={{ borderRadius: 12 }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="remove-title"

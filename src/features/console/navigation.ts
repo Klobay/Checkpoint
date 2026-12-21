@@ -55,8 +55,17 @@ const BUTTONS: [number, Action][] = [
   [15, 'right'],
 ];
 
+const VIEW = 8;
+const MENU = 9;
+
+/** View and Menu held together open the overlay, so neither acts on its own. */
+export function overlayCombo(buttons: boolean[]): boolean {
+  return !!buttons[VIEW] && !!buttons[MENU];
+}
+
 /** What a controller is pressing now: buttons, D-pad and the left stick. */
 export function padActions(buttons: boolean[], axes: number[]): Set<Action> {
+  if (overlayCombo(buttons)) return new Set();
   const out = new Set<Action>(BUTTONS.filter(([i]) => buttons[i]).map(([, a]) => a));
   const [x = 0, y = 0] = axes;
   if (Math.abs(x) >= DEAD_ZONE && Math.abs(x) >= Math.abs(y)) out.add(x > 0 ? 'right' : 'left');

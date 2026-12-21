@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { LogOut, Play, Settings2, type LucideIcon } from 'lucide-react';
 import type { AppInfo, Settings } from '../../api';
 import { useApp } from '../../app/store';
 import { errorText } from '../../lib/errors';
@@ -64,10 +65,10 @@ export function ConsoleMenu({ family, handler, close, exit }: { family: Family; 
 
 function MenuList({ family, handler, close, exit, openSettings }: { family: Family; handler: HandlerRef; close(): void; exit(): void; openSettings(): void }) {
   const { fx } = useConsole();
-  const items = [
-    { label: 'Resume', run: close },
-    { label: 'Settings', run: openSettings },
-    { label: 'Exit console mode', run: exit },
+  const items: { label: string; icon: LucideIcon; run(): void }[] = [
+    { label: 'Resume', icon: Play, run: close },
+    { label: 'Settings', icon: Settings2, run: openSettings },
+    { label: 'Exit console mode', icon: LogOut, run: exit },
   ];
   const [focus, setFocus] = useState(0);
   handler.current = (a) => {
@@ -79,21 +80,34 @@ function MenuList({ family, handler, close, exit, openSettings }: { family: Fami
     else if (a === 'b' || a === 'menu') close();
   };
   return (
-    <motion.div role="menu" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }} exit={{ opacity: 0, transition: { duration: dur.fast } }}>
-      {items.map((it, i) => (
-        <button
-          key={it.label}
-          role="menuitem"
-          className={`console-menu-item${i === focus ? ' is-focused' : ''}`}
-          onMouseEnter={() => setFocus(i)}
-          onClick={it.run}
-          tabIndex={-1}
-        >
-          {it.label}
-        </button>
-      ))}
+    <motion.div
+      className="console-menu-page"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: fade }}
+      exit={{ opacity: 0, transition: { duration: dur.fast } }}
+    >
+      <div className="console-menu-list" role="menu" aria-orientation="vertical">
+        {items.map((it, i) => (
+          <button
+            key={it.label}
+            role="menuitem"
+            className={`console-menu-item${i === focus ? ' is-focused' : ''}`}
+            onMouseEnter={() => setFocus(i)}
+            onClick={it.run}
+            tabIndex={-1}
+          >
+            <it.icon size={22} strokeWidth={2} aria-hidden="true" />
+            <span>{it.label}</span>
+          </button>
+        ))}
+      </div>
       <div className="console-menu-hints">
-        <Glyph action="a" family={family} /> Select <Glyph action="b" family={family} /> Close
+        <span className="console-menu-hint">
+          <Glyph action="a" family={family} /> Select
+        </span>
+        <span className="console-menu-hint">
+          <Glyph action="b" family={family} /> Close
+        </span>
       </div>
     </motion.div>
   );
@@ -206,17 +220,20 @@ function SettingsPage({ family, handler, back }: { family: Family; handler: Hand
         <SettingRow key={r.label} row={r} index={i} focused={i === at} settings={settings} onHover={setFocus} onActivate={activate} onVolume={volume} />
       ))}
       <div className="console-menu-hints">
-        {rows[at]?.kind === 'volume' ? (
-          <>
-            <Glyph action="left" family={family} />
-            <Glyph action="right" family={family} /> Change
-          </>
-        ) : (
-          <>
-            <Glyph action="a" family={family} /> Change
-          </>
-        )}
-        <Glyph action="b" family={family} /> Back
+        <span className="console-menu-hint">
+          {rows[at]?.kind === 'volume' ? (
+            <>
+              <Glyph action="left" family={family} />
+              <Glyph action="right" family={family} />
+            </>
+          ) : (
+            <Glyph action="a" family={family} />
+          )}
+          Change
+        </span>
+        <span className="console-menu-hint">
+          <Glyph action="b" family={family} /> Back
+        </span>
       </div>
     </motion.div>
   );

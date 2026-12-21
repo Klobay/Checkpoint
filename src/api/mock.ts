@@ -248,6 +248,7 @@ const games: GameView[] = seeds.map((s) => {
         : s.title === 'Elden Ring'
           ? new Date(Date.now() - 26 * 3600_000).toISOString()
           : null,
+    playingSince: null,
     ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
@@ -460,12 +461,16 @@ export function mockCover(title: string): string {
 }
 
 export function createMockApi(): Api {
+  let overlayVisible = new URLSearchParams(window.location.search).has('overlay');
+  const overlayShown = new Set<() => void>();
+  const overlayHidden = new Set<() => void>();
   const sessionEnd = new Map<string, number>();
   /** The preview game closed: store the progress, like the app does. */
   async function endSession(key: string) {
     const g = games.find((x) => x.key === key)!;
     sessionEnd.delete(key);
     g.running = false;
+    g.playingSince = null;
     g.lastPlayed = new Date().toISOString();
     g.status = 'changed';
     await storeBackup(key);
@@ -537,6 +542,7 @@ export function createMockApi(): Api {
       // The preview "plays" for a few seconds, then stores the progress.
       setTimeout(() => {
         g.running = true;
+        g.playingSince = new Date().toISOString();
         libraryChanged();
       }, 1500);
       sessionEnd.set(
@@ -835,6 +841,7 @@ export function createMockApi(): Api {
         launch: installDir ? 'program' : null,
         steamCloud: false,
         lastPlayed: null,
+        playingSince: null,
         ownCloud: false,
         suggestions: [],
       });
@@ -1192,6 +1199,32 @@ export function createMockApi(): Api {
       return () => {};
     },
     window: { minimize() {}, toggleMaximize() {}, close() {}, setFullscreen() {} },
+    overlay: {
+      toggle() {
+        overlayVisible = !overlayVisible;
+        (overlayVisible ? overlayShown : overlayHidden).forEach((cb) => cb());
+      },
+      hide() {
+        if (!overlayVisible) return;
+        overlayVisible = false;
+        overlayHidden.forEach((cb) => cb());
+      },
+      openMain() {
+        overlayVisible = false;
+        overlayHidden.forEach((cb) => cb());
+      },
+      onShown(cb) {
+        overlayShown.add(cb);
+        return () => overlayShown.delete(cb);
+      },
+      onHidden(cb) {
+        overlayHidden.add(cb);
+        return () => overlayHidden.delete(cb);
+      },
+      onOpenGame() {
+        return () => {};
+      },
+    },
   };
   return api;
 }

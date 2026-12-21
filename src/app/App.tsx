@@ -37,12 +37,14 @@ export function App() {
   const [intro, setIntro] = useState<Intro>(() => (prefersReduced() ? 'done' : 'splash'));
   const reveal = useCallback(() => setIntro('reveal'), []);
   const finish = useCallback(() => setIntro('done'), []);
-  const { route, prevRoute, navigate, selectedKey, consoleMode, setConsoleMode } = useApp();
+  const { api, route, prevRoute, navigate, selectedKey, openGame, consoleMode, setConsoleMode } = useApp();
   const reduced = useReducedMotion() ?? false;
   const t = screenTransition(route, prevRoute, selectedKey, getExpandOrigin(), reduced);
   // Growing or shrinking a game's page: both screens stay up, the page on top.
   const layered = t.kind === 'expand' || t.kind === 'collapse';
   const Screen = SCREENS[route];
+
+  useEffect(() => api.overlay.onOpenGame((key) => !consoleMode && openGame(key)), [api, consoleMode, openGame]);
 
   // Ctrl+1 and Ctrl+2 jump between the Library and Settings; F11 opens or leaves console mode.
   useEffect(() => {

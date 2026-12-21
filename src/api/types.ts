@@ -44,6 +44,8 @@ export interface GameView {
   steamCloud: boolean;
   /** When the game was last played, as far as Checkpoint saw. */
   lastPlayed: string | null;
+  /** When the session running now started. */
+  playingSince: string | null;
   /** The game or its launcher keeps saves in its own cloud. */
   ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
@@ -427,6 +429,18 @@ export interface Api {
   onBatchStep(cb: (s: BatchStep) => void): () => void;
   onFileDrop(cb: (paths: string[], kind: 'over' | 'drop' | 'leave') => void): () => void;
   window: { minimize(): void; toggleMaximize(): void; close(): void; setFullscreen(on: boolean): void };
+  overlay: OverlayApi;
+}
+
+export interface OverlayApi {
+  toggle(): void;
+  hide(): void;
+  /** Bring Checkpoint's main window forward and close the overlay. */
+  openMain(gameKey?: string | null): void;
+  onShown(cb: () => void): () => void;
+  onHidden(cb: () => void): () => void;
+  /** The main window was asked to open a game from the overlay. */
+  onOpenGame(cb: (key: string) => void): () => void;
 }
 
 export interface GameStorage {

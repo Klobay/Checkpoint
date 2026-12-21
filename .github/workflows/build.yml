@@ -45,6 +45,8 @@ jobs:
           cache: npm
       - name: Install UI dependencies
         run: npm ci
+      - name: Build UI
+        run: npm run build
       - name: Rust tests (Windows)
         run: cargo test --workspace
       - name: Build installers

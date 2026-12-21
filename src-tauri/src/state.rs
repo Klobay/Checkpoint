@@ -151,6 +151,7 @@ impl AppState {
             g.custom_cover = crate::art::custom_cover(&self.art_cache, &g.key).is_some();
             g.custom_banner = crate::art::custom_image(&self.art_cache, &g.key, crate::art::Kind::Banner).is_some();
             g.running = sessions.is_open(&g.key);
+            g.playing_since = sessions.started(&g.key);
             g.steam_cloud = match (&steam, g.steam_id) {
                 (Some(root), Some(id)) => checkpoint_core::detect::steam::has_cloud(root, &id.to_string()),
                 _ => false,

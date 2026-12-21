@@ -438,6 +438,9 @@ pub struct GameView {
     /// When the game was last played (its newest session ended), as far as Checkpoint saw.
     #[serde(default)]
     pub last_played: Option<DateTime<Utc>>,
+    /// When the session running now started (filled in by the app).
+    #[serde(default)]
+    pub playing_since: Option<DateTime<Utc>>,
     /// The game or its launcher keeps saves in its own cloud, which can put back a save
     /// the player switched away from.
     #[serde(default)]
@@ -528,6 +531,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 steam_cloud: false,
                 own_cloud: own_cloud(&g.info.key, g.info.store),
                 last_played: last_played(&g.info.key),
+                playing_since: None,
                 suggestions: Vec::new(),
             }
         })
@@ -566,6 +570,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             steam_cloud: false,
             own_cloud: own_cloud(key, Store::SavesOnly),
             last_played: last_played(key),
+            playing_since: None,
             suggestions: Vec::new(),
         });
     }

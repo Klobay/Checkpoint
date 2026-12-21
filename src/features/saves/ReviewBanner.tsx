@@ -48,7 +48,7 @@ export function ReviewBanner({ game, saves, onResolved }: { game: GameView; save
             }}
           >
             <input
-              className="input"
+              className="input input-sm"
               aria-label="Name for the new save"
               autoFocus
               value={name}

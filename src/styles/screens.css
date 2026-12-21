@@ -19,12 +19,10 @@ kbd {
   color: var(--text-2);
   background: var(--surface);
 }
-.spin {
-  animation: spin 0.9s linear infinite;
-}
 .link-btn {
   justify-self: start;
   border: 0;
+  border-radius: 4px;
   padding: 0;
   background: none;
   color: var(--orange);
@@ -49,7 +47,7 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: -4px 0 24px;
+  margin: 0 0 20px;
 }
 .launcher-tag {
   display: inline-flex;
@@ -90,7 +88,6 @@ kbd {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin-bottom: 8px;
   flex-wrap: wrap;
 }
 .search {
@@ -107,7 +104,7 @@ kbd {
   color: var(--text-3);
   transition:
     border-color var(--t-fast) var(--ease),
-    width var(--t-slow) var(--ease);
+    color var(--t-fast) var(--ease);
 }
 .search:focus-within {
   border-color: var(--orange);
@@ -166,8 +163,7 @@ kbd {
   box-shadow: 0 0 0 1px var(--border);
   transition:
     transform var(--t-med) var(--ease),
-    box-shadow var(--t-med) var(--ease),
-    filter var(--t-med) var(--ease);
+    box-shadow var(--t-med) var(--ease);
 }
 .game-card-art .cover {
   position: absolute;
@@ -261,7 +257,7 @@ kbd {
   aspect-ratio: 2 / 3;
 }
 .skeleton-row {
-  height: 56px;
+  height: 68px;
   border-radius: var(--r-md);
 }
 .skeleton-line {
@@ -306,6 +302,7 @@ kbd {
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 .detail-explain {
   margin: 8px 0 20px;
@@ -381,10 +378,15 @@ kbd {
   cursor: default;
 }
 .locations-title {
+  flex: none;
   font-weight: 500;
 }
 .locations-status {
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-2);
   font-size: 13px;
 }
@@ -426,7 +428,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 6px 6px 12px;
+  min-height: 40px;
+  padding: 4px 6px 4px 12px;
   border-radius: var(--r-sm);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -440,9 +443,6 @@ kbd {
 .location-note {
   font-size: 12.5px;
 }
-.detail-info > .callout {
-  margin-top: 16px;
-}
 
 .detail-versions {
   min-width: 0;
@@ -450,29 +450,13 @@ kbd {
 .versions-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   margin-bottom: 10px;
   font-size: 12.5px;
 }
-.versions-list {
-  display: grid;
-  gap: 2px;
-}
 .versions-skeleton {
   display: grid;
-  gap: 6px;
-}
-.versions-empty {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: 24px;
-  border-radius: var(--r-md);
-  border: 1px dashed var(--border-strong);
-  color: var(--text-2);
-}
-.versions-empty p {
-  margin: 0;
+  gap: 8px;
 }
 
 /* ---------- Backup rows ---------- */
@@ -480,7 +464,7 @@ kbd {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'main meta' 'main actions';
+  grid-template-areas: 'main side';
   align-items: center;
   column-gap: 12px;
   padding: 10px 12px;
@@ -489,7 +473,7 @@ kbd {
 }
 .backup-row:hover,
 .backup-row:focus-within {
-  background: var(--surface);
+  background: var(--elevated);
 }
 .backup-row.is-latest::before {
   content: '';
@@ -527,6 +511,7 @@ kbd {
   padding: 0;
   background: transparent;
   color: var(--text-2);
+  border-radius: 4px;
   font-size: 13px;
   text-align: left;
 }
@@ -551,41 +536,41 @@ kbd {
   align-items: center;
 }
 .backup-meta {
-  grid-area: meta;
+  grid-area: side;
   display: flex;
   gap: 6px;
   align-items: center;
   justify-content: flex-end;
+  transition: opacity var(--t-fast) var(--ease);
 }
 .backup-size {
   min-width: 64px;
   text-align: right;
 }
 .backup-actions {
-  grid-area: actions;
+  grid-area: side;
   display: flex;
   gap: 2px;
   justify-content: flex-end;
-  max-height: 0;
   opacity: 0;
-  overflow: hidden;
-  transition:
-    opacity var(--t-med) var(--ease),
-    max-height var(--t-med) var(--ease),
-    margin var(--t-med) var(--ease);
+  pointer-events: none;
+  transition: opacity var(--t-med) var(--ease);
 }
 .backup-row:hover .backup-actions,
 .backup-row:focus-within .backup-actions {
-  max-height: 34px;
   opacity: 1;
-  margin-top: 6px;
+  pointer-events: auto;
+}
+.backup-row:hover .backup-meta,
+.backup-row:focus-within .backup-meta {
+  opacity: 0;
 }
 
 /* ---------- Wizard ---------- */
 .stepper {
   display: flex;
   gap: 8px;
-  margin: 0 0 22px;
+  margin: 0 0 24px;
   padding: 0;
   list-style: none;
 }
@@ -650,7 +635,7 @@ kbd {
 
 .identify {
   display: grid;
-  grid-template-columns: 132px 1fr;
+  grid-template-columns: 132px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -668,6 +653,7 @@ kbd {
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 .identify-label {
   color: var(--text);
@@ -857,7 +843,7 @@ kbd {
 }
 .done h3 {
   margin: 8px 0 0;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 600;
 }
 .done p {
@@ -896,7 +882,7 @@ kbd {
 .dropzone-icon {
   width: 56px;
   height: 56px;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   display: grid;
   place-items: center;
   background: var(--elevated);
@@ -906,11 +892,11 @@ kbd {
 }
 .dropzone.is-over .dropzone-icon {
   background: var(--orange);
-  color: #0d0d0d;
+  color: var(--on-orange);
   border-color: transparent;
 }
 .dropzone-title {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
 }
 .dropzone-sub {
@@ -949,60 +935,15 @@ kbd {
 }
 .recent-row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
+  margin: 0 -12px;
   padding: 10px 12px;
   border-radius: var(--r-sm);
 }
 .recent-row:hover {
   background: var(--surface);
-}
-
-/* ---------- Vault ---------- */
-.vault-groups {
-  display: grid;
-  gap: 28px;
-  margin-top: 16px;
-}
-.vault-group-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 4px 8px;
-  font-size: 12.5px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 6px;
-}
-.vault-game {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  border-radius: var(--r-sm);
-}
-.vault-game:hover .vault-game-title {
-  color: var(--orange);
-}
-.vault-cover {
-  width: 30px;
-  height: 45px;
-  border-radius: 5px;
-  box-shadow: 0 0 0 1px var(--border);
-}
-.vault-cover .cover-monogram {
-  font-size: 8px;
-}
-.vault-cover .cover-fallback::after {
-  display: none;
-}
-.vault-game-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  transition: color var(--t-fast) var(--ease);
 }
 
 /* ---------- Activity ---------- */
@@ -1013,12 +954,12 @@ kbd {
   margin-top: 20px;
 }
 .activity-day .section-label {
-  margin-bottom: 6px;
-  padding-left: 4px;
+  margin-bottom: 8px;
 }
 .activity-list {
   display: grid;
   gap: 2px;
+  margin: 0 -12px;
 }
 .activity-row {
   display: grid;
@@ -1045,6 +986,10 @@ kbd {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
+.activity-text {
+  min-width: 0;
+  padding-top: 5px;
+}
 .activity-detail {
   font-size: 12.5px;
   margin-top: 2px;
@@ -1052,8 +997,9 @@ kbd {
 }
 .activity-time {
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  padding-top: 2px;
+  padding-top: 6px;
 }
 
 /* ---------- Settings ---------- */
@@ -1105,7 +1051,7 @@ kbd {
 }
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
 }
 .button-row {
@@ -1121,12 +1067,13 @@ kbd {
 /* ---------- Forms ---------- */
 .form {
   display: grid;
-  gap: 22px;
+  gap: 20px;
 }
 .form .field > .btn {
   justify-self: start;
 }
 .field-hint {
+  margin: 0;
   font-size: 12px;
   color: var(--text-3);
 }
@@ -1135,7 +1082,7 @@ kbd {
 }
 .suggestions {
   position: absolute;
-  top: 62px;
+  top: 66px;
   left: 0;
   right: 0;
   z-index: 5;
@@ -1172,16 +1119,13 @@ kbd {
 
 /* ---------- Saves ---------- */
 .playing-line {
-  margin: -2px 0 10px;
+  margin: 0 0 8px;
   font-size: 13px;
   color: var(--text-2);
 }
 .playing-line strong {
   color: var(--text);
   font-weight: 600;
-}
-.saves .versions-head {
-  align-items: center;
 }
 .saves-list {
   display: grid;
@@ -1237,6 +1181,7 @@ kbd {
   font-size: 15px;
   font-weight: 600;
   text-align: left;
+  border-radius: 4px;
   cursor: text;
 }
 .save-name:hover {
@@ -1285,11 +1230,6 @@ kbd {
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
-.pick-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .activity-tech {
   font-size: 11.5px;
   margin-top: 2px;
@@ -1333,7 +1273,7 @@ kbd {
 .game-backdrop {
   position: absolute;
   z-index: 0;
-  left: -36px;
+  left: -40px;
   right: -40px;
   top: -40px;
   height: 500px;
@@ -1399,7 +1339,9 @@ kbd {
 }
 .back-link {
   justify-self: start;
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  margin-bottom: 12px;
   align-items: center;
   gap: 6px;
   height: 30px;
@@ -1418,6 +1360,9 @@ kbd {
 .back-link:hover {
   background: var(--surface);
   color: var(--text);
+}
+.game-page > .back-link {
+  margin-bottom: 0;
 }
 .game-hero {
   display: grid;
@@ -1438,9 +1383,6 @@ kbd {
 }
 .game-hero-info .detail-title {
   font-size: 30px;
-}
-.game-hero-info .detail-explain {
-  margin-bottom: 18px;
 }
 .more-btn {
   width: 36px;
@@ -1496,7 +1438,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: -8px 0 12px;
+  margin: 0 0 12px;
 }
 .pick-all {
   display: inline-flex;
@@ -1541,7 +1483,7 @@ kbd {
   content: '';
   width: 10px;
   height: 6px;
-  border: solid #0d0d0d;
+  border: solid var(--on-orange);
   border-width: 0 0 2px 2px;
   transform: translateY(-1px) rotate(-45deg) scale(0);
   transition: transform var(--t-fast) var(--ease);
@@ -1588,7 +1530,7 @@ kbd {
   align-items: center;
   gap: 14px;
   min-height: 60px;
-  padding: 8px 18px;
+  padding: 8px 16px;
   cursor: pointer;
   transition: background-color var(--t-fast) var(--ease);
 }
@@ -1601,6 +1543,9 @@ kbd {
 .pick-row.is-on {
   background: color-mix(in srgb, var(--orange) 6%, transparent);
 }
+.pick-row.is-on:hover {
+  background: color-mix(in srgb, var(--orange) 9%, transparent);
+}
 .pick-row.is-disabled {
   cursor: default;
 }
@@ -1612,6 +1557,9 @@ kbd {
   width: 36px;
   height: 48px;
   border-radius: 6px;
+}
+.pick-cover .cover-fallback::after {
+  display: none;
 }
 .pick-main {
   display: grid;
@@ -1631,13 +1579,13 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 .pick-empty {
-  padding: 28px 18px;
+  padding: 28px 16px;
   text-align: center;
 }
 
 .pick-settings {
   margin: 0 0 20px;
-  padding: 16px 18px;
+  padding: 16px;
   border: 1px solid var(--glass-line);
   border-radius: var(--r-lg);
   background: var(--glass);
@@ -1665,8 +1613,8 @@ kbd {
 }
 .pick-saved {
   list-style: none;
-  margin: 0;
-  padding: 0;
+  margin: 0 -6px;
+  padding: 0 6px;
   overflow: hidden;
 }
 .pick-saved li {
@@ -1684,7 +1632,7 @@ kbd {
 
 .backup-dock {
   position: sticky;
-  bottom: 0;
+  bottom: 16px;
   z-index: 2;
   display: grid;
   gap: 10px;
@@ -1698,7 +1646,8 @@ kbd {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 .pick-result .callout {
-  margin: -14px -16px;
+  margin: -15px -17px;
+  border-radius: var(--r-lg);
 }
 .pick-result-head {
   display: flex;
@@ -1749,7 +1698,7 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 12px 12px 12px 20px;
+  padding: 12px 12px 12px 16px;
   border: 1px solid var(--glass-line);
   border-radius: var(--r-lg);
   background: var(--glass-strong);
@@ -1871,11 +1820,14 @@ kbd {
   gap: 14px;
 }
 .remove-content h2 {
-  font-size: 17px;
+  margin: 0;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 .remove-lead {
+  margin: 0;
   color: var(--text-2);
   font-size: 13.5px;
   line-height: 1.5;
@@ -1948,7 +1900,6 @@ kbd {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 8px;
   padding: 6px 6px 6px 16px;
   border: 1px solid var(--glass-line);
   border-radius: var(--r-md);
@@ -1958,7 +1909,7 @@ kbd {
   font-size: 13px;
 }
 .backup-dest-label {
-  color: var(--text-3, var(--text-2));
+  color: var(--text-3);
   flex: none;
 }
 .backup-dest .mono {
@@ -2003,7 +1954,7 @@ kbd {
   font-size: 13px;
 }
 .bundle-title strong {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .bundle-list {
