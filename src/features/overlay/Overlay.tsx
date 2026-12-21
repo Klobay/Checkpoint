@@ -20,7 +20,7 @@ import { formatBytes, formatRelative, plural, storeName } from '../../lib/format
 import { moveFocus } from '../../lib/spatial';
 import { ease } from '../../lib/motion';
 import logo from '../../assets/logo-mark.svg';
-import { formatElapsed, nowPlaying, quickLaunch } from './overlay';
+import { formatElapsed, nowPlaying, quickLaunch } from './session';
 
 type Fx = (s: Sound) => void;
 

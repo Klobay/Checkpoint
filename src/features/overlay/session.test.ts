@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../../api';
-import { formatElapsed, nowPlaying, quickLaunch } from './overlay';
+import { formatElapsed, nowPlaying, quickLaunch } from './session';
 
 const g = (title: string, o: Partial<GameView> = {}) =>
   ({ key: title, title, running: false, playingSince: null, lastPlayed: null, lastModified: null, launch: 'url', ...o }) as GameView;
