@@ -70,6 +70,7 @@ async function createTauriApi(): Promise<Api> {
     getActivity: () => invoke('get_activity'),
     openPath: (path) => invoke('open_path', { path }),
     appInfo: () => invoke('app_info'),
+    markVersionSeen: (version) => invoke('mark_version_seen', { version }),
     updateManifest: () => invoke('update_manifest'),
     startupArchive: () => invoke('startup_archive'),
     artUrl: (key, version) => convertFileSrc(key, 'art') + (version ? `?v=${version}` : ''),

@@ -10,6 +10,7 @@ import { nextIndex, type Family } from './navigation';
 import { Glyph } from './Glyph';
 import { useConsole, type HandlerRef } from './consoleContext';
 import { playSound } from './sounds';
+import { showWhatsNew } from '../whatsNew/WhatsNew';
 
 const fade = { duration: dur.slow, ease };
 
@@ -171,6 +172,7 @@ function SettingsPage({ family, handler, back }: { family: Family; handler: Hand
     { kind: 'pad', label: 'Overlay buttons', desc: 'Hold these together to open the overlay.' },
     { kind: 'switch', label: 'Pause the game', desc: 'Freezes the game while the overlay is open. Leave off for online games.', key: 'overlayPause' },
     { kind: 'info', label: 'Version', value: info ? info.version : '…' },
+    { kind: 'button', label: 'About this update', value: "What's new in this version", run: showWhatsNew },
     update
       ? update.portable
         ? { kind: 'info', label: `Version ${update.version} is ready`, value: 'Exit console mode to download it' }

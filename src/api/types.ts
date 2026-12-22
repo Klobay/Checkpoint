@@ -255,6 +255,8 @@ export interface Settings {
   overlayPad: PadCombo;
   /** Freeze the game while the overlay is open. */
   overlayPause: boolean;
+  /** The version whose What's new was last shown. */
+  lastSeenVersion: string;
   manifestChecked: string | null;
   manifestEtag: string | null;
 }
@@ -392,6 +394,8 @@ export interface Api {
   getActivity(): Promise<ActivityEntry[]>;
   openPath(path: string): Promise<void>;
   appInfo(): Promise<AppInfo>;
+  /** Remember that What's new for `version` was shown. */
+  markVersionSeen(version: string): Promise<void>;
   updateManifest(): Promise<number>;
   /** Ask for a newer version of Checkpoint; null when up to date. */
   checkUpdate(): Promise<UpdateInfo | null>;

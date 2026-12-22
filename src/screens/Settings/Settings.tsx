@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { DatabaseBackup, Download, FileDown, FileText, FolderOpen, Plus, RefreshCw, ScrollText, X } from 'lucide-react';
+import { DatabaseBackup, Download, FileDown, FileText, FolderOpen, Plus, RefreshCw, ScrollText, Sparkles, X } from 'lucide-react';
 import { useApp } from '../../app/store';
 import type { AppInfo, RemovedGame, Settings } from '../../api';
 import { Button } from '../../components/Button';
@@ -14,6 +14,7 @@ import { UpdateDot } from '../../components/UpdateDot';
 import { Storage } from './Storage';
 import { ShortcutField } from './ShortcutField';
 import { PAD_COMBOS, padComboLabel } from '../../lib/overlaySettings';
+import { showWhatsNew } from '../../features/whatsNew/WhatsNew';
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -475,6 +476,11 @@ export function SettingsScreen() {
             <Button size="sm" variant="ghost" label="Open app data folder" icon={<FolderOpen size={14} />} onClick={() => api.openPath(info.dataDir)} />
           </div>
         )}
+        <div>
+          <Button size="sm" icon={<Sparkles size={14} />} onClick={showWhatsNew}>
+            About this update
+          </Button>
+        </div>
       </Section>
     </div>
   );

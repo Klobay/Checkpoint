@@ -16,6 +16,7 @@ import { RestoreWizard } from '../features/restore/RestoreWizard';
 import { AddGameDialog } from '../features/addGame/AddGameDialog';
 import { ConfirmDialog } from '../features/confirm/ConfirmDialog';
 import { ConsoleMode } from '../features/console/ConsoleMode';
+import { WhatsNew } from '../features/whatsNew/WhatsNew';
 import { screenVariants } from '../lib/motion';
 import { setOverlayOpen } from '../lib/overlayState';
 import { getExpandOrigin, screenTransition } from '../lib/expand';
@@ -118,6 +119,7 @@ export function App() {
       <RestoreWizard />
       <AddGameDialog />
       <ConfirmDialog />
+      <WhatsNew ready={intro === 'done'} />
       <Toasts />
       {intro !== 'done' && <Splash onReveal={reveal} onDone={finish} />}
     </MotionConfig>
