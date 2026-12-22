@@ -10,6 +10,9 @@ pub async fn focus_game(state: State<'_, Arc<AppState>>, game_key: String) -> Re
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let game = st.find_scanned(&game_key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
+        // The button that asked for it isn't the game's to handle, and a frozen game can't come forward.
+        crate::overlay::wait_for_release();
+        crate::pause::hand_over();
         Ok(bring_forward(game.info.install_dir))
     })
     .await
@@ -25,6 +28,9 @@ fn bring_forward(dir: PathBuf) -> bool {
 fn bring_forward(_dir: PathBuf) -> bool {
     false
 }
+
+#[cfg(windows)]
+pub use platform::program_of;
 
 #[cfg(windows)]
 mod platform {
@@ -76,7 +82,7 @@ mod platform {
         size: i64,
     }
 
-    fn image(pid: u32) -> Option<PathBuf> {
+    pub fn program_of(pid: u32) -> Option<PathBuf> {
         unsafe {
             let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if process == 0 {
@@ -99,7 +105,7 @@ mod platform {
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, &mut pid);
             let dir = search.dir.clone();
-            let game = *search.games.entry(pid).or_insert_with(|| image(pid).is_some_and(|exe| is_inside(&exe, &dir)));
+            let game = *search.games.entry(pid).or_insert_with(|| program_of(pid).is_some_and(|exe| is_inside(&exe, &dir)));
             if !game {
                 return 1;
             }

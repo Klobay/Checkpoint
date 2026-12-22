@@ -49,6 +49,8 @@ export interface GameView {
   /** Time played in total, in seconds, as far as Checkpoint saw. */
   playtimeSecs: number;
   favorite: boolean;
+  /** Whether to pause this game behind Checkpoint, when it differs from the setting. */
+  pause: boolean | null;
   /** The game or its launcher keeps saves in its own cloud. */
   ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
@@ -253,8 +255,8 @@ export interface Settings {
   overlayShortcut: string;
   /** Controller buttons held to open the overlay. */
   overlayPad: PadCombo;
-  /** Freeze the game while the overlay is open. */
-  overlayPause: boolean;
+  /** Freeze running games while the overlay or console mode is in front. */
+  pauseGames: boolean;
   /** The version whose What's new was last shown. */
   lastSeenVersion: string;
   manifestChecked: string | null;
@@ -448,6 +450,10 @@ export interface Api {
   overlay: OverlayApi;
   getPlaytime(): Promise<Playtime>;
   setFavorite(gameKey: string, favorite: boolean): Promise<void>;
+  /** Pause this game behind Checkpoint or not; null follows the setting. */
+  setGamePause(gameKey: string, pause: boolean | null): Promise<void>;
+  /** Console mode opened or closed: games are only paused behind it while it's on. */
+  setConsoleMode(on: boolean): void;
   listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
   screenshotsFolder(gameKey: string | null): Promise<string>;
   screenshotUrl(gameKey: string | null, name: string, thumb?: boolean): string;

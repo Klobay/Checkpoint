@@ -157,6 +157,8 @@ async function createTauriApi(): Promise<Api> {
     },
     getPlaytime: () => invoke('get_playtime'),
     setFavorite: (gameKey, favorite) => invoke('set_favorite', { gameKey, favorite }),
+    setGamePause: (gameKey, pause) => invoke('set_game_pause', { gameKey, pause }),
+    setConsoleMode: (on) => void invoke('set_console_mode', { on }),
     listScreenshots: (gameKey) => invoke('list_screenshots', { gameKey }),
     screenshotsFolder: (gameKey) => invoke('screenshots_folder', { gameKey }),
     screenshotUrl: (gameKey, name, thumb = false) => `${convertFileSrc(gameKey ?? 'desktop', 'art')}?shot=${encodeURIComponent(name)}${thumb ? '&thumb' : ''}`,

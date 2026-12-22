@@ -42,3 +42,4 @@ pub mod find;
 pub mod launch;
 pub mod playtime;
 pub mod hotkey;
+pub mod pause;

@@ -116,7 +116,7 @@ function MenuList({ family, handler, close, exit, openSettings }: { family: Fami
 }
 
 type Row =
-  | { kind: 'switch'; label: string; desc?: string; key: keyof Settings & ('consoleSounds' | 'consoleVibration' | 'consoleClock' | 'startConsole' | 'overlayEnabled' | 'overlayPause') }
+  | { kind: 'switch'; label: string; desc?: string; key: keyof Settings & ('consoleSounds' | 'consoleVibration' | 'consoleClock' | 'startConsole' | 'overlayEnabled' | 'pauseGames') }
   | { kind: 'volume'; label: string }
   | { kind: 'pad'; label: string; desc?: string }
   | { kind: 'info'; label: string; value: string }
@@ -170,7 +170,7 @@ function SettingsPage({ family, handler, back }: { family: Family; handler: Hand
     { kind: 'switch', label: 'Start in console mode', desc: 'Checkpoint opens full screen, ready for a controller.', key: 'startConsole' },
     { kind: 'switch', label: 'Overlay', desc: 'Opens over your games with a shortcut or controller buttons.', key: 'overlayEnabled' },
     { kind: 'pad', label: 'Overlay buttons', desc: 'Hold these together to open the overlay.' },
-    { kind: 'switch', label: 'Pause the game', desc: 'Freezes the game while the overlay is open. Leave off for online games.', key: 'overlayPause' },
+    { kind: 'switch', label: 'Pause the game', desc: "Freezes your game while the overlay or console mode is open, so it doesn't react to the controller.", key: 'pauseGames' },
     { kind: 'info', label: 'Version', value: info ? info.version : '…' },
     { kind: 'button', label: 'About this update', value: "What's new in this version", run: showWhatsNew },
     update
@@ -279,7 +279,7 @@ function SettingRow({
     ) : row.kind === 'switch' && row.key === 'overlayEnabled' ? (
       <div className="console-settings-group">Overlay</div>
     ) : null;
-  const muted = settings !== null && ((row.kind === 'volume' && !settings.consoleSounds) || ((row.kind === 'pad' || (row.kind === 'switch' && row.key === 'overlayPause')) && !settings.overlayEnabled));
+  const muted = settings !== null && ((row.kind === 'volume' && !settings.consoleSounds) || (row.kind === 'pad' && !settings.overlayEnabled));
   return (
     <>
       {heading}

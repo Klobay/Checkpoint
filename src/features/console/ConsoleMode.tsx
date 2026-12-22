@@ -68,6 +68,9 @@ export function ConsoleMode() {
     if (consoleMode) api.getSettings().then(setSettings);
   }, [consoleMode, api]);
 
+  // The game behind is paused from the first moment, and goes on as soon as this closes.
+  useEffect(() => api.setConsoleMode(consoleMode), [consoleMode, api]);
+
   // Each change of mind starts a new sequence; an older one stops at its next step.
   useEffect(() => {
     const id = ++run.current;

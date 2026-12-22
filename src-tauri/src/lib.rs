@@ -12,6 +12,7 @@ mod saves;
 mod scheduler;
 mod sessions;
 mod overlay;
+mod pause;
 mod play;
 mod state;
 mod updates;
@@ -36,7 +37,7 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
 pub fn run() {
     let previous_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        overlay::release();
+        pause::release();
         previous_hook(info);
     }));
     tauri::Builder::default()
@@ -84,6 +85,7 @@ pub fn run() {
             updates::start(app.handle().clone(), state.clone());
             storage::carry_over(app.handle().clone(), state.clone());
             sessions::start(app.handle().clone(), state.clone());
+            pause::start(state.clone());
             overlay::start(app.handle().clone(), &state.settings());
             scheduler::start(app.handle().clone(), state);
             Ok(())
@@ -176,6 +178,8 @@ pub fn run() {
             overlay::overlay_screenshot,
             extras::get_playtime,
             extras::set_favorite,
+            pause::set_console_mode,
+            pause::set_game_pause,
             extras::list_screenshots,
             extras::screenshots_folder,
             batch::backup_games,
@@ -186,7 +190,7 @@ pub fn run() {
         .expect("error while running Checkpoint")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                overlay::release();
+                pause::release_for_good();
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
                     state.end_open_sessions();
                 }

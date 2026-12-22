@@ -145,6 +145,7 @@ impl AppState {
         let sessions = self.sessions.lock().unwrap();
         let guesses = self.store.load_suggestions();
         let playtime = self.store.load_playtime();
+        let pause_games = self.store.load_pause_games();
         let favorites: std::collections::HashSet<String> = self.store.load_favorites().into_iter().collect();
         for g in &mut games {
             if g.roots.is_empty() {
@@ -156,6 +157,7 @@ impl AppState {
             g.playing_since = sessions.started(&g.key);
             g.playtime_secs = playtime.seconds(&g.key);
             g.favorite = favorites.contains(&g.key);
+            g.pause = pause_games.get(&g.key).copied();
             g.steam_cloud = match (&steam, g.steam_id) {
                 (Some(root), Some(id)) => checkpoint_core::detect::steam::has_cloud(root, &id.to_string()),
                 _ => false,

@@ -19,10 +19,9 @@ pub struct Config {
     pub enabled: bool,
     pub shortcut: Option<Shortcut>,
     pub pad: Option<u16>,
-    pub pause: bool,
 }
 
-static CONFIG: Mutex<Config> = Mutex::new(Config { enabled: true, shortcut: None, pad: None, pause: false });
+static CONFIG: Mutex<Config> = Mutex::new(Config { enabled: true, shortcut: None, pad: None });
 
 pub struct Frame {
     pub width: u32,
@@ -47,7 +46,6 @@ pub fn apply(settings: &Settings) {
         enabled: settings.overlay_enabled,
         shortcut: parse_shortcut(&settings.overlay_shortcut),
         pad: pad_combo(&settings.overlay_pad),
-        pause: settings.overlay_pause,
     };
     platform::reload_hotkey();
 }
@@ -100,9 +98,6 @@ pub fn show(app: &AppHandle) {
     };
     let frame_id = capture.is_some().then(|| CAPTURE_ID.fetch_add(1, Ordering::SeqCst) + 1);
     *CAPTURE.lock().unwrap() = capture;
-    if config().pause {
-        platform::pause_foreground();
-    }
     if let Some(m) = monitor {
         let _ = w.set_position(PhysicalPosition::new(m.x, m.y));
         let _ = w.set_size(PhysicalSize::new(m.width, m.height));
@@ -114,8 +109,14 @@ pub fn show(app: &AppHandle) {
     let _ = app.emit("overlay-shown", frame_id);
 }
 
-pub fn release() {
-    platform::resume_paused();
+/// Open, or closing and still keeping the game from the button that closes it.
+pub fn is_open() -> bool {
+    VISIBLE.load(Ordering::SeqCst) || HIDING.load(Ordering::SeqCst)
+}
+
+/// Wait until no button is held, so the press that brings a game back isn't its first input.
+pub fn wait_for_release() {
+    platform::wait_for_release(RELEASE_WAIT);
 }
 
 pub fn frame_bmp() -> Option<Vec<u8>> {
@@ -156,10 +157,12 @@ fn crop(frame: &Frame, area: Area) -> Frame {
 const RELEASE_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
 
 pub fn hide(app: &AppHandle, restore_focus: bool) {
-    if app.get_webview_window(LABEL).is_none() || !VISIBLE.swap(false, Ordering::SeqCst) {
+    if app.get_webview_window(LABEL).is_none() || !VISIBLE.load(Ordering::SeqCst) {
         return;
     }
+    // In this order the overlay never looks closed in between.
     HIDING.store(true, Ordering::SeqCst);
+    VISIBLE.store(false, Ordering::SeqCst);
     let handle = app.clone();
     std::thread::spawn(move || {
         platform::wait_for_release(RELEASE_WAIT);
@@ -173,7 +176,7 @@ pub fn hide(app: &AppHandle, restore_focus: bool) {
 
 fn finish_hide(app: &AppHandle, restore_focus: bool) {
     HIDING.store(false, Ordering::SeqCst);
-    platform::resume_paused();
+    crate::pause::release();
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.hide();
     }
@@ -324,9 +327,7 @@ mod platform {
     const SRCCOPY: u32 = 0x00CC_0020;
 
     static FOREGROUND: AtomicIsize = AtomicIsize::new(0);
-    static PAUSED: AtomicIsize = AtomicIsize::new(0);
     const SW_RESTORE: i32 = 9;
-    const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
     static HOTKEY_THREAD: AtomicU32 = AtomicU32::new(0);
 
     #[repr(C)]
@@ -423,22 +424,12 @@ mod platform {
         fn IsWindow(hwnd: isize) -> i32;
         fn GetDC(hwnd: isize) -> isize;
         fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
-        fn GetWindowThreadProcessId(hwnd: isize, pid: *mut u32) -> u32;
         fn ReleaseDC(hwnd: isize, dc: isize) -> i32;
     }
 
     #[link(name = "kernel32")]
     extern "system" {
         fn GetCurrentThreadId() -> u32;
-        fn GetCurrentProcessId() -> u32;
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
-        fn CloseHandle(handle: isize) -> i32;
-    }
-
-    #[link(name = "ntdll")]
-    extern "system" {
-        fn NtSuspendProcess(process: isize) -> i32;
-        fn NtResumeProcess(process: isize) -> i32;
     }
 
     #[link(name = "gdi32")]
@@ -552,39 +543,6 @@ mod platform {
                     ShowWindow(hwnd, SW_RESTORE);
                 }
                 SetForegroundWindow(hwnd);
-            }
-        }
-    }
-
-    pub fn pause_foreground() {
-        let hwnd = FOREGROUND.load(Ordering::SeqCst);
-        if hwnd == 0 || PAUSED.load(Ordering::SeqCst) != 0 || SHELL_CLASSES.contains(&class_name(hwnd).as_str()) {
-            return;
-        }
-        unsafe {
-            let mut pid = 0u32;
-            GetWindowThreadProcessId(hwnd, &mut pid);
-            if pid == 0 || pid == GetCurrentProcessId() {
-                return;
-            }
-            let process = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
-            if process == 0 {
-                return;
-            }
-            if NtSuspendProcess(process) >= 0 {
-                PAUSED.store(process, Ordering::SeqCst);
-            } else {
-                CloseHandle(process);
-            }
-        }
-    }
-
-    pub fn resume_paused() {
-        let process = PAUSED.swap(0, Ordering::SeqCst);
-        if process != 0 {
-            unsafe {
-                NtResumeProcess(process);
-                CloseHandle(process);
             }
         }
     }
@@ -710,8 +668,6 @@ mod platform {
     pub fn game_screen() -> Option<(Option<Area>, Option<Capture>)> {
         None
     }
-    pub fn pause_foreground() {}
-    pub fn resume_paused() {}
     pub fn wait_for_release(_limit: std::time::Duration) {}
     pub fn exclude_from_capture(_w: &tauri::WebviewWindow) {}
     pub fn restore_foreground() {}

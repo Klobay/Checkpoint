@@ -48,8 +48,9 @@ pub struct Settings {
     pub overlay_enabled: bool,
     pub overlay_shortcut: String,
     pub overlay_pad: String,
-    /// Freeze the game's process while the overlay is open.
-    pub overlay_pause: bool,
+    /// Freeze running games while the overlay or console mode is in front, so they don't
+    /// react to the controller. Single games can differ (see [`AppStore::load_pause_games`]).
+    pub pause_games: bool,
     /// The version whose What's new was last shown.
     pub last_seen_version: String,
     pub manifest_checked: Option<DateTime<Utc>>,
@@ -75,7 +76,7 @@ impl Default for Settings {
             overlay_enabled: true,
             overlay_shortcut: crate::hotkey::DEFAULT_SHORTCUT.to_string(),
             overlay_pad: crate::hotkey::DEFAULT_PAD_COMBO.to_string(),
-            overlay_pause: false,
+            pause_games: true,
             last_seen_version: String::new(),
             manifest_checked: None,
             manifest_etag: None,
@@ -249,6 +250,13 @@ impl AppStore {
     }
     pub fn save_favorites(&self, keys: &[String]) -> Result<()> {
         self.write("favorites.json", keys)
+    }
+    /// Games whose own choice differs from `Settings::pause_games`.
+    pub fn load_pause_games(&self) -> BTreeMap<String, bool> {
+        self.read("pause-games.json")
+    }
+    pub fn save_pause_games(&self, choices: &BTreeMap<String, bool>) -> Result<()> {
+        self.write("pause-games.json", choices)
     }
     pub fn load_scan_cache(&self) -> Vec<ScannedGame> {
         self.read("scan-cache.json")
@@ -481,6 +489,9 @@ pub struct GameView {
     /// Pinned by the user (filled in by the app).
     #[serde(default)]
     pub favorite: bool,
+    /// Whether to pause this game behind Checkpoint, when it differs from the setting (filled in by the app).
+    #[serde(default)]
+    pub pause: Option<bool>,
     /// The game or its launcher keeps saves in its own cloud, which can put back a save
     /// the player switched away from.
     #[serde(default)]
@@ -574,6 +585,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
                 playing_since: None,
                 playtime_secs: 0,
                 favorite: false,
+                pause: None,
                 suggestions: Vec::new(),
             }
         })
@@ -615,6 +627,7 @@ pub fn build_views(scanned: &[ScannedGame], backups: &[BackupEntry], slots: &Has
             playing_since: None,
             playtime_secs: 0,
             favorite: false,
+            pause: None,
             suggestions: Vec::new(),
         });
     }

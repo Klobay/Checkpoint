@@ -253,6 +253,7 @@ const games: GameView[] = seeds.map((s) => {
     playingSince: null,
     playtimeSecs: 0,
     favorite: s.title === 'Hades' || s.title === 'Elden Ring',
+    pause: s.title === 'Elden Ring' ? false : null,
     ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
@@ -356,7 +357,7 @@ let settings: Settings = {
   overlayEnabled: true,
   overlayShortcut: 'Shift+F1',
   overlayPad: 'view+menu',
-  overlayPause: false,
+  pauseGames: true,
   lastSeenVersion: '',
   tray: false,
   manifestChecked: iso(40 * HOUR),
@@ -898,6 +899,7 @@ export function createMockApi(): Api {
         playingSince: null,
         playtimeSecs: 0,
         favorite: false,
+        pause: null,
         ownCloud: false,
         suggestions: [],
       });
@@ -1300,6 +1302,12 @@ export function createMockApi(): Api {
     async getPlaytime() {
       return structuredClone(playtime);
     },
+    async setGamePause(key, pause) {
+      const g = games.find((x) => x.key === key);
+      if (g) g.pause = pause;
+      libraryChanged();
+    },
+    setConsoleMode() {},
     async setFavorite(key, favorite) {
       const g = games.find((x) => x.key === key);
       if (g) g.favorite = favorite;
