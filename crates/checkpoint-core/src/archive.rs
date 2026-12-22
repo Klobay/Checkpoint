@@ -81,6 +81,9 @@ pub struct ArchiveManifest {
     pub slot: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot_name: Option<String>,
+    /// Made while the game was running.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub while_playing: bool,
     /// Where file contents live when they aren't in the zip ("objects").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store: Option<String>,
@@ -103,6 +106,7 @@ pub struct ArchiveMeta {
     pub fingerprint: Option<String>,
     pub slot: Option<String>,
     pub slot_name: Option<String>,
+    pub while_playing: bool,
 }
 
 fn entry_name(f: &ArchiveFile) -> String {
@@ -180,6 +184,7 @@ pub fn write_archive(dest: &Path, meta: ArchiveMeta, saves: &SaveSet, progress: 
             fingerprint: meta.fingerprint,
             slot: meta.slot,
             slot_name: meta.slot_name,
+            while_playing: meta.while_playing,
             store: None,
         };
         zip.start_file(MANIFEST, opts)?;
@@ -260,6 +265,7 @@ pub fn write_stored_archive(
         fingerprint: meta.fingerprint,
         slot: meta.slot,
         slot_name: meta.slot_name,
+        while_playing: meta.while_playing,
         store: Some(STORE_OBJECTS.into()),
     };
     write_manifest_only(dest, &manifest)?;

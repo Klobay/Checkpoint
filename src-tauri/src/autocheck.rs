@@ -119,7 +119,7 @@ impl AppState {
     pub fn reconcile_key(&self, key: &str) -> Option<Reconciled> {
         let game = self.find_scanned(key)?;
         let vault = self.vault().ok()?;
-        let _w = self.work.lock().unwrap();
+        let _w = self.working();
         let saves = self.fresh_saves(&game);
         Some(self.reconcile(&vault, &game, &saves))
     }

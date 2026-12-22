@@ -212,3 +212,24 @@ body {
   outline: 2px solid var(--orange);
   outline-offset: 2px;
 }
+
+/* Uninstall window */
+.setup-folders {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.setup-folders li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setup-actions {
+  display: flex;
+  gap: 8px;
+}

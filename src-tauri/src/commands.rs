@@ -88,7 +88,7 @@ pub async fn set_backup_pinned(app: AppHandle, state: S<'_>, id: String, pinned:
 pub async fn delete_backup(app: AppHandle, state: S<'_>, id: String) -> R<()> {
     let st = state.inner().clone();
     let r = blocking(move || {
-        let _w = st.work.lock().unwrap();
+        let _w = st.working();
         let v = st.vault()?;
         let e = v.get(&id).map_err(|e| e.to_string())?;
         v.delete(&id).map_err(|e| e.to_string())?;
@@ -193,6 +193,7 @@ pub async fn inspect_archive(state: S<'_>, path: PathBuf) -> R<ImportPreview> {
 pub async fn import_archive(app: AppHandle, state: S<'_>, path: PathBuf) -> R<BackupEntry> {
     let st = state.inner().clone();
     let r = blocking(move || {
+        let _w = st.working();
         let e = st.vault()?.import(&path).map_err(|e| e.to_string())?;
         st.activity(ActivityKind::Import, &format!("{} archive imported", e.title), &path.to_string_lossy(), true);
         Ok(e)
@@ -223,10 +224,14 @@ pub async fn apply_restore(app: AppHandle, state: S<'_>, plan: RestorePlan, safe
     let r = blocking(move || {
         let vault = st.vault()?;
         let title = plan.game.title.clone();
+        st.not_while_running(&plan.game.key, "restore")?;
+        let w = st.working();
         let out = restore::apply(&plan, &vault, st.platform.as_ref(), safety, &mut |d, t| {
             emit_progress(&a, "restore", d, t.max(1), &title)
         })
         .map_err(|e| e.to_string())?;
+        st.settle(&plan.game.key);
+        drop(w);
         match &out.failed {
             None => st.activity(
                 ActivityKind::Restore,
@@ -236,7 +241,6 @@ pub async fn apply_restore(app: AppHandle, state: S<'_>, plan: RestorePlan, safe
             ),
             Some(err) => st.activity(ActivityKind::Error, &format!("Restore of {title} stopped"), err, false),
         }
-        st.settle(&plan.game.key);
         st.scan(&a);
         Ok(out)
     })
@@ -251,11 +255,17 @@ pub async fn undo_restore(app: AppHandle, state: S<'_>, outcome: RestoreOutcome)
     let a = app.clone();
     let r = blocking(move || {
         let vault = st.vault()?;
-        restore::undo(&outcome, &vault, st.platform.as_ref()).map_err(|e| e.to_string())?;
-        st.activity(ActivityKind::Restore, "Restore undone", "Your previous saves are back.", true);
-        if let Some(key) = outcome.safety_backup.as_ref().map(|b| b.game_key.clone()) {
-            st.settle(&key);
+        let key = outcome.safety_backup.as_ref().map(|b| b.game_key.clone());
+        if let Some(key) = &key {
+            st.not_while_running(key, "undo the restore")?;
         }
+        let w = st.working();
+        restore::undo(&outcome, &vault, st.platform.as_ref()).map_err(|e| e.to_string())?;
+        if let Some(key) = &key {
+            st.settle(key);
+        }
+        drop(w);
+        st.activity(ActivityKind::Restore, "Restore undone", "Your previous saves are back.", true);
         st.scan(&a);
         Ok(())
     })
@@ -497,6 +507,14 @@ pub async fn save_settings(app: AppHandle, state: S<'_>, settings: Settings) -> 
         s.retention = s.retention.clamp(1, 100);
         let mut current = st.settings.lock().unwrap();
         s.last_seen_version = current.last_seen_version.clone();
+        // Set by its own command.
+        s.second_dir = current.second_dir.clone();
+        if let (Some(second), true) = (&s.second_dir, current.vault_dir != s.vault_dir) {
+            let first = st.vault_dir_of(&s);
+            if checkpoint_core::second_place::overlap(&first, second) {
+                return Err("Pick a folder outside your second place, or stop using the second place first.".into());
+            }
+        }
         let rescan = current.vault_dir != s.vault_dir || current.scan_roots != s.scan_roots || current.download_art != s.download_art;
         st.store.save_settings(&s).map_err(|e| e.to_string())?;
         *current = s.clone();
@@ -537,6 +555,8 @@ pub struct AppInfo {
     pub manifest_checked: Option<chrono::DateTime<chrono::Utc>>,
     pub data_dir: PathBuf,
     pub machine: String,
+    /// Installed by the setup, so it can be uninstalled.
+    pub can_uninstall: bool,
 }
 
 #[tauri::command]
@@ -549,6 +569,7 @@ pub fn app_info(app: AppHandle, state: S<'_>) -> AppInfo {
         manifest_checked: state.settings().manifest_checked,
         data_dir: state.store.dir.clone(),
         machine: state.platform.machine_name(),
+        can_uninstall: crate::uninstall::available(),
     }
 }
 

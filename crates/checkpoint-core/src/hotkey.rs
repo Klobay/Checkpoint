@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
 pub const MOD_ALT: u32 = 0x0001;
 pub const MOD_CONTROL: u32 = 0x0002;
 pub const MOD_SHIFT: u32 = 0x0004;
@@ -76,6 +79,51 @@ pub fn pad_combo(name: &str) -> Option<u16> {
         "view+rb" => Some(PAD_VIEW | PAD_RB),
         "lb+rb" => Some(PAD_LB | PAD_RB),
         _ => None,
+    }
+}
+
+/// How long the buttons are held before they count.
+pub const HOLD: Duration = Duration::from_millis(350);
+/// After one controller fired, others are ignored this long.
+const REST: Duration = Duration::from_millis(800);
+
+#[derive(Default, Clone, Copy)]
+struct Hold {
+    since: Option<Instant>,
+    /// This hold counted already, or was the same press seen on another controller.
+    done: bool,
+}
+
+/// Turns buttons held on any controller into one press per hold.
+#[derive(Default)]
+pub struct HoldGate {
+    sources: HashMap<u32, Hold>,
+    fired: Option<Instant>,
+}
+
+impl HoldGate {
+    /// `source` holds `buttons` at `now`. True once per hold of `mask`.
+    pub fn update(&mut self, source: u32, buttons: u16, mask: u16, now: Instant) -> bool {
+        if mask == 0 || buttons & mask != mask {
+            self.sources.remove(&source);
+            return false;
+        }
+        let hold = self.sources.entry(source).or_default();
+        let since = *hold.since.get_or_insert(now);
+        if hold.done || now.duration_since(since) < HOLD {
+            return false;
+        }
+        hold.done = true;
+        if self.fired.is_some_and(|t| now.duration_since(t) < REST) {
+            return false;
+        }
+        self.fired = Some(now);
+        true
+    }
+
+    /// `source` is gone.
+    pub fn forget(&mut self, source: u32) {
+        self.sources.remove(&source);
     }
 }
 

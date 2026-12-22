@@ -2,6 +2,33 @@
 
 Every release gets a section here, newest first. Checkpoint shows the section for the version you're running once after an update, and again from Settings > About > About this update. A section starts with `## ` and the version, then a short brief, then groups that start with `### ` (New, Improved, Fixed). Each change is one `- ` line; a bold name with a colon at its start becomes its title.
 
+## 0.9.0
+
+Your saves are safer: backups while you play and a second copy on another drive. The game now stops behind the overlay and console mode, and Checkpoint has its own uninstaller.
+
+### New
+
+- **Back up while you play:** every 15 minutes, new progress is backed up while the game runs. Choose how often, or turn it off, in Settings. Only the newest 4 of these are kept for each save.
+- **Second place for backups:** pick another drive or folder in Settings and every backup is copied there too. If the drive is unplugged, the copies catch up when it's back.
+- **The game pauses behind Checkpoint:** while the overlay or console mode is open, the game stands still, so your controller no longer plays it. Turn it off in Settings, or for one game such as an online game.
+- **PlayStation controllers:** hold Create + Options to open the overlay, without Steam running.
+- **Start with Windows:** a switch in Settings. Checkpoint starts in the tray, out of your way.
+- **Sort the library:** by name, recently played, most played or largest saves.
+- **Uninstaller:** removing Checkpoint opens its own window. Your backups always stay, and it shows where they are.
+
+### Improved
+
+- **Settings backup:** playtime, favorites and your choices for each game are now included, and a copy is saved every day.
+- **Updates:** a download is checked before it's installed, and installing waits for a running backup or restore.
+- **Quitting:** Checkpoint finishes a backup, restore or switch before it closes.
+- **Restoring:** a restore can't start while the game runs, so the game can't overwrite it.
+
+### Fixed
+
+- **Backups made mid-save:** a save the game was still writing is backed up again when it's done, instead of being kept half-written.
+- **Save names and labels:** two things happening at once can no longer lose a name, a label or Keep forever.
+- **Opening Checkpoint twice:** it brings up the window that's already open instead of starting a second copy.
+
 ## 0.8.0
 
 Console mode becomes a full console, with an overlay you can open over your games, playtime stats, favorites and screenshots.

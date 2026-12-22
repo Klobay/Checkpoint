@@ -54,6 +54,14 @@ This is the part Checkpoint is built around.
   label backups, choose **Keep forever** on the ones you want, and choose how many automatic backups
   to keep per save (5 by default). While the app or its tray icon is running, games whose saves
   changed are also backed up every few hours (every 6 hours by default).
+- **Backs up while you play.** New progress is backed up every 15 minutes while a game runs (choose
+  how often, or turn it off, in Settings). If the game is writing its save at that moment, Checkpoint
+  throws the copy away and tries again a minute later. The newest 4 of these backups are kept per save,
+  and the last one of a session becomes a normal backup.
+- **Keeps a second copy elsewhere.** Choose a **second place** in Settings, such as another drive or a
+  synced folder, and every backup is copied to its `Checkpoint backups` folder. When the drive is
+  unplugged or full your normal backups go on, and the copies catch up later. If the first drive
+  breaks, choose that folder as the backups folder and everything is there, names and labels included.
 - **Restores safely.** Every file is checked against its SHA-256 hash before it is written. Files are
   written one at a time and each write is atomic. Anything that would be replaced is first backed up,
   and that backup from before the restore is kept for 30 days. A restore can be undone.
@@ -63,8 +71,8 @@ This is the part Checkpoint is built around.
 - **Backs up many games at once.** Settings › Move to another PC › **Make a backup file…** lists every
   game. Tick games one by one, tick a whole launcher with its tag and **Select all**, or show only the
   games that changed. Games that changed since their last backup start ticked. Turn on **Include
-  Checkpoint settings** to save your settings and the games you added by hand too (the last 10 are
-  kept); **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page
+  Checkpoint settings** to save your settings, playtime, favorites and the games you added by hand too.
+  A copy is also saved every day (the last 10 are kept); **Restore…** puts them back on a new PC. One game failing doesn't stop the rest: the page
   lists what went wrong and keeps that game ticked so you can try again.
 
   Each run also writes one backup file, such as `Checkpoint backup 2026-12-18.checkpoint`, to the
@@ -84,8 +92,8 @@ This is the part Checkpoint is built around.
 
 ## The launcher
 
-- **One library.** The sidebar holds two places: Library and Settings. The Library shows every game
-  as a cover, with tags above them: All games, **Installed**, and one per launcher (Steam, Epic Games,
+- **One library.** The sidebar holds Library, Favorites, Stats and Settings. The Library shows every
+  game as a cover, sorted by name, recently played, most played or largest saves, with tags above them: All games, **Installed**, and one per launcher (Steam, Epic Games,
   Added by you…). Click a cover to open the game's page: its banner, **Play**, its saves and their
   earlier backups, and a **Where are the saves?** row (Found · 2 folders) that opens to the folders.
   Games that need a backup, a restore or an answer from you appear under the bell at the top right.
@@ -96,13 +104,24 @@ This is the part Checkpoint is built around.
   Manager (what the game saved is kept; what it hasn't saved yet is lost). Restore, Switch and Remove
   wait until the game closes.
 - **Console mode.** The gamepad button next to the bell (or `F11`) opens the library full screen, for
-  the sofa: the selected game's banner and logo fill the screen, tabs for Recent, Installed and All
-  games, a row of your latest games, and below it every game A to Z. Each game has a page with Play
+  the sofa: the selected game's banner and logo fill the screen, tabs for Recent, Favorites, Installed
+  and Stats, a row of your latest games, and below it every game A to Z. Each game has a page with Play
   or Stop and its saves to switch between (`Y` on a controller jumps straight there). It has its own
   sound effects and controller vibration, and its menu has settings (sounds, volume, vibration, the
   clock, starting in console mode) and About. It works with an Xbox, PlayStation or other
   controller, the keyboard and the mouse, and the button hints match the controller in use. Leave
   from its menu or with `Esc`.
+- **Overlay.** Press `Shift+F1`, or hold View + Menu (Create + Options on a PlayStation controller), over
+  any game to back up, stop the game, take a screenshot or jump into another game. Change the shortcut
+  and the buttons in Settings.
+- **The game pauses behind Checkpoint.** While the overlay or console mode is open, the game stands
+  still, so it doesn't react to your controller. Turn this off in Settings, or for one game in its ⋯
+  menu, which is best for online games: a paused one may lose its connection. Games that run as
+  administrator, and some with anti-cheat, can't be paused.
+- **Playtime, stats, favorites and screenshots.** Every play session is counted. Stats shows this week,
+  all time and your most played games. A star puts a game first everywhere. Screenshots are saved in
+  `Pictures\Checkpoint` and shown on the game's page.
+- **Starts with Windows, if you like.** Turn it on in Settings and Checkpoint waits in the tray.
 - **Covers, banners and logos for every game.** A game's page shows its banner with its logo on
   it, like a launcher's library page. Covers, banners and logos come from the Steam library on your PC,
   then from Steam's store by app ID or by name, then from GOG. Only the game's name or store ID is
@@ -122,8 +141,12 @@ This is the part Checkpoint is built around.
   Settings › Removed games lists them all with **Bring back**. Backups are kept either way.
 - **Updates itself.** Settings › About checks for a new version of Checkpoint (automatically once a
   day unless you turn it off). When one is waiting, an orange dot and its version number appear on
-  Settings and in About; **Install and restart** downloads the new installer from GitHub and runs it.
+  Settings and in About; **Install and restart** downloads the new installer from GitHub, checks that it
+  is the published file, and runs it.
   Publishing releases is described in [docs/RELEASING.md](docs/RELEASING.md).
+- **Uninstalls cleanly.** Windows Settings › Apps, or Settings › About › **Uninstall Checkpoint…**, opens
+  Checkpoint's own window. Your backups are never deleted, and it shows where they are. Settings,
+  playtime and favorites go only if you tick the box.
 - **Explains problems.** Every error says what happened and what to do, such as closing the game
   or freeing space. The technical message is kept in Activity.
 
@@ -157,7 +180,8 @@ settings.json          Checkpoint's settings and added games (when included)
 | Backups folder (every backup) | `Documents\Checkpoint\Vault` by default; change it in Settings |
 | Settings, added games, removed games, save folder suggestions, activity log, covers and banners, scan report | `%APPDATA%\app.checkpoint.desktop` |
 | Backup files of many games | `Documents\Checkpoint\Backups` by default; choose under **Save to** |
-| Copies of your settings and added games | `_checkpoint` folder in the backups folder |
+| Second copy of every backup | `Checkpoint backups` in the second place you pick in Settings |
+| Copies of your settings, playtime, favorites and added games | `_checkpoint` folder in the backups folder |
 
 Each game's backups are in their own folder in the backups folder. A file that didn't change
 between backups is kept only once, in the `objects` folder, so a backup only takes the space of

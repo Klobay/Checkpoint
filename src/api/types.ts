@@ -49,6 +49,8 @@ export interface GameView {
   /** Time played in total, in seconds, as far as Checkpoint saw. */
   playtimeSecs: number;
   favorite: boolean;
+  /** Whether to pause this game behind Checkpoint, when it differs from the setting. */
+  pause: boolean | null;
   /** The game or its launcher keeps saves in its own cloud. */
   ownCloud: boolean;
   /** Folders that may hold this game's saves, for the user to confirm (only when none were found). */
@@ -103,6 +105,18 @@ export interface LibraryPayload {
   vaultError: string | null;
 }
 
+export interface SecondPlaceStatus {
+  dir: string;
+  /** The drive is connected. */
+  available: boolean;
+  copying: boolean;
+  waiting: number;
+  lastCopied: string | null;
+  error: string | null;
+  /** Both folders are on one drive. */
+  sameDrive: boolean;
+}
+
 export type BackupKind = 'manual' | 'scheduled' | 'safety' | 'imported';
 
 export interface BackupEntry {
@@ -121,6 +135,8 @@ export interface BackupEntry {
   machine: string;
   /** The save (slot) this backup belongs to. */
   slot: string;
+  /** Made while the game was running. */
+  whilePlaying: boolean;
 }
 
 /** One of a game's named saves. Its current state is its newest backup. */
@@ -232,8 +248,12 @@ export interface RemovedGame {
 
 export interface Settings {
   vaultDir: string | null;
+  /** Every backup is also copied here; changed with `setSecondPlace`. */
+  secondDir: string | null;
   scanRoots: string[];
   scheduleHours: number | null;
+  /** Also back up every so many minutes while a game runs. Only with a schedule. */
+  playBackupMinutes: number | null;
   retention: number;
   downloadArt: boolean;
   /** Folder the Backup page last saved a backup file to. */
@@ -253,8 +273,8 @@ export interface Settings {
   overlayShortcut: string;
   /** Controller buttons held to open the overlay. */
   overlayPad: PadCombo;
-  /** Freeze the game while the overlay is open. */
-  overlayPause: boolean;
+  /** Freeze running games while the overlay or console mode is in front. */
+  pauseGames: boolean;
   /** The version whose What's new was last shown. */
   lastSeenVersion: string;
   manifestChecked: string | null;
@@ -279,6 +299,8 @@ export interface AppInfo {
   manifestChecked: string | null;
   dataDir: string;
   machine: string;
+  /** Installed by the setup, so it can be uninstalled. */
+  canUninstall: boolean;
 }
 
 export interface Progress {
@@ -412,6 +434,14 @@ export interface Api {
   onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
+  /** A backup file was opened while Checkpoint was already running. */
+  onOpenArchive(cb: (path: string) => void): () => void;
+  /** Windows started Checkpoint in the tray and its window hasn't been opened yet. */
+  startedHidden(): Promise<boolean>;
+  onMainShown(cb: () => void): () => void;
+  /** Whether Windows starts Checkpoint when you sign in. */
+  getAutostart(): Promise<boolean>;
+  setAutostart(on: boolean): Promise<boolean>;
   listSaves(gameKey: string): Promise<SaveView[]>;
   createSave(gameKey: string, name: string, source: SaveSource): Promise<{ id: string; name: string; created: string }>;
   renameSave(gameKey: string, saveId: string, name: string): Promise<void>;
@@ -448,6 +478,18 @@ export interface Api {
   overlay: OverlayApi;
   getPlaytime(): Promise<Playtime>;
   setFavorite(gameKey: string, favorite: boolean): Promise<void>;
+  /** Pause this game behind Checkpoint or not; null follows the setting. */
+  /** How the second backup place is doing; null when there is none. */
+  secondPlaceStatus(): Promise<SecondPlaceStatus | null>;
+  /** Use a folder in `picked`, or stop using the second place. Deletes nothing. */
+  setSecondPlace(picked: string | null): Promise<Settings>;
+  copyToSecondPlace(): Promise<void>;
+  onSecondPlace(cb: () => void): () => void;
+  /** Open Checkpoint's uninstall window. */
+  openUninstaller(): Promise<void>;
+  setGamePause(gameKey: string, pause: boolean | null): Promise<void>;
+  /** Console mode opened or closed: games are only paused behind it while it's on. */
+  setConsoleMode(on: boolean): void;
   listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
   screenshotsFolder(gameKey: string | null): Promise<string>;
   screenshotUrl(gameKey: string | null, name: string, thumb?: boolean): string;

@@ -29,7 +29,7 @@ describe('shortcutFromEvent', () => {
 
 describe('padComboLabel', () => {
   it('names each choice', () => {
-    expect(padComboLabel('view+menu')).toBe('View + Menu');
+    expect(padComboLabel('view+menu')).toBe('View + Menu (Create + Options)');
     expect(padComboLabel('off')).toBe('Off');
   });
 });

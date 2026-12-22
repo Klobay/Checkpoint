@@ -52,3 +52,31 @@ const mockApi: SetupApi = {
 };
 
 export const api: SetupApi = inTauri ? tauriApi : mockApi;
+
+/** The uninstall window, which is part of Checkpoint itself (`?uninstall` in a browser). */
+export interface UninstallApi {
+  info(): Promise<{ backups: string[] }>;
+  uninstall(removeSettings: boolean): Promise<void>;
+  openBackups(): Promise<void>;
+  minimize(): void;
+  close(): void;
+}
+
+export const uninstallApi: UninstallApi = inTauri
+  ? {
+      info: () => invoke('uninstall_info'),
+      uninstall: (removeSettings) => invoke('uninstall', { removeSettings }),
+      openBackups: () => invoke('open_backups'),
+      minimize: tauriApi.minimize,
+      close: tauriApi.close,
+    }
+  : {
+      info: async () => ({ backups: params.has('empty') ? [] : ['C:\\Users\\Ana\\Documents\\Checkpoint\\Vault', 'E:\\Checkpoint backups'] }),
+      uninstall: async () => {
+        await wait(1800);
+        if (params.has('fail')) throw "Checkpoint is still busy with a backup or restore. Wait until it's done, then try again.";
+      },
+      openBackups: async () => {},
+      minimize: () => {},
+      close: () => {},
+    };

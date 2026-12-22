@@ -6,9 +6,10 @@ import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
+import { Select } from '../../components/Select';
 import { StatusDot } from '../../components/StatusDot';
 import { plural, statusLine, statusTone } from '../../lib/format';
-import { filterGames, hasLauncher, launcherCounts } from '../../lib/library';
+import { filterGames, hasLauncher, launcherCounts, sortGames, SORTS, toSortBy, type SortBy } from '../../lib/library';
 import { useImageMenu } from '../../features/art/ImageMenu';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
@@ -16,6 +17,7 @@ import { setExpandOrigin } from '../../lib/expand';
 
 /** Library scroll position, kept while a game's page is open. */
 let savedScroll = 0;
+const SORT_KEY = 'checkpoint.librarySort';
 
 /** Every game as a cover grid. A click opens the game's page. */
 export function Library() {
@@ -29,7 +31,12 @@ export function Library() {
   const reduce = useReducedMotion();
 
   const games = lib?.games ?? [];
-  const visible = useMemo(() => filterGames(games, launcher, query), [games, launcher, query]);
+  const [sort, setSort] = useState(() => toSortBy(localStorage.getItem(SORT_KEY)));
+  const visible = useMemo(() => filterGames(sortGames(games, sort), launcher, query), [games, sort, launcher, query]);
+  const sortBy = (v: SortBy) => {
+    setSort(v);
+    localStorage.setItem(SORT_KEY, v);
+  };
   const title = launcher === 'favorites' ? 'Favorites' : 'Library';
   const backedUp = visible.filter((g) => g.status === 'protected').length;
 
@@ -137,6 +144,12 @@ export function Library() {
               <kbd>/</kbd>
             )}
           </label>
+          <div className="library-sort">
+            <span id="library-sort" className="sr-only">
+              Sort by
+            </span>
+            <Select labelId="library-sort" value={sort} options={SORTS} onChange={sortBy} />
+          </div>
           <Button variant="ghost" icon={<RefreshCw size={16} />} onClick={scan} loading={scanning}>
             Scan
           </Button>

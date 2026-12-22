@@ -100,6 +100,7 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
                 store: req.store.clone(),
                 registry: req.registry.clone(),
                 slot: Some(from.clone()),
+                while_playing: false,
             },
             &mut |_, _| {},
         )?)

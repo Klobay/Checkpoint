@@ -45,16 +45,47 @@ struct BatchStep {
 }
 
 impl AppState {
-    /// Save Checkpoint's settings and hand-added games into the vault.
-    pub fn save_app_backup(&self) -> R<AppBackupInfo> {
-        let vault = self.vault()?;
-        let backup = AppBackup {
+    fn collect_app_backup(&self) -> AppBackup {
+        AppBackup {
             format: app_backup::FORMAT,
             created: chrono::Utc::now(),
             machine: self.platform.machine_name(),
             settings: self.settings(),
             custom_games: self.store.load_custom(),
-        };
+            playtime: self.store.load_playtime(),
+            favorites: self.store.load_favorites(),
+            pause_games: self.store.load_pause_games(),
+        }
+    }
+
+    fn restore_app(&self, backup: &AppBackup) -> R<()> {
+        let (settings, custom) = app_backup::apply(&self.settings(), &self.store.load_custom(), backup);
+        self.store.save_custom(&custom).map_err(|e| e.to_string())?;
+        app_backup::restore_extras(&self.store, backup).map_err(|e| e.to_string())?;
+        self.store.save_settings(&settings).map_err(|e| e.to_string())?;
+        crate::overlay::apply(&settings);
+        *self.settings.lock().unwrap() = settings;
+        Ok(())
+    }
+
+    /// Once a day, if something changed since the newest settings backup. Quietly: a
+    /// backups folder that isn't there is already reported by the backups of games.
+    pub fn save_app_backup_daily(&self) {
+        let Ok(vault) = self.vault() else { return };
+        let now = self.collect_app_backup();
+        if let Some(newest) = app_backup::list(&vault.root).first() {
+            let recent = now.created - newest.created < chrono::Duration::hours(24);
+            if recent || app_backup::load(&newest.path).is_ok_and(|b| app_backup::same_content(&b, &now)) {
+                return;
+            }
+        }
+        let _ = app_backup::save(&vault.root, &now);
+    }
+
+    /// Save Checkpoint's settings and hand-added games into the vault.
+    pub fn save_app_backup(&self) -> R<AppBackupInfo> {
+        let vault = self.vault()?;
+        let backup = self.collect_app_backup();
         let info = app_backup::save(&vault.root, &backup).map_err(|e| e.to_string())?;
         let added = match info.custom_count {
             0 => "settings".to_string(),
@@ -116,14 +147,7 @@ impl AppState {
             return;
         }
         let settings = include_settings.then(|| {
-            serde_json::to_vec_pretty(&AppBackup {
-                format: app_backup::FORMAT,
-                created: chrono::Utc::now(),
-                machine: self.platform.machine_name(),
-                settings: self.settings(),
-                custom_games: self.store.load_custom(),
-            })
-            .unwrap_or_default()
+            serde_json::to_vec_pretty(&self.collect_app_backup()).unwrap_or_default()
         });
         match bundle::write_bundle(dest, &self.platform.machine_name(), &archives, settings.as_deref()) {
             Ok(info) => {
@@ -212,10 +236,7 @@ pub async fn restore_bundle_settings(app: AppHandle, state: S<'_>, path: PathBuf
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = bundle::read_settings(&path).map_err(|e| e.to_string())?.ok_or("This backup file has no settings in it.")?;
         let backup: AppBackup = serde_json::from_slice(&bytes).map_err(|_| "The settings in this backup file can't be read.".to_string())?;
-        let (settings, custom) = app_backup::apply(&st.settings(), &st.store.load_custom(), &backup);
-        st.store.save_custom(&custom).map_err(|e| e.to_string())?;
-        st.store.save_settings(&settings).map_err(|e| e.to_string())?;
-        *st.settings.lock().unwrap() = settings;
+        st.restore_app(&backup)?;
         st.activity(ActivityKind::Restore, "Checkpoint settings restored", &format!("From a backup file made on {}", backup.machine), true);
         Ok(st.scan(&app))
     })
@@ -237,10 +258,7 @@ pub async fn restore_app_backup(app: AppHandle, state: S<'_>, path: PathBuf) -> 
     tauri::async_runtime::spawn_blocking(move || {
         let vault = st.vault()?;
         let backup = app_backup::load_from_vault(&vault.root, &path).map_err(|e| e.to_string())?;
-        let (settings, custom) = app_backup::apply(&st.settings(), &st.store.load_custom(), &backup);
-        st.store.save_custom(&custom).map_err(|e| e.to_string())?;
-        st.store.save_settings(&settings).map_err(|e| e.to_string())?;
-        *st.settings.lock().unwrap() = settings;
+        st.restore_app(&backup)?;
         st.activity(
             ActivityKind::Restore,
             "Checkpoint settings restored",

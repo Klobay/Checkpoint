@@ -1,5 +1,5 @@
 use super::*;
-use crate::library::{CustomGame, Settings};
+use crate::library::{AppStore, CustomGame, Settings};
 use chrono::{Duration, TimeZone, Utc};
 use std::path::PathBuf;
 
@@ -14,6 +14,9 @@ fn backup_at(secs: i64, custom_games: Vec<CustomGame>) -> AppBackup {
         machine: "DESK".into(),
         settings: Settings { retention: 7, ..Settings::default() },
         custom_games,
+        playtime: Default::default(),
+        favorites: vec![],
+        pause_games: Default::default(),
     }
 }
 
@@ -77,6 +80,7 @@ fn apply_keeps_what_belongs_to_this_pc() {
     let now = Utc::now();
     let current = Settings {
         vault_dir: Some("D:/Vault".into()),
+        second_dir: Some("F:/Copy".into()),
         manifest_checked: Some(now),
         manifest_etag: Some("abc".into()),
         retention: 3,
@@ -90,6 +94,7 @@ fn apply_keeps_what_belongs_to_this_pc() {
     b.settings.tray = true;
     let (s, _) = apply(&current, &[], &b);
     assert_eq!(s.vault_dir, Some(PathBuf::from("D:/Vault")));
+    assert_eq!(s.second_dir, Some(PathBuf::from("F:/Copy")));
     assert_eq!(s.manifest_checked, Some(now));
     assert_eq!(s.manifest_etag.as_deref(), Some("abc"));
     assert_eq!(s.retention, 7);
@@ -125,4 +130,55 @@ fn load_from_vault_refuses_files_elsewhere() {
     assert!(msg.contains("isn't in your backups folder"), "{msg}");
     let sneaky = dir.path().join(DIR).join("..").join("settings-x.json");
     assert!(load_from_vault(dir.path(), &sneaky).is_err());
+}
+
+#[test]
+fn old_settings_backup_still_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings-old.json");
+    let mut v = serde_json::to_value(backup_at(0, vec![])).unwrap();
+    for field in ["playtime", "favorites", "pauseGames"] {
+        v.as_object_mut().unwrap().remove(field).unwrap();
+    }
+    std::fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
+    let b = load(&p).unwrap();
+
+    // Restoring it keeps what this PC has.
+    let store = AppStore::new(dir.path().join("data"));
+    let mut played = crate::playtime::Playtime::default();
+    played.record("Hades", Utc::now() - Duration::hours(1), Utc::now());
+    store.save_playtime(&played).unwrap();
+    store.save_favorites(&["Hades".into()]).unwrap();
+    restore_extras(&store, &b).unwrap();
+    assert_eq!(store.load_playtime(), played);
+    assert_eq!(store.load_favorites(), ["Hades"]);
+}
+
+#[test]
+fn restoring_brings_playtime_favorites_and_pause_choices() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = AppStore::new(dir.path().join("data"));
+    store.save_favorites(&["Hades".into(), "Celeste".into()]).unwrap();
+    store.save_pause_games(&[("Hades".to_string(), true), ("Celeste".to_string(), false)].into()).unwrap();
+    let mut b = backup_at(0, vec![]);
+    b.playtime.record("Portal", Utc::now() - Duration::hours(1), Utc::now());
+    b.favorites = vec!["Celeste".into(), "Portal".into()];
+    b.pause_games = [("Hades".to_string(), false)].into();
+    restore_extras(&store, &b).unwrap();
+    assert_eq!(store.load_playtime(), b.playtime);
+    assert_eq!(store.load_favorites(), ["Hades", "Celeste", "Portal"]);
+    assert_eq!(store.load_pause_games(), [("Hades".to_string(), false), ("Celeste".to_string(), false)].into());
+}
+
+#[test]
+fn same_content_ignores_dates_and_update_markers() {
+    let a = backup_at(0, vec![custom("custom:a", "A", "C:/a")]);
+    let mut b = backup_at(500, a.custom_games.clone());
+    b.machine = "LAPTOP".into();
+    b.settings.manifest_checked = Some(Utc::now());
+    b.settings.manifest_etag = Some("x".into());
+    b.settings.last_seen_version = "0.9.0".into();
+    assert!(same_content(&a, &b));
+    b.favorites.push("Hades".into());
+    assert!(!same_content(&a, &b));
 }

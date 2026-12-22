@@ -24,7 +24,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
   }, [editing]);
 
   const protectedUntil = entry.pinnedUntil && new Date(entry.pinnedUntil) > new Date();
-  const kind = KIND[entry.kind];
+  const kind = entry.whilePlaying ? 'While playing' : KIND[entry.kind];
 
   const saveLabel = async () => {
     setEditing(false);

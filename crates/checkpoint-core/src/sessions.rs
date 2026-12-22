@@ -83,6 +83,12 @@ impl Tracker {
     }
 }
 
+/// Whether a game played since `started` should be backed up again. `last`: when that was
+/// last done. `every`: minutes.
+pub fn due(started: DateTime<Utc>, last: Option<DateTime<Utc>>, every: u32, now: DateTime<Utc>) -> bool {
+    now - last.map_or(started, |l| l.max(started)) >= Duration::minutes(every.into())
+}
+
 /// Keys of the games (`(key, install folder)`) with a program among `programs`.
 /// Games without an install folder never match.
 pub fn running_games(programs: &[PathBuf], games: &[(String, PathBuf)]) -> HashSet<String> {

@@ -765,3 +765,7 @@ html[data-console='on'] .whats-new-group li {
 html[data-console='on'] .whats-new-group li:focus {
   box-shadow: inset 0 0 0 2px var(--orange);
 }
+.select-trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

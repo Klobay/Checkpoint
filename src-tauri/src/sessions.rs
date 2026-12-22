@@ -14,12 +14,15 @@ use std::time::{Duration, Instant};
 
 use checkpoint_core::autosave;
 use checkpoint_core::detect::SaveSet;
-use checkpoint_core::library::Store;
-use checkpoint_core::sessions::{running_games, SessionEvent};
-use checkpoint_core::vault::{fingerprint, BackupKind};
+use checkpoint_core::library::{ActivityKind, Store};
+use checkpoint_core::sessions::{due, running_games, SessionEvent};
+use checkpoint_core::vault::{exact_state, fingerprint, BackupKind, BackupRequest};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+use crate::autocheck::Reconciled;
+use crate::saves::archive_game;
 use crate::state::AppState;
 
 const FAST_POLL: Duration = Duration::from_secs(5);
@@ -33,6 +36,19 @@ const CLOUD_WATCH: Duration = Duration::from_secs(180);
 pub struct CloudWatch {
     since: Instant,
     fingerprint: String,
+}
+
+/// How long the files of a running game must stay the same before they are backed up.
+const SETTLE: Duration = Duration::from_secs(3);
+
+/// Backups of one game while it runs.
+#[derive(Default)]
+pub struct PlayBackup {
+    last: Option<DateTime<Utc>>,
+    /// The game was saving at that moment: try again from then on.
+    again: Option<Instant>,
+    /// A failure was already noted in this session.
+    reported: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -102,6 +118,7 @@ impl AppState {
         let running = running_games(&self.platform.running_programs(), &games);
         let events = self.sessions.lock().unwrap().update(chrono::Utc::now(), &running);
         self.watch_clouds(app);
+        self.back_up_running(app, &running);
         if events.is_empty() {
             return;
         }
@@ -122,6 +139,7 @@ impl AppState {
                 }
                 SessionEvent::Ended { key, start, end } => {
                     self.cloud_watch.lock().unwrap().remove(&key);
+                    self.play_backups.lock().unwrap().remove(&key);
                     if let Some(v) = &vault {
                         let _ = v.record_session(&key, start, end);
                     }
@@ -139,6 +157,90 @@ impl AppState {
             }
         }
         let _ = app.emit("library-updated", ());
+    }
+
+    /// Back up the running games that are due, without a word: nobody should be told
+    /// something every few minutes while playing.
+    fn back_up_running(&self, app: &AppHandle, running: &std::collections::HashSet<String>) {
+        let settings = self.settings();
+        let (Some(every), Some(_)) = (settings.play_backup_minutes, settings.schedule_hours) else { return };
+        for key in running {
+            let Some(started) = self.sessions.lock().unwrap().started(key) else { continue };
+            {
+                let mut all = self.play_backups.lock().unwrap();
+                let b = all.entry(key.clone()).or_default();
+                if !due(started, b.last, every, Utc::now()) || b.again.is_some_and(|t| Instant::now() < t) {
+                    continue;
+                }
+            }
+            let result = self.backup_while_playing(key);
+            let mut all = self.play_backups.lock().unwrap();
+            let b = all.entry(key.clone()).or_default();
+            match result {
+                Ok(true) => {
+                    (b.last, b.again) = (Some(Utc::now()), None);
+                    drop(all);
+                    let _ = app.emit("library-updated", ());
+                }
+                // Not now: look again in a minute.
+                Ok(false) => b.again = Some(Instant::now() + IDLE_POLL),
+                Err(error) => {
+                    (b.last, b.again) = (Some(Utc::now()), None);
+                    let first = !std::mem::replace(&mut b.reported, true);
+                    drop(all);
+                    if first {
+                        let title = self.title_for(key).unwrap_or_else(|| key.clone());
+                        self.activity(ActivityKind::Error, &format!("{title} couldn't be backed up while playing"), &error, false);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Back up a running game when its files are at rest. `Ok(false)`: not possible now.
+    fn backup_while_playing(&self, key: &str) -> Result<bool, String> {
+        // Frozen behind the overlay or console mode, a game can be halfway through saving.
+        if crate::pause::any_frozen() || self.cloud_watch.lock().unwrap().contains_key(key) {
+            return Ok(false);
+        }
+        let Some(game) = self.find_scanned(key) else { return Ok(false) };
+        let before = exact_state(&self.fresh_saves(&game));
+        if before.is_empty() {
+            return Ok(false);
+        }
+        std::thread::sleep(SETTLE);
+        let vault = self.vault()?;
+        let _w = self.working();
+        let saves = self.fresh_saves(&game);
+        if exact_state(&saves) != before || crate::pause::any_frozen() {
+            return Ok(false);
+        }
+        match self.reconcile(&vault, &game, &saves) {
+            Reconciled::Review => return Ok(false),
+            Reconciled::UpToDate => return Ok(true),
+            Reconciled::Ready => {}
+        }
+        let request = BackupRequest {
+            game: archive_game(&game),
+            saves: &saves,
+            label: None,
+            kind: BackupKind::Scheduled,
+            machine: self.platform.machine_name(),
+            store: game.info.store.as_str().into(),
+            registry: self.export_registry(&saves.registry_keys),
+            slot: None,
+            while_playing: true,
+        };
+        let entry = vault.backup_steady(request, &|| self.fresh_saves(&game), &mut |_, _| {}).map_err(|e| e.to_string())?;
+        if entry.is_none() {
+            return Ok(false);
+        }
+        let _ = vault.clear_switch(key);
+        self.thin(&vault, key, &game.info.title);
+        if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
+            g.saves = saves;
+        }
+        Ok(true)
     }
 
     /// A game started: check its save folder now (a launcher syncs before the game

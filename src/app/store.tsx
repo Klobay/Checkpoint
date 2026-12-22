@@ -219,9 +219,18 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       api.pendingUpdate().then((u) => u && setUpdate(u));
       api
         .getSettings()
-        .then((s) => s.startConsole && setConsoleMode(true))
+        .then(async (s) => {
+          if (!s.startConsole) return;
+          if (!(await api.startedHidden())) return setConsoleMode(true);
+          // Started in the tray: console mode waits until the window is opened.
+          const off = api.onMainShown(() => {
+            off();
+            setConsoleMode(true);
+          });
+        })
         .catch(() => {});
     }
+    const offOpen = surface === 'main' ? api.onOpenArchive((p) => openFileRef.current(p)) : () => {};
     const offUpdate = api.onUpdateAvailable(setUpdate);
     const offLib = api.onLibraryUpdated(() => refresh());
     const main = surface === 'main';
@@ -254,6 +263,7 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       offSuggested();
       offCloud();
       offUpdate();
+      offOpen();
       offProg();
     };
   }, [api, refresh, surface]);

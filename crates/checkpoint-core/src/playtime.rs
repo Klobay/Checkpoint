@@ -45,6 +45,26 @@ impl Playtime {
         true
     }
 
+    /// Take in another PC's or an earlier copy. Times are never added together: the copy
+    /// with more time wins, so merging the same copy twice changes nothing.
+    pub fn merge(&mut self, other: &Playtime) {
+        for (key, theirs) in &other.games {
+            match self.games.get(key) {
+                Some(ours) if ours.seconds >= theirs.seconds => {}
+                _ => {
+                    self.games.insert(key.clone(), theirs.clone());
+                }
+            }
+        }
+        for s in &other.sessions {
+            if !self.sessions.contains(s) {
+                self.sessions.push(s.clone());
+            }
+        }
+        self.sessions.sort_by(|a, b| b.start.cmp(&a.start));
+        self.sessions.truncate(SESSION_CAP);
+    }
+
     pub fn seconds(&self, key: &str) -> u64 {
         self.games.get(key).map_or(0, |g| g.seconds)
     }

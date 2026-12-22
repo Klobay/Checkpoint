@@ -55,7 +55,7 @@ fn game_of(st: &AppState, key: &str) -> R<library::ScannedGame> {
     st.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())
 }
 
-fn archive_game(g: &library::ScannedGame) -> ArchiveGame {
+pub fn archive_game(g: &library::ScannedGame) -> ArchiveGame {
     ArchiveGame {
         key: g.info.key.clone(),
         title: g.info.title.clone(),
@@ -118,7 +118,7 @@ impl AppState {
         let result = match plan {
             Plan::Current => self.backup_into(app, key, None, BackupKind::Manual, Some(slot.id.clone())).map(|_| ()),
             Plan::Files(set, game) => {
-                let _w = self.work.lock().unwrap();
+                let _w = self.working();
                 vault
                     .backup(
                         BackupRequest {
@@ -130,17 +130,17 @@ impl AppState {
                             store: game.info.store.as_str().into(),
                             registry: None,
                             slot: Some(slot.id.clone()),
+                            while_playing: false,
                         },
                         &mut |done, total| emit_progress(app, "backup", done, total.max(1), &slot.name),
                     )
                     .map(|_| ())
                     .map_err(e2s)
             }
-            Plan::Archive(path) => vault
-                .import(&path)
-                .and_then(|e| vault.assign_slot(&e.id, &slot.id))
-                .map(|_| ())
-                .map_err(e2s),
+            Plan::Archive(path) => {
+                let _w = self.working();
+                vault.import(&path).and_then(|e| vault.assign_slot(&e.id, &slot.id)).map(|_| ()).map_err(e2s)
+            }
         };
         if let Err(e) = result {
             let _ = vault.delete_slot(key, &slot.id);
@@ -160,12 +160,9 @@ impl AppState {
                      place that Checkpoint can't swap safely. Backups still work."
                 ));
             }
-            let dir = (!g.info.install_dir.as_os_str().is_empty()).then(|| g.info.install_dir.as_path());
-            if let Some(exe) = self.running_program(dir) {
-                return Err(format!("{title} is running ({exe}). Close the game, then switch."));
-            }
+            self.not_while_running(key, "switch")?;
         }
-        let _w = self.work.lock().unwrap();
+        let _w = self.working();
         let live = scanned.as_ref().map(|g| self.fresh_saves(g)).unwrap_or_default();
         // Know which save the folder holds before keeping its progress.
         if let Some(g) = &scanned {
@@ -251,7 +248,7 @@ pub async fn rename_save(app: AppHandle, state: S<'_>, game_key: String, save_id
 pub async fn delete_save(app: AppHandle, state: S<'_>, game_key: String, save_id: String) -> R<()> {
     let st = state.inner().clone();
     let r = blocking(move || {
-        let _w = st.work.lock().unwrap();
+        let _w = st.working();
         st.vault()?.delete_slot(&game_key, &save_id).map_err(e2s)
     })
     .await;

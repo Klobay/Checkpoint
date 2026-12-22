@@ -11,6 +11,7 @@ import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { UpdateDot } from '../../components/UpdateDot';
+import { SecondPlace } from './SecondPlace';
 import { Storage } from './Storage';
 import { ShortcutField } from './ShortcutField';
 import { PAD_COMBOS, padComboLabel } from '../../lib/overlaySettings';
@@ -28,6 +29,11 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
   );
 }
 
+const WHILE_PLAYING: { value: string; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  ...[5, 15, 30, 60].map((m) => ({ value: String(m), label: `Every ${m} minutes` })),
+];
+
 const SCHEDULES: { value: string; label: string }[] = [
   { value: 'off', label: 'Off' },
   { value: '1', label: 'Every hour' },
@@ -41,6 +47,7 @@ export function SettingsScreen() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [autostart, setAutostart] = useState(false);
   const [removed, setRemoved] = useState<RemovedGame[]>([]);
   const { update, setUpdate } = useApp();
   const [checkingApp, setCheckingApp] = useState(false);
@@ -92,10 +99,20 @@ export function SettingsScreen() {
   useEffect(() => {
     api.appInfo().then(setInfo);
     api.listRemoved().then(setRemoved);
+    api.getAutostart().then(setAutostart, () => {});
   }, [api]);
   useEffect(() => {
     if (!consoleMode) api.getSettings().then(setS);
   }, [api, consoleMode]);
+
+  const toggleAutostart = async (on: boolean) => {
+    try {
+      setAutostart(await api.setAutostart(on));
+      setS(await api.getSettings());
+    } catch (e) {
+      toast({ tone: 'danger', title: 'Setting not saved', detail: errorText(e) });
+    }
+  };
 
   const bringBack = async (r: RemovedGame) => {
     try {
@@ -207,6 +224,7 @@ export function SettingsScreen() {
         )}
         <p className="settings-note">Existing backups stay in the old folder. To bring them along, move everything in it, including the objects folder.</p>
         <Storage />
+        <SecondPlace onChange={setS} />
       </Section>
 
       <Section title="Automatic backups" desc="Checkpoint backs up games whose saves changed. It runs while the app is open or in the tray.">
@@ -220,6 +238,18 @@ export function SettingsScreen() {
               value={s.scheduleHours === null ? 'off' : String(s.scheduleHours)}
               options={SCHEDULES}
               onChange={(v) => save({ ...s, scheduleHours: v === 'off' ? null : Number(v) })}
+            />
+          </div>
+          <div className="field">
+            <span className="field-label" id="play-label">
+              While you play
+            </span>
+            <Select
+              labelId="play-label"
+              disabled={s.scheduleHours === null}
+              value={s.scheduleHours === null || s.playBackupMinutes === null ? 'off' : String(s.playBackupMinutes)}
+              options={WHILE_PLAYING}
+              onChange={(v) => save({ ...s, playBackupMinutes: v === 'off' ? null : Number(v) })}
             />
           </div>
           <label className="field">
@@ -251,6 +281,13 @@ export function SettingsScreen() {
           label="Keep running in the tray"
           hint="Closing the window hides it, so scheduled backups keep running."
         />
+        <Switch
+          id="autostart"
+          checked={autostart}
+          onChange={toggleAutostart}
+          label="Start with Windows"
+          hint="Checkpoint starts in the tray, so your games are backed up without opening it."
+        />
       </Section>
 
       <Section
@@ -275,15 +312,14 @@ export function SettingsScreen() {
           checked={s.overlayEnabled}
           onChange={(v) => save({ ...s, overlayEnabled: v })}
           label="Use the overlay"
-          hint="Takes the controller and keyboard from the game while it's open. A game in exclusive full screen steps aside and comes back when you close it."
+          hint="Opens over any game. A game in exclusive full screen steps aside and comes back when you close it."
         />
         <Switch
-          id="overlay-pause"
-          checked={s.overlayPause}
-          onChange={(v) => save({ ...s, overlayPause: v })}
-          disabled={!s.overlayEnabled}
-          label="Pause the game while the overlay is open"
-          hint="Freezes the game, so nothing reaches it until you close the overlay. Leave off for online games."
+          id="pause-games"
+          checked={s.pauseGames}
+          onChange={(v) => save({ ...s, pauseGames: v })}
+          label="Pause the game behind Checkpoint"
+          hint="Freezes your game while the overlay or console mode is open, so it doesn't react to the controller or keyboard. Playing online? Turn it off for that game in its ⋯ menu."
         />
         <div className={`field-row${s.overlayEnabled ? '' : ' is-disabled'}`}>
           <div className="field">
@@ -481,6 +517,14 @@ export function SettingsScreen() {
             About this update
           </Button>
         </div>
+        {info?.canUninstall && (
+          <button
+            className="link-btn"
+            onClick={() => api.openUninstaller().catch((e) => toast({ tone: 'danger', title: "Couldn't open the uninstaller", detail: errorText(e) }))}
+          >
+            Uninstall Checkpoint…
+          </button>
+        )}
       </Section>
     </div>
   );

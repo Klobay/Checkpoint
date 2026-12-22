@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
-use checkpoint_core::archive::ArchiveGame;
 use checkpoint_core::find::guess;
 use checkpoint_core::find::suggestions::{summarize, wanted_for, Reason};
 use checkpoint_core::library::{self, ActivityKind, AppStore, CustomGame, GameStatus, GameView, ScannedGame, Settings};
@@ -11,6 +10,7 @@ use checkpoint_core::manifest::{Manifest, ManifestIndex};
 use checkpoint_core::platform::{self, Platform};
 use checkpoint_core::vault::{BackupEntry, BackupKind, BackupRequest, Vault};
 use serde::Serialize;
+use crate::saves::archive_game;
 use tauri::{AppHandle, Emitter};
 
 pub struct ManifestData {
@@ -37,6 +37,8 @@ pub struct AppState {
     pub sessions: Mutex<checkpoint_core::sessions::Tracker>,
     /// A game Play started, and when: checked often until it shows up.
     pub play_pending: Mutex<Option<(String, std::time::Instant)>>,
+    /// When each running game was last backed up while playing (see `sessions`).
+    pub play_backups: Mutex<std::collections::HashMap<String, crate::sessions::PlayBackup>>,
     /// Games that just started, watched for a cloud putting back another save.
     pub cloud_watch: Mutex<std::collections::HashMap<String, crate::sessions::CloudWatch>>,
 }
@@ -64,6 +66,14 @@ pub struct LibraryPayload {
     pub vault_error: Option<String>,
 }
 
+/// The backups folder: the one picked in Settings, or `Documents\Checkpoint\Vault`.
+pub fn vault_dir_in(platform: &dyn Platform, data_dir: &Path, settings: &Settings) -> PathBuf {
+    settings.vault_dir.clone().unwrap_or_else(|| {
+        let documents = platform.base_context().documents;
+        documents.unwrap_or_else(|| data_dir.to_path_buf()).join("Checkpoint").join("Vault")
+    })
+}
+
 impl AppState {
     pub fn new(data_dir: PathBuf) -> AppState {
         let store = AppStore::new(data_dir.clone());
@@ -82,14 +92,16 @@ impl AppState {
             last_check: Mutex::new(None),
             sessions: Mutex::new(Default::default()),
             play_pending: Mutex::new(None),
+            play_backups: Mutex::default(),
             cloud_watch: Mutex::new(Default::default()),
-            startup_archive: Mutex::new(
-                std::env::args_os()
-                    .skip(1)
-                    .map(PathBuf::from)
-                    .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("checkpoint")) && p.is_file()),
-            ),
+            startup_archive: Mutex::new(crate::args::archive_arg(&crate::args::own())),
         }
+    }
+
+    /// Hold this while reading or writing saves and backups. Work that crashed before
+    /// doesn't stop later work.
+    pub fn working(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.work.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn manifest(&self) -> Arc<ManifestData> {
@@ -101,14 +113,11 @@ impl AppState {
     }
 
     pub fn vault_dir(&self) -> PathBuf {
-        self.settings().vault_dir.unwrap_or_else(|| {
-            self.platform
-                .base_context()
-                .documents
-                .unwrap_or_else(|| self.store.dir.clone())
-                .join("Checkpoint")
-                .join("Vault")
-        })
+        self.vault_dir_of(&self.settings())
+    }
+
+    pub fn vault_dir_of(&self, settings: &Settings) -> PathBuf {
+        vault_dir_in(self.platform.as_ref(), &self.store.dir, settings)
     }
 
     pub fn vault(&self) -> Result<Vault, String> {
@@ -145,6 +154,7 @@ impl AppState {
         let sessions = self.sessions.lock().unwrap();
         let guesses = self.store.load_suggestions();
         let playtime = self.store.load_playtime();
+        let pause_games = self.store.load_pause_games();
         let favorites: std::collections::HashSet<String> = self.store.load_favorites().into_iter().collect();
         for g in &mut games {
             if g.roots.is_empty() {
@@ -156,6 +166,7 @@ impl AppState {
             g.playing_since = sessions.started(&g.key);
             g.playtime_secs = playtime.seconds(&g.key);
             g.favorite = favorites.contains(&g.key);
+            g.pause = pause_games.get(&g.key).copied();
             g.steam_cloud = match (&steam, g.steam_id) {
                 (Some(root), Some(id)) => checkpoint_core::detect::steam::has_cloud(root, &id.to_string()),
                 _ => false,
@@ -172,7 +183,7 @@ impl AppState {
     }
 
     pub fn scan(&self, app: &AppHandle) -> LibraryPayload {
-        let _w = self.work.lock().unwrap();
+        let _w = self.working();
         let m = self.manifest();
         let settings = self.settings();
         let custom = self.store.load_custom();
@@ -250,7 +261,7 @@ impl AppState {
         let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
         let vault = self.vault()?;
         {
-            let _w = self.work.lock().unwrap();
+            let _w = self.working();
             let saves = self.fresh_saves(&game);
             if saves.is_empty() {
                 return Ok(None);
@@ -258,6 +269,7 @@ impl AppState {
             match self.reconcile(&vault, &game, &saves) {
                 crate::autocheck::Reconciled::UpToDate => {
                     let _ = checkpoint_core::autosave::settle(&vault, key, &saves);
+                    let _ = vault.keep_last_of_session(key);
                     if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
                         g.saves = saves;
                     }
@@ -283,7 +295,7 @@ impl AppState {
         let vault = self.vault()?;
         // Hold the work lock while reading the files too, so a backup never sees a
         // save folder halfway through a switch.
-        let _w = self.work.lock().unwrap();
+        let _w = self.working();
         // Refresh file list right before backing up so the archive matches the disk.
         let saves = self.fresh_saves(&game);
         let title = game.info.title.clone();
@@ -296,12 +308,7 @@ impl AppState {
         let entry = vault
             .backup(
                 BackupRequest {
-                    game: ArchiveGame {
-                        key: game.info.key.clone(),
-                        title: title.clone(),
-                        steam: game.steam_id,
-                        gog: (game.info.store == library::Store::Gog).then(|| game.info.store_id.as_deref().and_then(|s| s.parse().ok())).flatten(),
-                    },
+                    game: archive_game(&game),
                     saves: &saves,
                     label,
                     kind,
@@ -309,6 +316,7 @@ impl AppState {
                     store: game.info.store.as_str().into(),
                     registry,
                     slot,
+                    while_playing: false,
                 },
                 &mut |done, total| emit_progress(app, "backup", done, total.max(1), &title),
             )
@@ -429,6 +437,16 @@ impl AppState {
         install_dir.and_then(|d| checkpoint_core::switch::running_program(self.platform.as_ref(), d))
     }
 
+    /// Refuse to change a game's files while it runs: it would write its own over them.
+    pub fn not_while_running(&self, key: &str, then: &str) -> Result<(), String> {
+        let Some(g) = self.find_scanned(key) else { return Ok(()) };
+        let dir = (!g.info.install_dir.as_os_str().is_empty()).then_some(g.info.install_dir.as_path());
+        match self.running_program(dir) {
+            Some(exe) => Err(format!("{} is running ({exe}). Close the game, then {then}.", g.info.title)),
+            None => Ok(()),
+        }
+    }
+
     /// Scan and back up changed games, at most once a minute. Runs when the app
     /// starts, when its window comes back to the front, and on the schedule.
     pub fn check_now(&self, app: &AppHandle) {
@@ -445,6 +463,7 @@ impl AppState {
         } else {
             self.reconcile_changed();
         }
+        self.save_app_backup_daily();
         let _ = app.emit("library-updated", ());
     }
 

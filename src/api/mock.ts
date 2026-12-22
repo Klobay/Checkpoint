@@ -1,5 +1,6 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
+  SecondPlaceStatus,
   RemovedGame,
   UpdateInfo,
   UpdateProgress,
@@ -216,6 +217,7 @@ const games: GameView[] = seeds.map((s) => {
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
       slot: (s.title === 'Elden Ring' && i === 1) || (s.title === "Baldur's Gate 3" && i === 3) ? 'mid' : 'main',
+      whilePlaying: i === 0 && s.title === 'Hades',
     }),
   );
   return {
@@ -253,6 +255,7 @@ const games: GameView[] = seeds.map((s) => {
     playingSince: null,
     playtimeSecs: 0,
     favorite: s.title === 'Hades' || s.title === 'Elden Ring',
+    pause: s.title === 'Elden Ring' ? false : null,
     ownCloud: s.store === 'ubisoft' || s.store === 'ea' || s.store === 'battlenet' || s.store === 'xbox',
     suggestions:
       s.title === 'Tiny Courier'
@@ -340,10 +343,25 @@ function shotSvg(name: string) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+let autostart = false;
+let second: SecondPlaceStatus | null = null;
+const secondSubs = new Set<() => void>();
+const copySecond = () => {
+  if (!second) return;
+  const tick = (waiting: number) => {
+    if (!second) return;
+    second = { ...second, waiting, copying: waiting > 0, lastCopied: waiting ? second.lastCopied : new Date().toISOString() };
+    secondSubs.forEach((f) => f());
+    if (waiting) window.setTimeout(() => tick(waiting - 1), 120);
+  };
+  tick(24);
+};
 let settings: Settings = {
+  secondDir: null,
   vaultDir: null,
   scanRoots: ['G:\\Games'],
   scheduleHours: 6,
+  playBackupMinutes: 15,
   retention: 5,
   downloadArt: true,
   backupDir: null,
@@ -356,7 +374,7 @@ let settings: Settings = {
   overlayEnabled: true,
   overlayShortcut: 'Shift+F1',
   overlayPad: 'view+menu',
-  overlayPause: false,
+  pauseGames: true,
   lastSeenVersion: '',
   tray: false,
   manifestChecked: iso(40 * HOUR),
@@ -552,6 +570,7 @@ export function createMockApi(): Api {
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
       slot: slotsOf(key).active,
+      whilePlaying: false,
     };
     backups = [e, ...backups];
     g.status = 'protected';
@@ -898,6 +917,7 @@ export function createMockApi(): Api {
         playingSince: null,
         playtimeSecs: 0,
         favorite: false,
+        pause: null,
         ownCloud: false,
         suggestions: [],
       });
@@ -985,12 +1005,13 @@ export function createMockApi(): Api {
     },
     async appInfo() {
       return {
-        version: '0.8.0',
+        version: '0.9.0',
         manifestGames: 21383,
         manifestSource: 'bundled',
         manifestChecked: settings.manifestChecked,
         dataDir: `${U}\\AppData\\Roaming\\app.checkpoint.desktop`,
         machine: 'DESKTOP-ANA',
+        canUninstall: true,
       };
     },
     async updateManifest() {
@@ -1042,6 +1063,7 @@ export function createMockApi(): Api {
           fingerprint: 'fp2',
           machine: 'DESKTOP-ANA',
           slot: slot.id,
+          whilePlaying: false,
         },
         ...backups,
       ];
@@ -1114,6 +1136,7 @@ export function createMockApi(): Api {
           fingerprint: 'fp3',
           machine: 'DESKTOP-ANA',
           slot: id,
+          whilePlaying: false,
         },
         ...backups,
       ];
@@ -1125,6 +1148,23 @@ export function createMockApi(): Api {
     },
     async startupArchive() {
       return null;
+    },
+    onOpenArchive() {
+      return () => {};
+    },
+    async startedHidden() {
+      return false;
+    },
+    onMainShown() {
+      return () => {};
+    },
+    async getAutostart() {
+      return autostart;
+    },
+    async setAutostart(on) {
+      autostart = on;
+      if (on) settings = { ...settings, tray: true };
+      return autostart;
     },
     artUrl(key) {
       const g = games.find((x) => x.key === key);
@@ -1300,6 +1340,41 @@ export function createMockApi(): Api {
     async getPlaytime() {
       return structuredClone(playtime);
     },
+    async secondPlaceStatus() {
+      return second;
+    },
+    async setSecondPlace(picked) {
+      settings = { ...settings, secondDir: picked && `${picked}\\Checkpoint backups` };
+      second = settings.secondDir
+        ? {
+            dir: settings.secondDir,
+            available: true,
+            copying: false,
+            waiting: 0,
+            lastCopied: null,
+            error: null,
+            sameDrive: settings.secondDir.startsWith('C:'),
+          }
+        : null;
+      copySecond();
+      return settings;
+    },
+    async copyToSecondPlace() {
+      copySecond();
+    },
+    onSecondPlace(cb) {
+      secondSubs.add(cb);
+      return () => secondSubs.delete(cb);
+    },
+    async openUninstaller() {
+      window.open('?uninstall');
+    },
+    async setGamePause(key, pause) {
+      const g = games.find((x) => x.key === key);
+      if (g) g.pause = pause;
+      libraryChanged();
+    },
+    setConsoleMode() {},
     async setFavorite(key, favorite) {
       const g = games.find((x) => x.key === key);
       if (g) g.favorite = favorite;

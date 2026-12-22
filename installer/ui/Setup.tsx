@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Download, Minus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Download, RotateCcw } from 'lucide-react';
 import { Button } from '../../src/components/Button';
 import { ProgressButton, type ProgressPhase } from '../../src/components/ProgressButton';
 import { dur, ease } from '../../src/lib/motion';
-import logo from '../../src/assets/logo.svg';
 import { api, type SetupInfo } from './api';
+import { SetupBar } from './SetupBar';
 
 type View = 'install' | 'done' | 'error';
 
@@ -60,27 +60,7 @@ export function Setup() {
 
   return (
     <div className="setup">
-      <header className="setup-bar" data-tauri-drag-region>
-        <div className="setup-brand" data-tauri-drag-region>
-          <img src={logo} alt="" width={18} height={18} draggable={false} />
-          <span className="wordmark">CHECKPOINT</span>
-        </div>
-        <div className="titlebar-caption">
-          <button className="caption-btn" onClick={api.minimize} aria-label="Minimize" tabIndex={-1}>
-            <Minus size={14} strokeWidth={1.6} />
-          </button>
-          <button
-            className="caption-btn caption-close"
-            onClick={api.close}
-            aria-label="Close"
-            tabIndex={-1}
-            disabled={busy}
-            title={busy ? 'Setup is still installing' : undefined}
-          >
-            <X size={15} strokeWidth={1.6} />
-          </button>
-        </div>
-      </header>
+      <SetupBar busy={busy} busyTitle="Setup is still installing" minimize={api.minimize} close={api.close} />
 
       <main className="setup-body">
         {info && (

@@ -49,6 +49,7 @@ fn env() -> Env {
                 store: "steam".into(),
                 registry: None,
                 slot: None,
+                while_playing: false,
             },
             &mut |_, _| {},
         )
@@ -165,6 +166,7 @@ fn steam_user_id_remapped_to_only_local_account() {
                 store: "steam".into(),
                 registry: None,
                 slot: None,
+                while_playing: false,
             },
             &mut |_, _| {},
         )
@@ -205,6 +207,7 @@ fn steam_user_id_inside_the_save_path_is_remapped_too() {
                 store: "steam".into(),
                 registry: None,
                 slot: None,
+                while_playing: false,
             },
             &mut |_, _| {},
         )

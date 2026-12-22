@@ -140,7 +140,7 @@ export function Backup() {
       body: (
         <>
           Settings and the games you added by hand go back to how they were {formatRelative(b.created)} on <strong>{b.machine}</strong>. The backups folder
-          stays where it is, and games you added since are kept.
+          stays where it is. Playtime, favorites and games you added since are kept.
         </>
       ),
       confirmLabel: 'Restore settings',
@@ -215,7 +215,7 @@ export function Backup() {
           onChange={setSettings}
           disabled={run.running}
           label="Include Checkpoint settings"
-          hint="Your settings and the games you added by hand, saved in the backup file and in the backups folder."
+          hint="Your settings, playtime, favorites and the games you added by hand, saved in the backup file and in the backups folder."
         />
         <div className="pick-settings-foot">
           <span className="faint">{latest ? `Last saved ${formatRelative(latest.created)} on ${latest.machine}` : saved ? 'Not saved yet' : ''}</span>

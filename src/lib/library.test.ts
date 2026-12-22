@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../api';
-import { clearedNotices, filterGames, hasLauncher, launcherCounts, notifications } from './library';
+import { clearedNotices, filterGames, hasLauncher, launcherCounts, notifications, sortGames, toSortBy } from './library';
 
 const g = (title: string, store: GameView['store'], status: GameView['status']) =>
   ({ key: title, title, store, status, installed: store !== 'savesonly' }) as GameView;
@@ -97,5 +97,41 @@ describe('favorites', () => {
   });
   it('stay reachable from the sidebar with none pinned', () => {
     expect(hasLauncher(GAMES, 'favorites')).toBe(true);
+  });
+});
+
+describe('sortGames', () => {
+  const s = (title: string, o: Partial<GameView> = {}) =>
+    ({ key: title, title, store: 'steam', installed: true, lastPlayed: null, lastModified: null, playtimeSecs: 0, size: 0, favorite: false, ...o }) as GameView;
+  const games = [
+    s('Portal 10', { size: 5, playtimeSecs: 60 }),
+    s('hades', { lastModified: '2026-12-20T10:00:00Z', playtimeSecs: 900 }),
+    s('Celeste', { lastPlayed: '2026-12-21T10:00:00Z', lastModified: '2026-12-01T10:00:00Z', size: 9 }),
+    s('Portal 2'),
+    s('Abzu'),
+  ];
+  const titles = (l: GameView[]) => l.map((x) => x.title);
+
+  it('puts games without a value last, by name', () => {
+    expect(titles(sortGames(games, 'recent'))).toEqual(['Celeste', 'hades', 'Abzu', 'Portal 2', 'Portal 10']);
+    expect(titles(sortGames(games, 'played'))).toEqual(['hades', 'Portal 10', 'Abzu', 'Celeste', 'Portal 2']);
+    expect(titles(sortGames(games, 'size'))).toEqual(['Celeste', 'Portal 10', 'Abzu', 'hades', 'Portal 2']);
+  });
+  it('sorts names as people do: no letter case, numbers by value', () => {
+    expect(titles(sortGames(games, 'name'))).toEqual(['Abzu', 'Celeste', 'hades', 'Portal 2', 'Portal 10']);
+  });
+  it('leaves the list it was given alone, and favorites still come first', () => {
+    const before = titles(games);
+    const sorted = sortGames(
+      games.map((g) => (g.title === 'Portal 2' ? { ...g, favorite: true } : g)),
+      'recent',
+    );
+    expect(titles(games)).toEqual(before);
+    expect(titles(filterGames(sorted, 'all', ''))).toEqual(['Portal 2', 'Celeste', 'hades', 'Abzu', 'Portal 10']);
+  });
+  it('falls back to the name for a choice it does not know', () => {
+    expect(toSortBy('size')).toBe('size');
+    expect(toSortBy('nonsense')).toBe('name');
+    expect(toSortBy(null)).toBe('name');
   });
 });

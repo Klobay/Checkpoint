@@ -10,10 +10,11 @@ interface Props<T extends string> {
   onChange(v: T): void;
   /** Id of the visible label, read with the current value. */
   labelId?: string;
+  disabled?: boolean;
 }
 
 /** A dropdown whose menu grows out of the button that opened it. */
-export function Select<T extends string>({ value, options, onChange, labelId }: Props<T>) {
+export function Select<T extends string>({ value, options, onChange, labelId, disabled }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [at, setAt] = useState<MenuAnchor & { width: number }>({ top: 0, left: 0, width: 0 });
@@ -92,6 +93,7 @@ export function Select<T extends string>({ value, options, onChange, labelId }: 
       <button
         ref={trigger}
         type="button"
+        disabled={disabled}
         className={`input select-trigger${open ? ' is-open' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
