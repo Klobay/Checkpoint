@@ -448,6 +448,7 @@ impl AppState {
         } else {
             self.reconcile_changed();
         }
+        self.save_app_backup_daily();
         let _ = app.emit("library-updated", ());
     }
 

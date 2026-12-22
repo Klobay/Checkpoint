@@ -156,7 +156,7 @@ function BundlePanel({ path, onClose }: { path: string; onClose(): void }) {
   const restoreSettings = async () => {
     const ok = await confirm({
       title: 'Restore Checkpoint settings?',
-      body: 'Settings and the games you added by hand go back to how they were in this backup file. Games you added since are kept.',
+      body: 'Settings and the games you added by hand go back to how they were in this backup file. Playtime, favorites and games you added since are kept.',
       confirmLabel: 'Restore settings',
     });
     if (!ok) return;
@@ -211,7 +211,7 @@ function BundlePanel({ path, onClose }: { path: string; onClose(): void }) {
           {info.hasSettings && (
             <motion.li {...stagger(info.games.length)}>
               <span>Checkpoint settings</span>
-              <span className="faint">Settings and the games you added by hand</span>
+              <span className="faint">Settings, playtime, favorites and the games you added by hand</span>
               <Button size="sm" icon={<Settings2 size={14} />} loading={busy === 'settings'} disabled={!!busy} onClick={restoreSettings}>
                 Restore…
               </Button>

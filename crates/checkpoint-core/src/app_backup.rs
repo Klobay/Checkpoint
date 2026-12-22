@@ -1,14 +1,17 @@
-//! Backups of Checkpoint's own setup: settings and hand-added games.
+//! Backups of Checkpoint's own setup: settings, hand-added games, playtime, favorites
+//! and which games pause.
 //!
 //! They live in `<vault>/_checkpoint/`, so they travel with the vault. The
 //! vault only reads `.checkpoint` files, so this folder never shows up as a game.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::library::{CustomGame, Settings};
+use crate::library::{AppStore, CustomGame, Settings};
+use crate::playtime::Playtime;
 use crate::{Error, Result};
 
 pub const DIR: &str = "_checkpoint";
@@ -25,6 +28,13 @@ pub struct AppBackup {
     pub settings: Settings,
     #[serde(default)]
     pub custom_games: Vec<CustomGame>,
+    #[serde(default)]
+    pub playtime: Playtime,
+    #[serde(default)]
+    pub favorites: Vec<String>,
+    /// Games whose own choice differs from `Settings::pause_games`.
+    #[serde(default)]
+    pub pause_games: BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -106,6 +116,7 @@ pub fn apply(current: &Settings, current_custom: &[CustomGame], backup: &AppBack
         vault_dir: current.vault_dir.clone(),
         manifest_checked: current.manifest_checked,
         manifest_etag: current.manifest_etag.clone(),
+        last_seen_version: current.last_seen_version.clone(),
         ..backup.settings.clone()
     };
     let mut games: Vec<CustomGame> = current_custom.to_vec();
@@ -116,6 +127,34 @@ pub fn apply(current: &Settings, current_custom: &[CustomGame], backup: &AppBack
         }
     }
     (settings, games)
+}
+
+/// Put back what isn't in [`Settings`]. Nothing on this PC is lost: favorites are joined,
+/// and playtime keeps the copy with more time.
+pub fn restore_extras(store: &AppStore, backup: &AppBackup) -> Result<()> {
+    let mut playtime = store.load_playtime();
+    playtime.merge(&backup.playtime);
+    store.save_playtime(&playtime)?;
+    let mut favorites = store.load_favorites();
+    for key in &backup.favorites {
+        if !favorites.contains(key) {
+            favorites.push(key.clone());
+        }
+    }
+    store.save_favorites(&favorites)?;
+    let mut pause = store.load_pause_games();
+    pause.extend(backup.pause_games.clone());
+    store.save_pause_games(&pause)
+}
+
+/// Whether two backups hold the same things, whenever and wherever they were made.
+pub fn same_content(a: &AppBackup, b: &AppBackup) -> bool {
+    let plain = |s: &Settings| Settings { manifest_checked: None, manifest_etag: None, last_seen_version: String::new(), ..s.clone() };
+    plain(&a.settings) == plain(&b.settings)
+        && a.custom_games == b.custom_games
+        && a.playtime == b.playtime
+        && a.favorites == b.favorites
+        && a.pause_games == b.pause_games
 }
 
 #[cfg(test)]
