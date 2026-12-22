@@ -1011,6 +1011,7 @@ export function createMockApi(): Api {
         manifestChecked: settings.manifestChecked,
         dataDir: `${U}\\AppData\\Roaming\\app.checkpoint.desktop`,
         machine: 'DESKTOP-ANA',
+        canUninstall: true,
       };
     },
     async updateManifest() {
@@ -1364,6 +1365,9 @@ export function createMockApi(): Api {
     onSecondPlace(cb) {
       secondSubs.add(cb);
       return () => secondSubs.delete(cb);
+    },
+    async openUninstaller() {
+      window.open('?uninstall');
     },
     async setGamePause(key, pause) {
       const g = games.find((x) => x.key === key);

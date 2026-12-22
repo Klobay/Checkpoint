@@ -299,6 +299,8 @@ export interface AppInfo {
   manifestChecked: string | null;
   dataDir: string;
   machine: string;
+  /** Installed by the setup, so it can be uninstalled. */
+  canUninstall: boolean;
 }
 
 export interface Progress {
@@ -483,6 +485,8 @@ export interface Api {
   setSecondPlace(picked: string | null): Promise<Settings>;
   copyToSecondPlace(): Promise<void>;
   onSecondPlace(cb: () => void): () => void;
+  /** Open Checkpoint's uninstall window. */
+  openUninstaller(): Promise<void>;
   setGamePause(gameKey: string, pause: boolean | null): Promise<void>;
   /** Console mode opened or closed: games are only paused behind it while it's on. */
   setConsoleMode(on: boolean): void;

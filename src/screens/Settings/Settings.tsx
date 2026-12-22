@@ -517,6 +517,14 @@ export function SettingsScreen() {
             About this update
           </Button>
         </div>
+        {info?.canUninstall && (
+          <button
+            className="link-btn"
+            onClick={() => api.openUninstaller().catch((e) => toast({ tone: 'danger', title: "Couldn't open the uninstaller", detail: errorText(e) }))}
+          >
+            Uninstall Checkpoint…
+          </button>
+        )}
       </Section>
     </div>
   );

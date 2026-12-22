@@ -13,7 +13,7 @@ import './styles/shell.css';
 import './styles/screens.css';
 import './styles/console.css';
 import './styles/overlay.css';
-import { getApi } from './api';
+import { getApi, type Api } from './api';
 import { AppProvider } from './app/store';
 import { App } from './app/App';
 import { Overlay } from './features/overlay/Overlay';
@@ -26,10 +26,19 @@ window.addEventListener('drop', (e) => e.preventDefault());
 blockContextMenu();
 installPointerWatch();
 
-const isOverlay = '__CHECKPOINT_OVERLAY__' in window || new URLSearchParams(window.location.search).has('overlay');
+const params = new URLSearchParams(window.location.search);
+const isUninstall = '__CHECKPOINT_UNINSTALL__' in window || params.has('uninstall');
+const isOverlay = '__CHECKPOINT_OVERLAY__' in window || params.has('overlay');
 
-getApi().then((api) => {
-  const root = createRoot(document.getElementById('root')!);
+const root = createRoot(document.getElementById('root')!);
+
+if (isUninstall) {
+  void import('../installer/ui/Uninstall').then(({ Uninstall }) => root.render(<Uninstall />));
+} else {
+  void getApi().then(start);
+}
+
+function start(api: Api) {
   if (isOverlay) {
     document.documentElement.dataset.surface = 'overlay';
     trackFocus();
@@ -41,4 +50,4 @@ getApi().then((api) => {
       <App />
     </AppProvider>,
   );
-});
+}

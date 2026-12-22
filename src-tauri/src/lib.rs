@@ -19,6 +19,7 @@ mod pause;
 mod play;
 mod quit;
 mod state;
+mod uninstall;
 mod updates;
 
 use std::sync::Arc;
@@ -58,6 +59,11 @@ fn started_again(app: &tauri::AppHandle, args: &[String]) {
     }
 }
 
+/// The app's files are built in here, once for both windows it can show.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let previous_hook = std::panic::take_hook();
@@ -66,6 +72,9 @@ pub fn run() {
         previous_hook(info);
     }));
     let own_args = args::own();
+    if uninstall::handled(&own_args, context) {
+        return;
+    }
     tauri::Builder::default()
         // First, so a second copy ends before it touches anything.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| started_again(app, &args)))
@@ -183,6 +192,7 @@ pub fn run() {
             updates::pending_update,
             updates::install_update,
             updates::open_releases_page,
+            uninstall::open_uninstaller,
             batch::default_backup_file,
             batch::inspect_bundle,
             batch::extract_bundle_game,
@@ -227,7 +237,7 @@ pub fn run() {
             batch::list_app_backups,
             batch::restore_app_backup,
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while running Checkpoint")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {

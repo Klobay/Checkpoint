@@ -554,6 +554,8 @@ pub struct AppInfo {
     pub manifest_checked: Option<chrono::DateTime<chrono::Utc>>,
     pub data_dir: PathBuf,
     pub machine: String,
+    /// Installed by the setup, so it can be uninstalled.
+    pub can_uninstall: bool,
 }
 
 #[tauri::command]
@@ -566,6 +568,7 @@ pub fn app_info(app: AppHandle, state: S<'_>) -> AppInfo {
         manifest_checked: state.settings().manifest_checked,
         data_dir: state.store.dir.clone(),
         machine: state.platform.machine_name(),
+        can_uninstall: crate::uninstall::available(),
     }
 }
 

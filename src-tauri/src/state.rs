@@ -66,6 +66,14 @@ pub struct LibraryPayload {
     pub vault_error: Option<String>,
 }
 
+/// The backups folder: the one picked in Settings, or `Documents\Checkpoint\Vault`.
+pub fn vault_dir_in(platform: &dyn Platform, data_dir: &Path, settings: &Settings) -> PathBuf {
+    settings.vault_dir.clone().unwrap_or_else(|| {
+        let documents = platform.base_context().documents;
+        documents.unwrap_or_else(|| data_dir.to_path_buf()).join("Checkpoint").join("Vault")
+    })
+}
+
 impl AppState {
     pub fn new(data_dir: PathBuf) -> AppState {
         let store = AppStore::new(data_dir.clone());
@@ -109,14 +117,7 @@ impl AppState {
     }
 
     pub fn vault_dir_of(&self, settings: &Settings) -> PathBuf {
-        settings.vault_dir.clone().unwrap_or_else(|| {
-            self.platform
-                .base_context()
-                .documents
-                .unwrap_or_else(|| self.store.dir.clone())
-                .join("Checkpoint")
-                .join("Vault")
-        })
+        vault_dir_in(self.platform.as_ref(), &self.store.dir, settings)
     }
 
     pub fn vault(&self) -> Result<Vault, String> {

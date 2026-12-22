@@ -166,6 +166,7 @@ async function createTauriApi(): Promise<Api> {
     setSecondPlace: (picked) => invoke('set_second_place', { picked }),
     copyToSecondPlace: () => invoke('copy_to_second_place'),
     onSecondPlace: (cb) => sub('second-place-updated', () => cb()),
+    openUninstaller: () => invoke('open_uninstaller'),
     setGamePause: (gameKey, pause) => invoke('set_game_pause', { gameKey, pause }),
     setConsoleMode: (on) => void invoke('set_console_mode', { on }),
     listScreenshots: (gameKey) => invoke('list_screenshots', { gameKey }),
