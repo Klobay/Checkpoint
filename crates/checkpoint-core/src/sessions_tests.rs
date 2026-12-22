@@ -120,3 +120,15 @@ fn stop_never_ends_everything_on_a_drive() {
     assert_eq!(stop_game(&p, std::path::Path::new("/")), 0);
     assert!(p.stopped.lock().unwrap().is_empty());
 }
+
+#[test]
+fn a_backup_while_playing_is_due_every_interval() {
+    let t = Utc::now();
+    let m = Duration::minutes;
+    assert!(!due(t, None, 15, t + m(14)));
+    assert!(due(t, None, 15, t + m(15)));
+    assert!(!due(t, Some(t + m(15)), 15, t + m(29)));
+    assert!(due(t, Some(t + m(15)), 15, t + m(30)));
+    // A backup from before this session doesn't count.
+    assert!(!due(t, Some(t - m(60)), 15, t + m(5)));
+}

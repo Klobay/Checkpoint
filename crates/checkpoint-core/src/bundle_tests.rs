@@ -22,6 +22,7 @@ fn archive(dir: &std::path::Path, key: &str, title: &str, content: &str) -> std:
             fingerprint: None,
             slot: None,
             slot_name: None,
+            while_playing: false,
         },
         &saves,
         &mut |_, _| {},
@@ -102,6 +103,7 @@ fn bundle_of_history_versions_opens_without_the_history() {
                 store: "epic".into(),
                 registry: None,
                 slot: None,
+                while_playing: false,
             },
             &mut |_, _| {},
         )

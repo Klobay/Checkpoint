@@ -276,6 +276,7 @@ pub fn apply(
                 store: "local".into(),
                 registry: registry_before,
                 slot: None,
+                while_playing: false,
             },
             &mut |_, _| {},
         )?;

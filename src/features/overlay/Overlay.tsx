@@ -459,7 +459,7 @@ function GameSide({ game }: { game: GameView }) {
             {backups.map((b) => (
               <li key={b.id} className="overlay-row">
                 <span className="overlay-row-main">
-                  <span className="overlay-row-title truncate">{b.label ?? backupKind(b.kind)}</span>
+                  <span className="overlay-row-title truncate">{b.label ?? b.whilePlaying ? 'Backup while playing' : backupKind(b.kind)}</span>
                   <span className="overlay-row-meta">
                     {formatRelative(b.created)} · {formatBytes(b.size)}
                   </span>

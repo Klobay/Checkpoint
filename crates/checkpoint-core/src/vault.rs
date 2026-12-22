@@ -6,9 +6,9 @@
 //! version's archive holds only its manifest. Older vaults held full archives:
 //! [`Vault::compact`] converts them.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,9 @@ pub const SAFETY_PIN_DAYS: i64 = 30;
 const CLEANUP_GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 /// Beyond the newest automatic versions, one a day is kept for this many days.
 const DAILY_DAYS: i64 = 7;
+/// Backups made while playing that are kept per save: they are for undoing the last hour,
+/// the backup made on closing the game is the one that lasts.
+pub const PLAYING_KEPT: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -81,6 +84,9 @@ pub struct BackupEntry {
     /// The save (slot) this backup belongs to.
     #[serde(default = "main_slot")]
     pub slot: String,
+    /// Made while the game was running; only the newest few of these are kept.
+    #[serde(default)]
+    pub while_playing: bool,
 }
 
 /// One of a game's named saves. Its current state is its newest backup.
@@ -183,7 +189,8 @@ pub struct GameStorage {
 /// Never removed: backups made by hand or imported, pinned ones, safety copies still
 /// within their 30 days, and the newest backup of each save. Of the automatic ones
 /// (and expired safety copies), per save the newest `keep` stay, plus the newest of
-/// each day for the last week; others go.
+/// each day for the last week; others go. Backups made while playing count apart: the
+/// newest [`PLAYING_KEPT`] stay.
 pub fn thin(entries: &[BackupEntry], keep: usize, now: DateTime<Utc>) -> Vec<String> {
     let mut per_slot: BTreeMap<&str, Vec<&BackupEntry>> = BTreeMap::new();
     for e in entries {
@@ -192,9 +199,14 @@ pub fn thin(entries: &[BackupEntry], keep: usize, now: DateTime<Utc>) -> Vec<Str
     let mut dropped = Vec::new();
     for list in per_slot.into_values() {
         let newest = list[0].id.as_str();
-        let automatic = list.iter().filter(|e| matches!(e.kind, BackupKind::Scheduled | BackupKind::Safety) && !e.is_protected(now));
+        let (playing, automatic): (Vec<&BackupEntry>, Vec<&BackupEntry>) = list
+            .iter()
+            .copied()
+            .filter(|e| matches!(e.kind, BackupKind::Scheduled | BackupKind::Safety) && !e.is_protected(now))
+            .partition(|e| e.while_playing);
+        dropped.extend(playing.into_iter().skip(PLAYING_KEPT).filter(|e| e.id != newest).map(|e| e.id.clone()));
         let mut seen = HashSet::new();
-        for e in automatic.skip(keep).filter(|e| e.id != newest) {
+        for e in automatic.into_iter().skip(keep).filter(|e| e.id != newest) {
             let days = (now - e.created).num_days();
             let day = (1..DAILY_DAYS).contains(&days).then_some(days);
             if !day.is_some_and(|d| seen.insert(d)) {
@@ -215,6 +227,7 @@ pub struct BackupRequest<'a> {
     pub registry: Option<serde_json::Value>,
     /// Save to put the backup in; `None` means the game's active save.
     pub slot: Option<String>,
+    pub while_playing: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -234,6 +247,13 @@ pub fn fingerprint(saves: &SaveSet) -> String {
     rows.sort();
     rows.extend(saves.registry_keys.iter().map(|k| format!("reg|{k}")));
     hex::encode(Sha256::digest(rows.join("\n").as_bytes()))[..16].to_string()
+}
+
+/// Like [`fingerprint`], with exact times: tells apart two writes in the same second.
+pub fn exact_state(saves: &SaveSet) -> Vec<(String, String, u64, DateTime<Utc>)> {
+    let mut rows: Vec<_> = saves.files.iter().map(|f| (saves.roots[f.root].template.clone(), f.rel.clone(), f.size, f.modified)).collect();
+    rows.sort();
+    rows
 }
 
 /// The save folder (fingerprint `fp`) holds what `latest` holds: same dates, or
@@ -262,7 +282,38 @@ pub fn slug(title: &str) -> String {
 
 pub struct Vault {
     pub root: PathBuf,
-    lock: Mutex<()>,
+    lock: Arc<Mutex<()>>,
+}
+
+/// One lock per folder, shared by everything in Checkpoint that opens it. Each change to
+/// the index or the save names reads the file, changes it and writes it back; without
+/// this, two at once would drop one of them.
+fn lock_for(root: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = LazyLock::new(Default::default);
+    let key = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()).to_string_lossy().to_lowercase();
+    LOCKS.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().clone()
+}
+
+/// The file's contents; `None` when it isn't there or is damaged (it is then built anew).
+/// A file that is there but can't be read now is an error, or it would be overwritten.
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Replace a file in one step, so a crash or power cut leaves the old or the new one.
+fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("json.partial");
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(&serde_json::to_vec_pretty(value)?)?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(tmp, path)?;
+    Ok(())
 }
 
 impl Vault {
@@ -279,7 +330,11 @@ impl Vault {
             }
             std::fs::create_dir_all(root)?;
         }
-        Ok(Vault { root: root.to_path_buf(), lock: Mutex::new(()) })
+        Ok(Vault { root: root.to_path_buf(), lock: lock_for(root) })
+    }
+
+    fn locked(&self) -> MutexGuard<'_, ()> {
+        self.lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn objects(&self) -> ObjectStore {
@@ -303,13 +358,15 @@ impl Vault {
         out
     }
 
-    fn load_index(&self) -> Index {
-        let Ok(s) = std::fs::read_to_string(self.root.join(INDEX)) else { return Index::default() };
-        let mut idx: Index = serde_json::from_str(&s).unwrap_or_default();
+    // `load_*`, `save_*`, `sync`, `state_of`, `store_slots` and `remove_entry` are called
+    // with the lock held.
+
+    fn load_index(&self) -> Result<Index> {
+        let mut idx: Index = read_json(&self.root.join(INDEX))?.unwrap_or_default();
         for e in &mut idx.entries {
             e.path = self.root.join(&e.path);
         }
-        idx
+        Ok(idx)
     }
 
     fn save_index(&self, idx: &Index) -> Result<()> {
@@ -327,10 +384,7 @@ impl Vault {
                 })
                 .collect(),
         };
-        let tmp = self.root.join("index.json.partial");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&rel)?)?;
-        std::fs::rename(tmp, self.root.join(INDEX))?;
-        Ok(())
+        write_json(&self.root.join(INDEX), &rel)
     }
 
     fn entry_from_archive(path: &Path) -> Result<BackupEntry> {
@@ -352,12 +406,13 @@ impl Vault {
             fingerprint: m.fingerprint.clone().unwrap_or_default(),
             machine: m.source.machine.clone(),
             slot: m.slot.clone().unwrap_or_else(main_slot),
+            while_playing: m.while_playing,
         })
     }
 
     /// Bring the index in line with the archives on disk.
     fn sync(&self) -> Result<Index> {
-        let mut idx = self.load_index();
+        let mut idx = self.load_index()?;
         let before = idx.entries.len();
         idx.entries.retain(|e| e.path.is_file());
         let mut changed = before != idx.entries.len();
@@ -388,7 +443,7 @@ impl Vault {
 
     /// All backups, newest first.
     pub fn list(&self) -> Result<Vec<BackupEntry>> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.locked();
         Ok(self.sync()?.entries)
     }
 
@@ -397,7 +452,7 @@ impl Vault {
     }
 
     fn edit(&self, id: &str, f: impl FnOnce(&mut BackupEntry)) -> Result<BackupEntry> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.locked();
         let mut idx = self.sync()?;
         let e = idx.entries.iter_mut().find(|e| e.id == id).ok_or_else(|| Error::msg("That backup no longer exists."))?;
         f(e);
@@ -429,7 +484,11 @@ impl Vault {
 
     /// Delete a version's archive and index entry (its files stay until [`Vault::gc`]).
     fn remove(&self, id: &str) -> Result<()> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.locked();
+        self.remove_entry(id)
+    }
+
+    fn remove_entry(&self, id: &str) -> Result<()> {
         let mut idx = self.sync()?;
         let Some(pos) = idx.entries.iter().position(|e| e.id == id) else { return Ok(()) };
         let e = idx.entries.remove(pos);
@@ -465,6 +524,7 @@ impl Vault {
                 fingerprint: Some(fp.clone()),
                 slot: Some(slot.clone()),
                 slot_name,
+                while_playing: req.while_playing,
             },
             req.saves,
             &self.objects(),
@@ -485,13 +545,42 @@ impl Vault {
             fingerprint: fp,
             machine: req.machine,
             slot,
+            while_playing: req.while_playing,
         };
-        let _g = self.lock.lock().unwrap();
-        let mut idx = self.load_index();
+        let _g = self.locked();
+        let mut idx = self.load_index()?;
         idx.entries.retain(|e| e.path != entry.path);
         idx.entries.insert(0, entry.clone());
         self.save_index(&idx)?;
         Ok(entry)
+    }
+
+    /// Back up files a running game may be writing. `reread` lists them again afterwards:
+    /// if anything changed meanwhile, the backup could hold half a save, so it is deleted
+    /// and `None` is returned.
+    pub fn backup_steady(
+        &self,
+        req: BackupRequest<'_>,
+        reread: &dyn Fn() -> SaveSet,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<Option<BackupEntry>> {
+        let before = exact_state(req.saves);
+        let entry = self.backup(req, progress)?;
+        if exact_state(&reread()) == before {
+            return Ok(Some(entry));
+        }
+        self.remove(&entry.id)?;
+        Ok(None)
+    }
+
+    /// The game was closed and its newest backup already holds everything: it is what the
+    /// session ended with, so it is kept like the backup made on closing.
+    pub fn keep_last_of_session(&self, game_key: &str) -> Result<()> {
+        let active = self.slots(game_key)?.active;
+        match self.latest_in_slot(game_key, &active)? {
+            Some(e) if e.while_playing => self.edit(&e.id, |e| e.while_playing = false).map(|_| ()),
+            _ => Ok(()),
+        }
     }
 
     /// Copy an external archive into the vault. Returns the existing entry when an
@@ -525,8 +614,8 @@ impl Vault {
         if entry.kind != BackupKind::Safety {
             entry.kind = BackupKind::Imported;
         }
-        let _g = self.lock.lock().unwrap();
-        let mut idx = self.load_index();
+        let _g = self.locked();
+        let mut idx = self.load_index()?;
         idx.entries.retain(|e| e.path != dest);
         idx.entries.push(entry.clone());
         idx.entries.sort_by(|a, b| b.created.cmp(&a.created));
@@ -630,16 +719,12 @@ impl Vault {
         Ok(before.saturating_sub(self.usage()?))
     }
 
-    fn load_slots(&self) -> SlotsFile {
-        std::fs::read_to_string(self.root.join(SLOTS))
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+    fn load_slots(&self) -> Result<SlotsFile> {
+        Ok(read_json(&self.root.join(SLOTS))?.unwrap_or_default())
     }
 
     fn store_slots(&self, key: &str, state: &SlotState) -> Result<()> {
-        let _g = self.lock.lock().unwrap();
-        let mut file = self.load_slots();
+        let mut file = self.load_slots()?;
         file.games.insert(
             key.to_string(),
             GameSlots {
@@ -652,25 +737,30 @@ impl Vault {
                 cloud_replaced: state.cloud_replaced,
             },
         );
-        let tmp = self.root.join("slots.json.partial");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&file)?)?;
-        std::fs::rename(tmp, self.root.join(SLOTS))?;
-        Ok(())
+        write_json(&self.root.join(SLOTS), &file)
     }
 
     /// The game's saves and which one is active. Saves are named from `slots.json`;
     /// saves known only from archives (e.g. after the file was lost) are named from
     /// the newest archive's slot name.
     pub fn slots(&self, game_key: &str) -> Result<SlotState> {
-        let entries: Vec<BackupEntry> = self.list()?.into_iter().filter(|e| e.game_key == game_key).collect();
-        let stored = self.load_slots().games.remove(game_key).unwrap_or_default();
+        let _g = self.locked();
+        self.state_of(game_key)
+    }
+
+    fn state_of(&self, game_key: &str) -> Result<SlotState> {
+        let entries: Vec<BackupEntry> = self.sync()?.entries.into_iter().filter(|e| e.game_key == game_key).collect();
+        let stored = self.load_slots()?.games.remove(game_key).unwrap_or_default();
         Ok(Self::resolve_slots(&entries, stored))
     }
 
     /// Saves of every game that has backups or saved slot names, from one vault listing
     /// (`entries` as returned by [`Vault::list`]).
     pub fn all_slots(&self, entries: &[BackupEntry]) -> std::collections::HashMap<String, SlotState> {
-        let mut file = self.load_slots();
+        let mut file = {
+            let _g = self.locked();
+            self.load_slots().unwrap_or_default()
+        };
         let mut keys: Vec<String> = entries.iter().map(|e| e.game_key.clone()).collect();
         keys.extend(file.games.keys().cloned());
         keys.sort();
@@ -718,7 +808,8 @@ impl Vault {
     }
 
     fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
-        let mut state = self.slots(game_key)?;
+        let _g = self.locked();
+        let mut state = self.state_of(game_key)?;
         f(&mut state);
         self.store_slots(game_key, &state)
     }
@@ -764,7 +855,8 @@ impl Vault {
 
     pub fn create_slot(&self, game_key: &str, name: &str) -> Result<Slot> {
         let name = clean_name(name)?;
-        let mut state = self.slots(game_key)?;
+        let _g = self.locked();
+        let mut state = self.state_of(game_key)?;
         let slot = Slot { id: uuid::Uuid::new_v4().simple().to_string()[..12].to_string(), name, created: Utc::now() };
         state.slots.push(slot.clone());
         self.store_slots(game_key, &state)?;
@@ -773,7 +865,8 @@ impl Vault {
 
     pub fn rename_slot(&self, game_key: &str, id: &str, name: &str) -> Result<()> {
         let name = clean_name(name)?;
-        let mut state = self.slots(game_key)?;
+        let _g = self.locked();
+        let mut state = self.state_of(game_key)?;
         let slot = state.slots.iter_mut().find(|s| s.id == id).ok_or_else(|| Error::msg("That save no longer exists."))?;
         slot.name = name;
         self.store_slots(game_key, &state)
@@ -781,12 +874,13 @@ impl Vault {
 
     /// Delete a save and all of its backups. The active save can't be deleted.
     pub fn delete_slot(&self, game_key: &str, id: &str) -> Result<()> {
-        let mut state = self.slots(game_key)?;
+        let _g = self.locked();
+        let mut state = self.state_of(game_key)?;
         if state.active == id {
             return Err(Error::msg("This is the save you're playing now. Switch to another save before deleting it."));
         }
-        for e in self.list()?.into_iter().filter(|e| e.game_key == game_key && e.slot == id) {
-            self.remove(&e.id)?;
+        for e in self.sync()?.entries.into_iter().filter(|e| e.game_key == game_key && e.slot == id) {
+            self.remove_entry(&e.id)?;
         }
         state.slots.retain(|s| s.id != id);
         self.store_slots(game_key, &state)?;
@@ -795,7 +889,8 @@ impl Vault {
     }
 
     pub fn set_active(&self, game_key: &str, id: &str) -> Result<()> {
-        let mut state = self.slots(game_key)?;
+        let _g = self.locked();
+        let mut state = self.state_of(game_key)?;
         if !state.slots.iter().any(|s| s.id == id) {
             return Err(Error::msg("That save no longer exists."));
         }

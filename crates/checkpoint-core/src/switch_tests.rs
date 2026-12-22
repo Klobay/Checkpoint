@@ -65,6 +65,7 @@ fn backup(env: &Env, slot: Option<&str>) {
                 store: "steam".into(),
                 registry: None,
                 slot: slot.map(String::from),
+                while_playing: false,
             },
             &mut |_, _| {},
         )

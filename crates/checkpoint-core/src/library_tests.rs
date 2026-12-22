@@ -43,6 +43,7 @@ fn backup(vault: &Vault, g: &ScannedGame) {
                 store: "x".into(),
                 registry: None,
                 slot: None,
+                while_playing: false,
             },
             &mut |_, _| {},
         )
@@ -166,6 +167,7 @@ fn status_uses_active_slot() {
                 store: "x".into(),
                 registry: None,
                 slot: Some(mid.id.clone()),
+                while_playing: false,
             },
             &mut |_, _| {},
         )

@@ -38,6 +38,10 @@ pub async fn set_game_pause(app: AppHandle, state: State<'_, Arc<AppState>>, gam
 }
 
 /// Let every frozen game go on. It is frozen again if Checkpoint is still in front.
+pub fn any_frozen() -> bool {
+    platform::any_frozen()
+}
+
 pub fn release() {
     hold_off(Duration::ZERO);
 }
@@ -218,6 +222,11 @@ mod platform {
         }
     }
 
+    /// Whether a program is frozen now.
+    pub fn any_frozen() -> bool {
+        FROZEN.lock().map(|f| !f.is_empty()).unwrap_or(false)
+    }
+
     pub fn resume_all() {
         // From the panic hook too: never wait for a lock this thread may already hold.
         for _ in 0..50 {
@@ -317,6 +326,9 @@ mod platform {
     use super::{Frozen, CLOSING, CONSOLE, NOT_BEFORE};
     use crate::state::AppState;
 
+    pub fn any_frozen() -> bool {
+        false
+    }
     pub fn resume_all() {}
     pub fn start(_state: Arc<AppState>) {
         let _ = (&CLOSING, &CONSOLE, &NOT_BEFORE, std::mem::size_of::<Frozen>(), crate::overlay::is_open());

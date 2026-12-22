@@ -55,7 +55,7 @@ fn game_of(st: &AppState, key: &str) -> R<library::ScannedGame> {
     st.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())
 }
 
-fn archive_game(g: &library::ScannedGame) -> ArchiveGame {
+pub fn archive_game(g: &library::ScannedGame) -> ArchiveGame {
     ArchiveGame {
         key: g.info.key.clone(),
         title: g.info.title.clone(),
@@ -130,17 +130,17 @@ impl AppState {
                             store: game.info.store.as_str().into(),
                             registry: None,
                             slot: Some(slot.id.clone()),
+                            while_playing: false,
                         },
                         &mut |done, total| emit_progress(app, "backup", done, total.max(1), &slot.name),
                     )
                     .map(|_| ())
                     .map_err(e2s)
             }
-            Plan::Archive(path) => vault
-                .import(&path)
-                .and_then(|e| vault.assign_slot(&e.id, &slot.id))
-                .map(|_| ())
-                .map_err(e2s),
+            Plan::Archive(path) => {
+                let _w = self.working();
+                vault.import(&path).and_then(|e| vault.assign_slot(&e.id, &slot.id)).map(|_| ()).map_err(e2s)
+            }
         };
         if let Err(e) = result {
             let _ = vault.delete_slot(key, &slot.id);
@@ -160,10 +160,7 @@ impl AppState {
                      place that Checkpoint can't swap safely. Backups still work."
                 ));
             }
-            let dir = (!g.info.install_dir.as_os_str().is_empty()).then(|| g.info.install_dir.as_path());
-            if let Some(exe) = self.running_program(dir) {
-                return Err(format!("{title} is running ({exe}). Close the game, then switch."));
-            }
+            self.not_while_running(key, "switch")?;
         }
         let _w = self.working();
         let live = scanned.as_ref().map(|g| self.fresh_saves(g)).unwrap_or_default();

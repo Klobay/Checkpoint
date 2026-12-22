@@ -28,6 +28,11 @@ function Section({ title, desc, children }: { title: string; desc?: string; chil
   );
 }
 
+const WHILE_PLAYING: { value: string; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  ...[5, 15, 30, 60].map((m) => ({ value: String(m), label: `Every ${m} minutes` })),
+];
+
 const SCHEDULES: { value: string; label: string }[] = [
   { value: 'off', label: 'Off' },
   { value: '1', label: 'Every hour' },
@@ -231,6 +236,18 @@ export function SettingsScreen() {
               value={s.scheduleHours === null ? 'off' : String(s.scheduleHours)}
               options={SCHEDULES}
               onChange={(v) => save({ ...s, scheduleHours: v === 'off' ? null : Number(v) })}
+            />
+          </div>
+          <div className="field">
+            <span className="field-label" id="play-label">
+              While you play
+            </span>
+            <Select
+              labelId="play-label"
+              disabled={s.scheduleHours === null}
+              value={s.scheduleHours === null || s.playBackupMinutes === null ? 'off' : String(s.playBackupMinutes)}
+              options={WHILE_PLAYING}
+              onChange={(v) => save({ ...s, playBackupMinutes: v === 'off' ? null : Number(v) })}
             />
           </div>
           <label className="field">

@@ -27,6 +27,9 @@ pub struct Settings {
     pub scan_roots: Vec<PathBuf>,
     /// Scheduled backup interval; `None` = off.
     pub schedule_hours: Option<u32>,
+    /// Also back up every so many minutes while a game runs; `None` = off. Only with
+    /// scheduled backups on.
+    pub play_backup_minutes: Option<u32>,
     /// Automatic backups kept per save (beyond one a day for a week). Backups made by
     /// hand, pinned ones and the newest of each save are never removed.
     pub retention: usize,
@@ -63,6 +66,7 @@ impl Default for Settings {
             vault_dir: None,
             scan_roots: vec![],
             schedule_hours: Some(6),
+            play_backup_minutes: Some(15),
             retention: 5,
             download_art: true,
             backup_dir: None,

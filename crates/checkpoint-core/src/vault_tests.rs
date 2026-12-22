@@ -23,6 +23,7 @@ fn req<'a>(s: &'a SaveSet, kind: BackupKind, label: Option<&str>) -> BackupReque
         store: "steam".into(),
         registry: None,
         slot: None,
+        while_playing: false,
     }
 }
 
@@ -339,6 +340,7 @@ fn compact_converts_full_archives_and_they_still_restore() {
             fingerprint: None,
             slot: None,
             slot_name: None,
+            while_playing: false,
         },
         &s,
         &mut |_, _| {},
@@ -369,6 +371,7 @@ fn entry_at(slot: &str, hours_ago: i64, now: DateTime<Utc>) -> BackupEntry {
         fingerprint: String::new(),
         machine: "PC".into(),
         slot: slot.into(),
+        while_playing: false,
     }
 }
 
@@ -446,4 +449,117 @@ fn thinning_leaves_protected_versions_and_counts_each_save_apart() {
     pinned.pinned = true;
     let entries = vec![entry_at("main", 1, now), entry_at("other", 2, now), entry_at("main", 3, now), pinned];
     assert_eq!(thin(&entries, 1, now), vec!["main-3".to_string()]);
+}
+
+#[test]
+fn two_openings_of_one_folder_never_lose_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Vault");
+    let vault = Vault::open(&root).unwrap();
+    let ids: Vec<String> = (0..8).map(|i| backup_in(&vault, dir.path(), &format!("v{i}"), None).id).collect();
+    let slots: Vec<Slot> = (0..8).map(|i| vault.create_slot(KEY, &format!("Save {i}")).unwrap()).collect();
+    std::thread::scope(|s| {
+        for i in 0..8 {
+            let (root, id, slot) = (&root, &ids[i], &slots[i].id);
+            s.spawn(move || Vault::open(root).unwrap().set_label(id, Some(format!("Label {i}"))).unwrap());
+            s.spawn(move || Vault::open(root).unwrap().set_pinned(id, true).unwrap());
+            s.spawn(move || Vault::open(root).unwrap().rename_slot(KEY, slot, &format!("Renamed {i}")).unwrap());
+            s.spawn(move || Vault::open(root).unwrap().create_slot(KEY, &format!("Extra {i}")).unwrap());
+            s.spawn(move || Vault::open(root).unwrap().record_session(KEY, Utc::now(), Utc::now()).unwrap());
+        }
+    });
+    let list = vault.list().unwrap();
+    let state = vault.slots(KEY).unwrap();
+    assert_eq!(state.slots.len(), 17);
+    for i in 0..8 {
+        let e = list.iter().find(|e| e.id == ids[i]).unwrap();
+        assert_eq!((e.label.clone(), e.pinned), (Some(format!("Label {i}")), true));
+        assert_eq!(state.slots.iter().find(|s| s.id == slots[i].id).unwrap().name, format!("Renamed {i}"));
+    }
+}
+
+#[test]
+fn names_and_marks_survive_when_their_files_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "one", None);
+    // A folder in the file's place reads as an error, like a file another program holds.
+    for file in ["index.json", "slots.json"] {
+        let p = vault.root.join(file);
+        let _ = fs::remove_file(&p);
+        fs::create_dir(&p).unwrap();
+        assert!(vault.create_slot(KEY, "New").is_err(), "{file}");
+        assert!(p.is_dir(), "{file} was replaced");
+        fs::remove_dir(&p).unwrap();
+    }
+}
+
+fn playing_at(minutes_ago: i64, now: DateTime<Utc>) -> BackupEntry {
+    let mut e = entry_at("main", 0, now);
+    e.id = format!("playing-{minutes_ago}");
+    e.created = now - Duration::minutes(minutes_ago);
+    e.while_playing = true;
+    e
+}
+
+#[test]
+fn thinning_counts_backups_made_while_playing_apart() {
+    let now = Utc::now();
+    let mut entries: Vec<BackupEntry> = (1..=10).map(|i| playing_at(i * 15, now)).collect();
+    entries.extend((3..8).map(|h| entry_at("main", h, now)));
+    entries.sort_by(|a, b| b.created.cmp(&a.created));
+    let dropped = thin(&entries, 5, now);
+    assert_eq!(dropped, ["playing-75", "playing-90", "playing-105", "playing-120", "playing-135", "playing-150"]);
+
+    let mut kept = playing_at(500, now);
+    kept.pinned = true;
+    entries.push(kept);
+    assert!(!thin(&entries, 5, now).contains(&"playing-500".to_string()));
+    assert!(thin(&[playing_at(9000, now)], 0, now).is_empty(), "the newest backup of a save stays");
+}
+
+#[test]
+fn index_from_0_8_loads_without_the_flag() {
+    let mut v = serde_json::to_value(entry_at("main", 1, Utc::now())).unwrap();
+    v.as_object_mut().unwrap().remove("whilePlaying").unwrap();
+    assert!(!serde_json::from_value::<BackupEntry>(v).unwrap().while_playing);
+}
+
+#[test]
+fn backup_is_dropped_when_files_change_during_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let file = dir.path().join("saves/Game/slot.sav");
+    let s = saves(dir.path(), "one");
+    let again = || {
+        let mut s = SaveSet::default();
+        s.add_dir("<winAppData>/Game", &dir.path().join("saves/Game"));
+        s
+    };
+    let r = BackupRequest { while_playing: true, ..req(&s, BackupKind::Scheduled, None) };
+    let changed = vault.backup_steady(r, &again, &mut |_, _| fs::write(&file, "two").unwrap()).unwrap();
+    assert!(changed.is_none());
+    assert!(vault.list().unwrap().is_empty());
+
+    let s = again();
+    let r = BackupRequest { while_playing: true, ..req(&s, BackupKind::Scheduled, None) };
+    let e = vault.backup_steady(r, &again, &mut |_, _| {}).unwrap().unwrap();
+    assert!(e.while_playing);
+    // Also after the list is rebuilt from the backup files.
+    fs::remove_file(vault.root.join("index.json")).unwrap();
+    assert!(vault.list().unwrap()[0].while_playing);
+}
+
+#[test]
+fn what_a_session_ended_with_counts_as_a_normal_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    for text in ["one", "two"] {
+        let s = saves(dir.path(), text);
+        vault.backup(BackupRequest { while_playing: true, ..req(&s, BackupKind::Scheduled, None) }, &mut |_, _| {}).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    vault.keep_last_of_session(KEY).unwrap();
+    let flags: Vec<bool> = vault.list().unwrap().iter().map(|e| e.while_playing).collect();
+    assert_eq!(flags, [false, true]);
 }

@@ -24,6 +24,7 @@ fn meta() -> ArchiveMeta {
         fingerprint: None,
         slot: None,
         slot_name: None,
+        while_playing: false,
     }
 }
 

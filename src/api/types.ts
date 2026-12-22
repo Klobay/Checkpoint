@@ -123,6 +123,8 @@ export interface BackupEntry {
   machine: string;
   /** The save (slot) this backup belongs to. */
   slot: string;
+  /** Made while the game was running. */
+  whilePlaying: boolean;
 }
 
 /** One of a game's named saves. Its current state is its newest backup. */
@@ -236,6 +238,8 @@ export interface Settings {
   vaultDir: string | null;
   scanRoots: string[];
   scheduleHours: number | null;
+  /** Also back up every so many minutes while a game runs. Only with a schedule. */
+  playBackupMinutes: number | null;
   retention: number;
   downloadArt: boolean;
   /** Folder the Backup page last saved a backup file to. */

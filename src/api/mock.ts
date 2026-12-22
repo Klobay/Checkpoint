@@ -216,6 +216,7 @@ const games: GameView[] = seeds.map((s) => {
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
       slot: (s.title === 'Elden Ring' && i === 1) || (s.title === "Baldur's Gate 3" && i === 3) ? 'mid' : 'main',
+      whilePlaying: i === 0 && s.title === 'Hades',
     }),
   );
   return {
@@ -346,6 +347,7 @@ let settings: Settings = {
   vaultDir: null,
   scanRoots: ['G:\\Games'],
   scheduleHours: 6,
+  playBackupMinutes: 15,
   retention: 5,
   downloadArt: true,
   backupDir: null,
@@ -554,6 +556,7 @@ export function createMockApi(): Api {
       fingerprint: 'fp',
       machine: 'DESKTOP-ANA',
       slot: slotsOf(key).active,
+      whilePlaying: false,
     };
     backups = [e, ...backups];
     g.status = 'protected';
@@ -1045,6 +1048,7 @@ export function createMockApi(): Api {
           fingerprint: 'fp2',
           machine: 'DESKTOP-ANA',
           slot: slot.id,
+          whilePlaying: false,
         },
         ...backups,
       ];
@@ -1117,6 +1121,7 @@ export function createMockApi(): Api {
           fingerprint: 'fp3',
           machine: 'DESKTOP-ANA',
           slot: id,
+          whilePlaying: false,
         },
         ...backups,
       ];

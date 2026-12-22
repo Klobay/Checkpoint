@@ -223,10 +223,14 @@ pub async fn apply_restore(app: AppHandle, state: S<'_>, plan: RestorePlan, safe
     let r = blocking(move || {
         let vault = st.vault()?;
         let title = plan.game.title.clone();
+        st.not_while_running(&plan.game.key, "restore")?;
+        let w = st.working();
         let out = restore::apply(&plan, &vault, st.platform.as_ref(), safety, &mut |d, t| {
             emit_progress(&a, "restore", d, t.max(1), &title)
         })
         .map_err(|e| e.to_string())?;
+        st.settle(&plan.game.key);
+        drop(w);
         match &out.failed {
             None => st.activity(
                 ActivityKind::Restore,
@@ -236,7 +240,6 @@ pub async fn apply_restore(app: AppHandle, state: S<'_>, plan: RestorePlan, safe
             ),
             Some(err) => st.activity(ActivityKind::Error, &format!("Restore of {title} stopped"), err, false),
         }
-        st.settle(&plan.game.key);
         st.scan(&a);
         Ok(out)
     })
@@ -251,11 +254,17 @@ pub async fn undo_restore(app: AppHandle, state: S<'_>, outcome: RestoreOutcome)
     let a = app.clone();
     let r = blocking(move || {
         let vault = st.vault()?;
-        restore::undo(&outcome, &vault, st.platform.as_ref()).map_err(|e| e.to_string())?;
-        st.activity(ActivityKind::Restore, "Restore undone", "Your previous saves are back.", true);
-        if let Some(key) = outcome.safety_backup.as_ref().map(|b| b.game_key.clone()) {
-            st.settle(&key);
+        let key = outcome.safety_backup.as_ref().map(|b| b.game_key.clone());
+        if let Some(key) = &key {
+            st.not_while_running(key, "undo the restore")?;
         }
+        let w = st.working();
+        restore::undo(&outcome, &vault, st.platform.as_ref()).map_err(|e| e.to_string())?;
+        if let Some(key) = &key {
+            st.settle(key);
+        }
+        drop(w);
+        st.activity(ActivityKind::Restore, "Restore undone", "Your previous saves are back.", true);
         st.scan(&a);
         Ok(())
     })
