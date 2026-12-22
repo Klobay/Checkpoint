@@ -319,6 +319,6 @@ mod platform {
 
     pub fn resume_all() {}
     pub fn start(_state: Arc<AppState>) {
-        let _ = (&CLOSING, &CONSOLE, &NOT_BEFORE, std::mem::size_of::<Frozen>());
+        let _ = (&CLOSING, &CONSOLE, &NOT_BEFORE, std::mem::size_of::<Frozen>(), crate::overlay::is_open());
     }
 }

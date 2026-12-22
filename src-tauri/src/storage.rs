@@ -37,7 +37,7 @@ pub async fn storage_report(state: State<'_, Arc<AppState>>) -> R<StorageReport>
 pub async fn free_up_space(app: AppHandle, state: State<'_, Arc<AppState>>) -> R<u64> {
     let st = state.inner().clone();
     let r = tauri::async_runtime::spawn_blocking(move || {
-        let _w = st.work.lock().unwrap();
+        let _w = st.working();
         let freed = st.vault()?.free_up_space(st.settings().retention).map_err(|e| e.to_string())?;
         st.activity(ActivityKind::Backup, "Old backups cleaned up", &format!("{} freed", human_size(freed)), true);
         Ok(freed)
@@ -60,7 +60,7 @@ pub fn carry_over(app: AppHandle, state: Arc<AppState>) {
         for e in list {
             // One version at a time, so backups and restores don't wait for all of it,
             // and a version deleted meanwhile isn't written back.
-            let _w = state.work.lock().unwrap();
+            let _w = state.working();
             if e.path.is_file() && archive::convert_to_stored(&e.path, &objects).unwrap_or(false) {
                 converted += 1;
             }
@@ -68,7 +68,7 @@ pub fn carry_over(app: AppHandle, state: Arc<AppState>) {
         if converted == 0 {
             return;
         }
-        let _w = state.work.lock().unwrap();
+        let _w = state.working();
         let _ = vault.gc();
         let freed = before.saturating_sub(vault.usage().unwrap_or(before));
         state.activity(

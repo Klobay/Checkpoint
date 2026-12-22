@@ -35,6 +35,9 @@ pub struct Found {
 pub struct Asset {
     pub name: String,
     pub browser_download_url: String,
+    /// `sha256:<hex>`, worked out by GitHub when the file was uploaded.
+    #[serde(default)]
+    pub digest: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +80,19 @@ fn portable() -> bool {
         .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
         .collect();
     !is_installed_at(&exe, &dirs)
+}
+
+/// Whether the downloaded `bytes` are the file GitHub has.
+pub fn verify(bytes: &[u8], digest: Option<&str>) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let expected = digest.and_then(|d| d.trim().strip_prefix("sha256:")).ok_or(
+        "This update can't be checked, so it wasn't installed. Download it from the releases page.",
+    )?;
+    if hex::encode(Sha256::digest(bytes)).eq_ignore_ascii_case(expected.trim()) {
+        Ok(())
+    } else {
+        Err("The update didn't download correctly, so it wasn't installed. Try again.".into())
+    }
 }
 
 fn client() -> Result<reqwest::Client, String> {
@@ -161,9 +177,15 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         bytes.extend_from_slice(&chunk);
         let _ = app.emit("update-progress", UpdateProgress { done: bytes.len() as u64, total });
     }
+    verify(&bytes, asset.digest.as_deref())?;
     let path = std::env::temp_dir().join(&asset.name);
     tokio::fs::write(&path, &bytes).await.map_err(|e| failed(e.to_string()))?;
 
+    // Setup ends a Checkpoint that is still running: finish a backup or switch first.
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || drop(crate::quit::when_idle(&state.work, crate::quit::PATIENCE)))
+        .await
+        .map_err(|e| e.to_string())?;
     // The same flags the Tauri updater uses: /P passive (progress only), /UPDATE update in place,
     // /R start Checkpoint again when done.
     std::process::Command::new(&path)
@@ -205,7 +227,7 @@ mod tests {
             published_at: Some("2026-12-19T10:00:00Z".into()),
             assets: assets
                 .iter()
-                .map(|n| Asset { name: n.to_string(), browser_download_url: format!("https://example.invalid/{n}") })
+                .map(|n| Asset { name: n.to_string(), browser_download_url: format!("https://example.invalid/{n}"), digest: None })
                 .collect(),
         }
     }
@@ -242,6 +264,19 @@ mod tests {
     fn release_without_installer_still_shows_the_update() {
         let f = newer(release("v0.3.0", &["notes.txt"]), &v("0.2.0"), false).unwrap();
         assert!(f.installer.is_none());
+    }
+
+    #[test]
+    fn only_the_file_github_has_is_installed() {
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(verify(b"abc", Some(&format!("sha256:{abc}"))), Ok(()));
+        assert_eq!(verify(b"abc", Some(&format!("sha256:{}", abc.to_uppercase()))), Ok(()));
+        let wrong = verify(b"abd", Some(&format!("sha256:{abc}"))).unwrap_err();
+        assert_eq!(wrong, "The update didn't download correctly, so it wasn't installed. Try again.");
+        for digest in [None, Some("md5:900150983cd24fb0d6963f7d28e17f72"), Some(abc)] {
+            let unchecked = verify(b"abc", digest).unwrap_err();
+            assert_eq!(unchecked, "This update can't be checked, so it wasn't installed. Download it from the releases page.");
+        }
     }
 
     #[test]

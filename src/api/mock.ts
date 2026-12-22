@@ -341,6 +341,7 @@ function shotSvg(name: string) {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+let autostart = false;
 let settings: Settings = {
   vaultDir: null,
   scanRoots: ['G:\\Games'],
@@ -1127,6 +1128,23 @@ export function createMockApi(): Api {
     },
     async startupArchive() {
       return null;
+    },
+    onOpenArchive() {
+      return () => {};
+    },
+    async startedHidden() {
+      return false;
+    },
+    onMainShown() {
+      return () => {};
+    },
+    async getAutostart() {
+      return autostart;
+    },
+    async setAutostart(on) {
+      autostart = on;
+      if (on) settings = { ...settings, tray: true };
+      return autostart;
     },
     artUrl(key) {
       const g = games.find((x) => x.key === key);

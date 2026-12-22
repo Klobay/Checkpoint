@@ -41,6 +41,7 @@ export function SettingsScreen() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [autostart, setAutostart] = useState(false);
   const [removed, setRemoved] = useState<RemovedGame[]>([]);
   const { update, setUpdate } = useApp();
   const [checkingApp, setCheckingApp] = useState(false);
@@ -92,10 +93,20 @@ export function SettingsScreen() {
   useEffect(() => {
     api.appInfo().then(setInfo);
     api.listRemoved().then(setRemoved);
+    api.getAutostart().then(setAutostart, () => {});
   }, [api]);
   useEffect(() => {
     if (!consoleMode) api.getSettings().then(setS);
   }, [api, consoleMode]);
+
+  const toggleAutostart = async (on: boolean) => {
+    try {
+      setAutostart(await api.setAutostart(on));
+      setS(await api.getSettings());
+    } catch (e) {
+      toast({ tone: 'danger', title: 'Setting not saved', detail: errorText(e) });
+    }
+  };
 
   const bringBack = async (r: RemovedGame) => {
     try {
@@ -250,6 +261,13 @@ export function SettingsScreen() {
           onChange={(v) => save({ ...s, tray: v })}
           label="Keep running in the tray"
           hint="Closing the window hides it, so scheduled backups keep running."
+        />
+        <Switch
+          id="autostart"
+          checked={autostart}
+          onChange={toggleAutostart}
+          label="Start with Windows"
+          hint="Checkpoint starts in the tray, so your games are backed up without opening it."
         />
       </Section>
 

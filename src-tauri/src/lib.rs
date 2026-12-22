@@ -1,6 +1,8 @@
 //! Checkpoint desktop shell.
 
+mod args;
 mod art;
+mod autostart;
 mod commands;
 mod extras;
 mod focus;
@@ -14,6 +16,7 @@ mod sessions;
 mod overlay;
 mod pause;
 mod play;
+mod quit;
 mod state;
 mod updates;
 
@@ -21,7 +24,7 @@ use std::sync::Arc;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 use state::AppState;
 
@@ -30,6 +33,27 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        let _ = app.emit("main-shown", ());
+    }
+}
+
+/// The window is still hidden: Windows started Checkpoint in the tray.
+#[tauri::command]
+fn started_hidden(app: tauri::AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|w| !w.is_visible().unwrap_or(true))
+}
+
+/// Checkpoint was started again while this one runs: this one answers for it.
+fn started_again(app: &tauri::AppHandle, args: &[String]) {
+    if args::asks_to_quit(args) {
+        return quit::quit(app);
+    }
+    if args::starts_in_tray(args) {
+        return;
+    }
+    show_main(app);
+    if let Some(file) = args::archive_arg(args) {
+        let _ = app.emit_to("main", "open-archive", file);
     }
 }
 
@@ -40,11 +64,17 @@ pub fn run() {
         pause::release();
         previous_hook(info);
     }));
+    let own_args = args::own();
     tauri::Builder::default()
+        // First, so a second copy ends before it touches anything.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| started_again(app, &args)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(updates::Pending::default())
-        .setup(|app| {
+        .setup(move |app| {
+            if args::asks_to_quit(&own_args) {
+                std::process::exit(0); // Nothing was running.
+            }
             let data_dir = app.path().app_data_dir()?;
             extras::init_pictures(app.path().picture_dir().ok());
             let state = Arc::new(AppState::new(data_dir));
@@ -72,7 +102,7 @@ pub fn run() {
                             let _ = tauri::Emitter::emit(&a, "library-updated", ());
                         });
                     }
-                    "quit" => app.exit(0),
+                    "quit" => quit::quit(app),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -88,6 +118,9 @@ pub fn run() {
             pause::start(state.clone());
             overlay::start(app.handle().clone(), &state.settings());
             scheduler::start(app.handle().clone(), state);
+            if !args::starts_in_tray(&own_args) {
+                show_main(app.handle());
+            }
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("art", |ctx, request, responder| {
@@ -113,7 +146,7 @@ pub fn run() {
                     let _ = window.hide();
                 } else {
                     api.prevent_close();
-                    window.app_handle().exit(0);
+                    quit::quit(window.app_handle());
                 }
             }
         })
@@ -160,6 +193,9 @@ pub fn run() {
             commands::app_info,
             commands::update_manifest,
             commands::startup_archive,
+            started_hidden,
+            autostart::get_autostart,
+            autostart::set_autostart,
             saves::list_saves,
             play::play_game,
             play::stop_game,

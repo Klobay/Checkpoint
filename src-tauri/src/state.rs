@@ -83,13 +83,14 @@ impl AppState {
             sessions: Mutex::new(Default::default()),
             play_pending: Mutex::new(None),
             cloud_watch: Mutex::new(Default::default()),
-            startup_archive: Mutex::new(
-                std::env::args_os()
-                    .skip(1)
-                    .map(PathBuf::from)
-                    .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("checkpoint")) && p.is_file()),
-            ),
+            startup_archive: Mutex::new(crate::args::archive_arg(&crate::args::own())),
         }
+    }
+
+    /// Hold this while reading or writing saves and backups. Work that crashed before
+    /// doesn't stop later work.
+    pub fn working(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.work.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn manifest(&self) -> Arc<ManifestData> {
@@ -174,7 +175,7 @@ impl AppState {
     }
 
     pub fn scan(&self, app: &AppHandle) -> LibraryPayload {
-        let _w = self.work.lock().unwrap();
+        let _w = self.working();
         let m = self.manifest();
         let settings = self.settings();
         let custom = self.store.load_custom();
@@ -252,7 +253,7 @@ impl AppState {
         let game = self.find_scanned(key).ok_or_else(|| "This game is no longer in the library. Scan again.".to_string())?;
         let vault = self.vault()?;
         {
-            let _w = self.work.lock().unwrap();
+            let _w = self.working();
             let saves = self.fresh_saves(&game);
             if saves.is_empty() {
                 return Ok(None);
@@ -285,7 +286,7 @@ impl AppState {
         let vault = self.vault()?;
         // Hold the work lock while reading the files too, so a backup never sees a
         // save folder halfway through a switch.
-        let _w = self.work.lock().unwrap();
+        let _w = self.working();
         // Refresh file list right before backing up so the archive matches the disk.
         let saves = self.fresh_saves(&game);
         let title = game.info.title.clone();

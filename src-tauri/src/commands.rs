@@ -88,7 +88,7 @@ pub async fn set_backup_pinned(app: AppHandle, state: S<'_>, id: String, pinned:
 pub async fn delete_backup(app: AppHandle, state: S<'_>, id: String) -> R<()> {
     let st = state.inner().clone();
     let r = blocking(move || {
-        let _w = st.work.lock().unwrap();
+        let _w = st.working();
         let v = st.vault()?;
         let e = v.get(&id).map_err(|e| e.to_string())?;
         v.delete(&id).map_err(|e| e.to_string())?;

@@ -414,6 +414,14 @@ export interface Api {
   onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
+  /** A backup file was opened while Checkpoint was already running. */
+  onOpenArchive(cb: (path: string) => void): () => void;
+  /** Windows started Checkpoint in the tray and its window hasn't been opened yet. */
+  startedHidden(): Promise<boolean>;
+  onMainShown(cb: () => void): () => void;
+  /** Whether Windows starts Checkpoint when you sign in. */
+  getAutostart(): Promise<boolean>;
+  setAutostart(on: boolean): Promise<boolean>;
   listSaves(gameKey: string): Promise<SaveView[]>;
   createSave(gameKey: string, name: string, source: SaveSource): Promise<{ id: string; name: string; created: string }>;
   renameSave(gameKey: string, saveId: string, name: string): Promise<void>;
