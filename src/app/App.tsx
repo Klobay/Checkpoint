@@ -103,6 +103,7 @@ export function App() {
             <motion.main
               key={route === 'game' ? `game-${selectedKey}` : route}
               className="screen"
+              onScroll={(e) => e.currentTarget.toggleAttribute('data-scrolled', e.currentTarget.scrollTop > 4)}
               style={{ zIndex: route === 'game' ? 2 : 1 }}
               custom={t}
               variants={screenVariants}

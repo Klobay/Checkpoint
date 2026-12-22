@@ -14,8 +14,10 @@ kbd {
   border-radius: 5px;
   border: 1px solid var(--border-strong);
   border-bottom-width: 2px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
   color: var(--text-2);
   background: var(--surface);
 }
@@ -354,6 +356,10 @@ kbd {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+/* Relative dates ("yesterday") stand on their own here. */
+.facts dd::first-letter {
+  text-transform: uppercase;
+}
 .facts-inline {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
@@ -511,8 +517,11 @@ kbd {
   align-items: baseline;
   font-weight: 500;
 }
-.backup-when .mono {
-  font-size: 11px;
+.backup-when > span:first-child::first-letter {
+  text-transform: uppercase;
+}
+.backup-when .backup-date {
+  font-size: 12px;
   font-weight: 400;
 }
 .backup-label {
@@ -834,7 +843,7 @@ kbd {
   gap: 1px;
   font-size: 12px;
 }
-.plan-when .mono {
+.plan-when .tabular {
   font-size: 11px;
 }
 
@@ -1043,6 +1052,9 @@ kbd {
   gap: 14px;
   align-content: start;
 }
+.settings-body > .btn {
+  justify-self: start;
+}
 .settings-note {
   margin: 0;
   color: var(--text-3);
@@ -1209,6 +1221,8 @@ kbd {
 .playing-marker {
   color: var(--orange);
   flex: none;
+  font-size: 12px;
+  font-weight: 600;
 }
 .save-meta {
   font-size: 12.5px;
@@ -1423,6 +1437,10 @@ kbd {
 .game-facts .facts {
   margin: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* An odd last fact fills its row instead of leaving an empty cell. */
+.game-facts .facts > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .game-facts .locations {
   margin-top: 0;
@@ -1649,9 +1667,20 @@ kbd {
   bottom: 16px;
   z-index: 2;
   display: grid;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The list fades out behind the dock instead of showing around it. */
+.backup-dock::before {
+  content: '';
+  position: absolute;
+  /* Down past the page's own bottom padding, to the window's edge. */
+  inset: -28px -4px -60px;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent 0, var(--bg) 40px);
+  pointer-events: none;
 }
 .pick-result {
+  margin-bottom: 10px;
   padding: 14px 16px;
   border: 1px solid var(--glass-line);
   border-radius: var(--r-lg);
@@ -1706,7 +1735,7 @@ kbd {
   align-self: center;
 }
 
-/* Floats over the list at the bottom of the page. */
+/* Floats over the list at the bottom of the page: one card with the folder above the button. */
 .backup-bar {
   display: flex;
   align-items: center;
@@ -1714,10 +1743,8 @@ kbd {
   gap: 20px;
   padding: 12px 12px 12px 16px;
   border: 1px solid var(--glass-line);
-  border-radius: var(--r-lg);
-  background: var(--glass-strong);
-  backdrop-filter: blur(var(--blur));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--elevated);
 }
 .backup-bar-summary {
   font-size: 13.5px;
@@ -1909,17 +1936,16 @@ kbd {
   font-size: 13.5px;
 }
 
-/* Where the Backup page saves its file. Sits just above the floating bar. */
+/* Where the Backup page saves its file: the top half of the floating card. */
 .backup-dest {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 6px 6px 16px;
   border: 1px solid var(--glass-line);
-  border-radius: var(--r-md);
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: blur(var(--blur));
-  backdrop-filter: blur(var(--blur));
+  border-bottom: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--surface);
   font-size: 13px;
 }
 .backup-dest-label {

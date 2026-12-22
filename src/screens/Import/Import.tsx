@@ -17,7 +17,7 @@ export function Import() {
   const start = (paths: string[]) => {
     const archive = paths.find((p) => p.toLowerCase().endsWith('.checkpoint'));
     if (!archive) {
-      toast({ tone: 'danger', title: 'That’s not a Checkpoint archive', detail: 'Drop a file that ends in .checkpoint.' });
+      toast({ tone: 'danger', title: 'That’s not a Checkpoint file', detail: 'Drop a file that ends in .checkpoint.' });
       return;
     }
     if (paths.length > 1) toast({ tone: 'info', title: 'One archive at a time', detail: `Starting with ${archive.split(/[\\/]/).pop()}` });
@@ -80,9 +80,9 @@ export function Import() {
         transition={{ duration: 0.16 }}
       >
         <span className="dropzone-icon">{over ? <Upload size={26} /> : <FileArchive size={26} />}</span>
-        <span className="dropzone-title">{over ? 'Drop to inspect the archive' : 'Drop a .checkpoint file here'}</span>
+        <span className="dropzone-title">{over ? 'Drop to check the file' : 'Drop a .checkpoint file here'}</span>
         <span className="dropzone-sub">
-          A single game or a backup file from the Backup page. Checkpoint checks every file and shows exactly what will change before anything is written.
+          A backup of one game, or a backup file with many. Checkpoint checks every file and shows exactly what will change before anything is written.
         </span>
         <span className="btn btn-secondary dropzone-btn">
           <FolderSearch size={16} />
@@ -93,7 +93,7 @@ export function Import() {
       <section className="import-steps" aria-label="How restoring works">
         <ol>
           <li>
-            <strong>Identify.</strong> The archive is matched to a game in your library, even if it came from a different store.
+            <strong>Identify.</strong> The file is matched to a game in your library, even if it came from a different store.
           </li>
           <li>
             <strong>Locate.</strong> Save folders are found on this PC; you can pick another folder for any of them.
@@ -114,7 +114,7 @@ export function Import() {
             <motion.div className="recent-row" key={e.id} {...stagger(i)}>
               <span className={`dot ${e.ok ? 'dot-success' : 'dot-danger'}`} />
               <span className="truncate">{e.title}</span>
-              <span className="mono faint truncate" title={e.detail}>
+              <span className="faint truncate" title={e.detail}>
                 {e.ok ? e.detail : errorText(e.detail)}
               </span>
               <span className="faint">{formatRelative(e.at)}</span>
@@ -123,7 +123,7 @@ export function Import() {
         </section>
       )}
       <div className="sr-only" aria-live="polite">
-        {over ? 'Release to inspect the archive' : ''}
+        {over ? 'Release to check the file' : ''}
       </div>
     </div>
   );

@@ -32,13 +32,13 @@ export function PlanTable({ plan }: { plan: RestorePlan }) {
             </span>
             <span role="cell" className="plan-when">
               <span>{formatDateTime(i.archiveModified)}</span>
-              <span className="faint mono">{formatBytes(i.archiveSize)}</span>
+              <span className="faint tabular">{formatBytes(i.archiveSize)}</span>
             </span>
             <span role="cell" className="plan-when">
               {i.diskModified ? (
                 <>
                   <span className={i.status === 'diskNewer' ? 'tone-warning' : ''}>{formatDateTime(i.diskModified)}</span>
-                  <span className="faint mono">{i.diskSize !== null ? formatBytes(i.diskSize) : ''}</span>
+                  <span className="faint tabular">{i.diskSize !== null ? formatBytes(i.diskSize) : ''}</span>
                 </>
               ) : (
                 <span className="faint">—</span>

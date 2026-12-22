@@ -37,9 +37,9 @@ Use neutral black/charcoal surfaces. Do not introduce brown, bronze, beige, warm
 
 Use two distinct roles:
 
-- **Retro display:** `Press Start 2P` (or a similarly restrained retro display face). Use only for the app wordmark, occasional page titles, small section markers, or tiny decorative labels. Keep it sparse; avoid long text in this font.
+- **Retro display:** `Press Start 2P`. Only for the CHECKPOINT wordmark. Tags, labels and initials on missing covers use Inter: pixel type is hard to read at small sizes.
 - **Modern interface:** `Inter` for navigation, body copy, buttons, forms, tables, dialogs, and all functional UI.
-- Optional technical detail: `JetBrains Mono` for file paths, timestamps, hashes, and technical metadata.
+- `JetBrains Mono` only for file paths and raw error text. Dates, sizes and key names use Inter, with tabular figures where numbers line up.
 
 The retro font is an accent, not the main UI font. Never use it for paragraphs, button labels, dense navigation, or small unreadable text.
 
@@ -54,6 +54,10 @@ The retro font is an accent, not the main UI font. Never use it for paragraphs, 
 - Buttons should be modern, clear, and consistent. Primary actions use orange; secondary actions use dark neutral surfaces.
 - Keep status indicators compact and readable.
 - Use icons consistently and avoid decorative icon clutter.
+- Labels are in sentence case, never all capitals.
+- Buttons are as wide as their label; they don't stretch across a row.
+- A page's content fades out under the window row as it scrolls, and lists fade out behind a floating bar. Nothing is cut mid-line.
+- Every page works at the smallest window (1024×680), and the overlay on a 1280×720 screen.
 
 ## Signature game library
 

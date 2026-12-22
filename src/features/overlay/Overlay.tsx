@@ -115,7 +115,8 @@ function OverlayPanel({ close, fx, settings }: { close(restoreFocus?: boolean): 
   useEffect(() => {
     const t = window.setTimeout(focusFirst, 60);
     return () => window.clearTimeout(t);
-  }, [focusFirst, current?.key]);
+    // The library can arrive after the overlay opens: Play shows up then and takes the focus.
+  }, [focusFirst, current?.key, lib === null]);
 
   const backUp = async (g: GameView) => {
     if (backingUp.has(g.key)) return;

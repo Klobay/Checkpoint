@@ -420,10 +420,10 @@ select.input {
   opacity: 0;
 }
 .cover-monogram {
-  font-family: var(--font-display);
-  font-size: clamp(8px, 14cqi, 28px);
+  font-size: clamp(11px, 24cqi, 56px);
+  font-weight: 700;
   color: var(--text-3);
-  letter-spacing: 0.04em;
+  letter-spacing: -0.02em;
   transition: opacity var(--t-med) var(--ease);
 }
 
@@ -459,7 +459,7 @@ select.input {
   padding: 20px 20px 4px 24px;
 }
 .dialog-head .marker {
-  margin-bottom: 10px;
+  margin-bottom: 4px;
 }
 .dialog-head h2 {
   margin: 0;
@@ -550,9 +550,6 @@ select.input {
   margin: 0;
   max-width: 380px;
   overflow-wrap: anywhere;
-}
-.empty .marker {
-  margin-bottom: 6px;
 }
 
 /* ---------- Progress button: button, then bar, then a drawn check ---------- */
@@ -734,10 +731,8 @@ select.input {
 .whats-new-group h3 {
   margin: 0 0 8px;
   color: var(--orange);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .whats-new-group ul {
   display: grid;

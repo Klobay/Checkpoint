@@ -107,7 +107,7 @@ export function PlayButton({ game, primary = false }: { game: GameView; primary?
     <>
       <Button
         variant={primary ? 'primary' : 'secondary'}
-        icon={game.running ? <Square size={14} fill="currentColor" /> : <Play size={16} />}
+        icon={game.running ? <Square size={14} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
         onClick={p.run}
         loading={p.busy}
         disabled={p.waiting}

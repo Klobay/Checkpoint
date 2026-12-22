@@ -292,7 +292,7 @@ export function RestoreWizard() {
   }
 
   return (
-    <Dialog open={open} onClose={close} title={title} marker="RESTORE" width={780} footer={footer} locked={step === 'running'}>
+    <Dialog open={open} onClose={close} title={title} marker="Restore" width={780} footer={footer} locked={step === 'running'}>
       <Stepper step={step} skipIdentify={skipIdentify} />
 
       {error && (
@@ -312,8 +312,8 @@ export function RestoreWizard() {
           {step === 'identify' &&
             (loading && !preview ? (
               <div className="wizard-loading">
-                <ProgressBar value={null} label="Reading archive" />
-                <span className="faint">Reading the archive and checking every file…</span>
+                <ProgressBar value={null} label="Reading the backup file" />
+                <span className="faint">Reading the backup file and checking every file…</span>
               </div>
             ) : (
               preview && (
@@ -325,7 +325,7 @@ export function RestoreWizard() {
                   <div className="identify-body">
                     <h3>{preview.title}</h3>
                     <div className="faint">
-                      Backed up on <span className="mono">{preview.machine}</span> · {formatDateTime(preview.created)}
+                      Backed up on {preview.machine} · {formatDateTime(preview.created)}
                     </div>
                     {preview.label && <div className="identify-label">“{preview.label}”</div>}
                     <div className="identify-facts">
@@ -384,8 +384,7 @@ export function RestoreWizard() {
             ) : (
               <div className="destination">
                 <p className="muted">
-                  {plan.label ? `“${plan.label}” · ` : ''}Backup from {formatRelative(plan.created)} on <span className="mono">{plan.sourceMachine}</span>.
-                  Files go here:
+                  {plan.label ? `“${plan.label}” · ` : ''}Backup from {formatRelative(plan.created)} on {plan.sourceMachine}. Files go here:
                 </p>
                 {plan.roots.map((r, i) => (
                   <div key={i} className={`dest-row${r.target ? '' : ' is-missing'}`}>
@@ -459,7 +458,7 @@ export function RestoreWizard() {
             <div className="running">
               <div className="running-label">
                 <span>Restoring {plan?.game.title}</span>
-                <span className="mono faint">{progress?.op === 'restore' ? `${progress.done} / ${progress.total}` : ''}</span>
+                <span className="tabular faint">{progress?.op === 'restore' ? `${progress.done} / ${progress.total}` : ''}</span>
               </div>
               <span className="faint">Backing up the current files, then writing each file safely. Don't start the game yet.</span>
             </div>

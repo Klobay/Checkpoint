@@ -68,12 +68,12 @@ export function SaveCard({ save, history, expanded, switching, disabled, disable
           <AnimatePresence initial={false}>
             {save.active && (
               <motion.span
-                className="marker playing-marker"
+                className="playing-marker"
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1, transition: { duration: dur.med, ease } }}
                 exit={{ opacity: 0, transition: { duration: dur.fast } }}
               >
-                PLAYING NOW
+                Playing now
               </motion.span>
             )}
           </AnimatePresence>
