@@ -43,3 +43,4 @@ pub mod launch;
 pub mod playtime;
 pub mod hotkey;
 pub mod pause;
+pub mod pad_report;

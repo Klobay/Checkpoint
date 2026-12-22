@@ -311,6 +311,7 @@ mod platform {
     use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
     use std::time::{Duration, Instant};
 
+    use checkpoint_core::hotkey::HoldGate;
     use tauri::AppHandle;
 
     use super::{Area, Capture, Frame};
@@ -321,7 +322,6 @@ mod platform {
     const WM_APP_RELOAD: u32 = 0x8001;
     const PM_NOREMOVE: u32 = 0;
     const HOTKEY_ID: i32 = 0xC0DE;
-    const HOLD: Duration = Duration::from_millis(350);
     const POLL: Duration = Duration::from_millis(40);
     const RETRY: Duration = Duration::from_secs(2);
     const SRCCOPY: u32 = 0x00CC_0020;
@@ -525,7 +525,7 @@ mod platform {
                 || stick(g.thumb_rx)
                 || stick(g.thumb_ry)
         });
-        pad || RELEASE_KEYS.iter().any(|&vk| unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0)
+        pad || raw_pads::held().iter().any(|(_, b)| *b != 0) || RELEASE_KEYS.iter().any(|&vk| unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0)
     }
 
     pub fn wait_for_release(limit: Duration) {
@@ -616,48 +616,201 @@ mod platform {
                 }
             }
         });
+        std::thread::spawn(raw_pads::listen);
         std::thread::spawn(move || {
             let mut connected = [true; 4];
             let mut next_try = [Instant::now(); 4];
-            let mut held_since: [Option<Instant>; 4] = [None; 4];
-            let mut fired = [false; 4];
+            let mut gate = HoldGate::default();
+            let mut raw_before: Vec<u32> = Vec::new();
             loop {
                 std::thread::sleep(POLL);
                 let c = super::config();
                 let Some(mask) = c.pad.filter(|_| c.enabled) else {
-                    held_since = [None; 4];
-                    fired = [false; 4];
+                    gate = HoldGate::default();
                     std::thread::sleep(RETRY);
                     continue;
                 };
                 let now = Instant::now();
+                let mut fired = false;
                 for i in 0..4 {
                     if !connected[i] && now < next_try[i] {
                         continue;
                     }
                     let mut state = State::default();
-                    let ok = unsafe { XInputGetState(i as u32, &mut state) } == 0;
-                    connected[i] = ok;
-                    if !ok {
+                    connected[i] = unsafe { XInputGetState(i as u32, &mut state) } == 0;
+                    if connected[i] {
+                        fired |= gate.update(i as u32, state.gamepad.buttons, mask, now);
+                    } else {
                         next_try[i] = now + RETRY;
-                        held_since[i] = None;
-                        fired[i] = false;
-                        continue;
+                        gate.forget(i as u32);
                     }
-                    if state.gamepad.buttons & mask != mask {
-                        held_since[i] = None;
-                        fired[i] = false;
-                        continue;
-                    }
-                    let since = *held_since[i].get_or_insert(now);
-                    if !fired[i] && now.duration_since(since) >= HOLD {
-                        fired[i] = true;
-                        let handle = app.clone();
-                        let _ = app.run_on_main_thread(move || super::toggle(&handle));
-                    }
+                }
+                // Read from what each controller last sent: over Bluetooth, a button that
+                // stays held may not send anything new.
+                let raw = raw_pads::held();
+                for (id, buttons) in &raw {
+                    fired |= gate.update(*id, *buttons, mask, now);
+                }
+                for id in raw_before.iter().filter(|id| !raw.iter().any(|(r, _)| r == *id)) {
+                    gate.forget(*id);
+                }
+                raw_before = raw.into_iter().map(|(id, _)| id).collect();
+                if fired {
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || super::toggle(&handle));
                 }
             }
         });
+    }
+
+    /// PlayStation controllers, which XInput doesn't know. Raw Input delivers what they send
+    /// also while a game is in front.
+    mod raw_pads {
+        use std::collections::HashMap;
+        use std::ffi::c_void;
+        use std::sync::{LazyLock, Mutex};
+
+        use checkpoint_core::pad_report::{buttons, SONY};
+
+        use super::Msg;
+
+        const HWND_MESSAGE: isize = -3;
+        const WM_INPUT_DEVICE_CHANGE: u32 = 0x00FE;
+        const WM_INPUT: u32 = 0x00FF;
+        const GIDC_REMOVAL: usize = 2;
+        const RIDEV_INPUTSINK: u32 = 0x0100;
+        const RIDEV_DEVNOTIFY: u32 = 0x2000;
+        const RID_INPUT: u32 = 0x1000_0003;
+        const RIDI_DEVICEINFO: u32 = 0x2000_000B;
+        const RIM_TYPEHID: u32 = 2;
+        const GENERIC_DESKTOP: u16 = 1;
+        const JOYSTICK: u16 = 4;
+        const GAMEPAD: u16 = 5;
+        /// Keeps these ids apart from XInput's 0 to 3.
+        const RAW: u32 = 0x8000_0000;
+
+        struct Pad {
+            pid: u16,
+            buttons: u16,
+        }
+
+        /// By device handle; `None` for controllers that aren't PlayStation ones.
+        static PADS: LazyLock<Mutex<HashMap<isize, Option<Pad>>>> = LazyLock::new(Default::default);
+
+        #[repr(C)]
+        struct RawInputDevice {
+            usage_page: u16,
+            usage: u16,
+            flags: u32,
+            target: isize,
+        }
+
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        struct Header {
+            kind: u32,
+            size: u32,
+            device: isize,
+            wparam: usize,
+        }
+
+        #[repr(C)]
+        #[derive(Default)]
+        struct DeviceInfo {
+            size: u32,
+            kind: u32,
+            vendor: u32,
+            product: u32,
+            version: u32,
+            usage_page: u16,
+            usage: u16,
+            /// The mouse and keyboard variants of this structure are longer.
+            rest: [u32; 2],
+        }
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn CreateWindowExW(
+                ex_style: u32, class: *const u16, name: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: isize, menu: isize,
+                instance: isize, param: *const c_void,
+            ) -> isize;
+            fn RegisterRawInputDevices(devices: *const RawInputDevice, count: u32, size: u32) -> i32;
+            fn GetRawInputData(input: isize, command: u32, data: *mut c_void, size: *mut u32, header: u32) -> u32;
+            fn GetRawInputDeviceInfoW(device: isize, command: u32, data: *mut c_void, size: *mut u32) -> u32;
+            fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
+            fn DispatchMessageW(msg: *const Msg) -> isize;
+        }
+
+        fn info(device: isize) -> Option<DeviceInfo> {
+            let mut size = std::mem::size_of::<DeviceInfo>() as u32;
+            let mut info = DeviceInfo { size, ..Default::default() };
+            let n = unsafe { GetRawInputDeviceInfoW(device, RIDI_DEVICEINFO, &mut info as *mut DeviceInfo as *mut c_void, &mut size) };
+            (n != u32::MAX && n != 0 && info.kind == RIM_TYPEHID).then_some(info)
+        }
+
+        /// The id and held buttons of every PlayStation controller.
+        pub fn held() -> Vec<(u32, u16)> {
+            let pads = PADS.lock().unwrap();
+            pads.iter().filter_map(|(device, pad)| pad.as_ref().map(|p| (RAW | *device as u32, p.buttons))).collect()
+        }
+
+        fn read(input: isize, buffer: &mut Vec<u64>) {
+            let head = std::mem::size_of::<Header>();
+            let mut size = 0u32;
+            unsafe {
+                if GetRawInputData(input, RID_INPUT, std::ptr::null_mut(), &mut size, head as u32) != 0 || (size as usize) < head + 8 {
+                    return;
+                }
+                buffer.resize((size as usize).div_ceil(8), 0);
+                if GetRawInputData(input, RID_INPUT, buffer.as_mut_ptr() as *mut c_void, &mut size, head as u32) != size {
+                    return;
+                }
+            }
+            let bytes = unsafe { std::slice::from_raw_parts(buffer.as_ptr() as *const u8, size as usize) };
+            let header = unsafe { *(buffer.as_ptr() as *const Header) };
+            if header.kind != RIM_TYPEHID {
+                return;
+            }
+            let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+            let (len, count) = (word(head), word(head + 4));
+            let reports = &bytes[head + 8..];
+            let mut pads = PADS.lock().unwrap();
+            let pad = pads.entry(header.device).or_insert_with(|| {
+                info(header.device).filter(|i| i.vendor == SONY as u32).map(|i| Pad { pid: i.product as u16, buttons: 0 })
+            });
+            if let (Some(pad), true) = (pad, len > 0) {
+                for report in reports.chunks_exact(len).take(count) {
+                    if let Some(b) = buttons(SONY, pad.pid, report) {
+                        pad.buttons = b;
+                    }
+                }
+            }
+        }
+
+        pub fn listen() {
+            let class: Vec<u16> = "Static\0".encode_utf16().collect();
+            unsafe {
+                let hwnd = CreateWindowExW(0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE, 0, 0, std::ptr::null());
+                if hwnd == 0 {
+                    return;
+                }
+                let device = |usage| RawInputDevice { usage_page: GENERIC_DESKTOP, usage, flags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, target: hwnd };
+                let devices = [device(JOYSTICK), device(GAMEPAD)];
+                if RegisterRawInputDevices(devices.as_ptr(), 2, std::mem::size_of::<RawInputDevice>() as u32) == 0 {
+                    return;
+                }
+                let mut buffer = Vec::new();
+                let mut msg: Msg = std::mem::zeroed();
+                while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+                    if msg.message == WM_INPUT {
+                        read(msg.lparam, &mut buffer);
+                    } else if msg.message == WM_INPUT_DEVICE_CHANGE && msg.wparam == GIDC_REMOVAL {
+                        PADS.lock().unwrap().remove(&msg.lparam);
+                    }
+                    DispatchMessageW(&msg);
+                }
+            }
+        }
     }
 }
 

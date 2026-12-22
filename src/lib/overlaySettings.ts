@@ -3,10 +3,10 @@ import type { PadCombo } from '../api';
 export const PAD_COMBOS: PadCombo[] = ['view+menu', 'view+lb', 'view+rb', 'lb+rb', 'off'];
 
 const PAD_LABELS: Record<PadCombo, string> = {
-  'view+menu': 'View + Menu',
-  'view+lb': 'View + LB',
-  'view+rb': 'View + RB',
-  'lb+rb': 'LB + RB',
+  'view+menu': 'View + Menu (Create + Options)',
+  'view+lb': 'View + LB (Create + L1)',
+  'view+rb': 'View + RB (Create + R1)',
+  'lb+rb': 'LB + RB (L1 + R1)',
   off: 'Off',
 };
 

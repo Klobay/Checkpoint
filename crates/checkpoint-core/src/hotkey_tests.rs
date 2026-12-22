@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use super::*;
 
 #[test]
@@ -25,4 +27,44 @@ fn knows_the_controller_combos() {
     assert_eq!(pad_combo("view+menu"), Some(PAD_VIEW | PAD_MENU));
     assert_eq!(pad_combo("lb+rb"), Some(PAD_LB | PAD_RB));
     assert_eq!(pad_combo("off"), None);
+}
+
+fn at(start: Instant, ms: u64) -> Instant {
+    start + Duration::from_millis(ms)
+}
+
+#[test]
+fn a_hold_fires_once_until_it_is_released() {
+    let (mask, t) = (PAD_VIEW | PAD_MENU, Instant::now());
+    let mut gate = HoldGate::default();
+    assert!(!gate.update(0, mask, mask, t));
+    assert!(!gate.update(0, mask, mask, at(t, 349)));
+    assert!(gate.update(0, mask, mask, at(t, 350)));
+    assert!(!gate.update(0, mask, mask, at(t, 5000)));
+    assert!(!gate.update(0, PAD_VIEW, mask, at(t, 5100)));
+    assert!(!gate.update(0, mask | PAD_LB, mask, at(t, 5200)));
+    assert!(gate.update(0, mask | PAD_LB, mask, at(t, 5550)));
+}
+
+#[test]
+fn one_controller_seen_twice_fires_once() {
+    // Steam shows a PlayStation controller as an Xbox one too.
+    let (mask, t) = (PAD_VIEW | PAD_MENU, Instant::now());
+    let mut gate = HoldGate::default();
+    gate.update(0, mask, mask, t);
+    gate.update(100, mask, mask, at(t, 20));
+    assert!(gate.update(0, mask, mask, at(t, 360)));
+    for ms in [380, 1000, 1200, 3000] {
+        assert!(!gate.update(100, mask, mask, at(t, ms)), "{ms}");
+    }
+}
+
+#[test]
+fn a_controller_that_disconnects_starts_over() {
+    let (mask, t) = (PAD_VIEW | PAD_MENU, Instant::now());
+    let mut gate = HoldGate::default();
+    gate.update(3, mask, mask, t);
+    gate.forget(3);
+    assert!(!gate.update(3, mask, mask, at(t, 400)));
+    assert!(gate.update(3, mask, mask, at(t, 750)));
 }
