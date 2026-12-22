@@ -193,6 +193,7 @@ pub async fn inspect_archive(state: S<'_>, path: PathBuf) -> R<ImportPreview> {
 pub async fn import_archive(app: AppHandle, state: S<'_>, path: PathBuf) -> R<BackupEntry> {
     let st = state.inner().clone();
     let r = blocking(move || {
+        let _w = st.working();
         let e = st.vault()?.import(&path).map_err(|e| e.to_string())?;
         st.activity(ActivityKind::Import, &format!("{} archive imported", e.title), &path.to_string_lossy(), true);
         Ok(e)

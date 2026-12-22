@@ -55,8 +55,9 @@ pub fn handled(args: &[String], context: impl FnOnce() -> tauri::Context) -> boo
     let here = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
     match step {
         Step::HandOver(rest) => {
-            let code = run_uninstaller(&here, &rest.join(" ")).ok().flatten().unwrap_or(1);
-            std::process::exit(code);
+            // Not waited for: it can only remove Checkpoint.exe once this has ended.
+            let started = uninstaller(&here, &rest.join(" ")).spawn();
+            std::process::exit(if started.is_ok() { 0 } else { 1 });
         }
         Step::Copy => {
             if open_copy(&here).is_err() {
@@ -83,8 +84,8 @@ fn open_copy(installed: &Path) -> std::io::Result<()> {
     Command::new(copy).arg(FLAG).arg(installed).current_dir(temp_dir()).spawn().map(|_| ())
 }
 
-/// Run the plain uninstaller with `line`, wait, and return its exit code.
-fn run_uninstaller(dir: &Path, line: &str) -> std::io::Result<Option<i32>> {
+/// The plain uninstaller with `line` as its arguments.
+fn uninstaller(dir: &Path, line: &str) -> Command {
     let mut cmd = Command::new(dir.join(UNINSTALLER));
     // NSIS wants `_?=` last and without quotes, even with spaces in the path.
     #[cfg(windows)]
@@ -94,10 +95,19 @@ fn run_uninstaller(dir: &Path, line: &str) -> std::io::Result<Option<i32>> {
     }
     #[cfg(not(windows))]
     cmd.args(line.split(' '));
-    Ok(cmd.status()?.code())
+    cmd
 }
 
 struct Installed(PathBuf);
+
+/// Folders with backups, read once when the window opens: the settings that name them may be
+/// deleted later.
+struct Backups {
+    /// The backups folder and the second place.
+    shown: Vec<PathBuf>,
+    /// Those, and where backup files were saved to. Never deleted.
+    keep: Vec<PathBuf>,
+}
 
 fn window(dir: PathBuf, mut context: tauri::Context) {
     let config = context.config_mut();
@@ -106,6 +116,7 @@ fn window(dir: PathBuf, mut context: tauri::Context) {
     tauri::Builder::default()
         .manage(Installed(dir))
         .setup(|app| {
+            app.manage(backup_folders(app.handle()));
             WebviewWindowBuilder::new(app, "uninstall", WebviewUrl::default())
                 .title("Uninstall Checkpoint")
                 .inner_size(520.0, 360.0)
@@ -129,15 +140,13 @@ fn data_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
     [app.path().data_dir(), app.path().local_data_dir()].into_iter().flatten().map(|d| d.join(IDENTIFIER)).collect()
 }
 
-/// Every folder with backups in it: the backups folder, the second place and where
-/// backup files were saved to.
-fn backup_folders(app: &tauri::AppHandle) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let Some(data) = data_dirs(app).into_iter().next() else { return (vec![], vec![]) };
+fn backup_folders(app: &tauri::AppHandle) -> Backups {
+    let Some(data) = data_dirs(app).into_iter().next() else { return Backups { shown: vec![], keep: vec![] } };
     let settings = AppStore::new(data.clone()).load_settings();
     let main = crate::state::vault_dir_in(checkpoint_core::platform::current().as_ref(), &data, &settings);
     let shown: Vec<PathBuf> = std::iter::once(main).chain(settings.second_dir).collect();
     let keep = shown.iter().cloned().chain(settings.backup_dir).collect();
-    (shown, keep)
+    Backups { shown, keep }
 }
 
 #[derive(Serialize)]
@@ -148,13 +157,13 @@ struct UninstallInfo {
 }
 
 #[tauri::command]
-fn uninstall_info(app: tauri::AppHandle) -> UninstallInfo {
-    UninstallInfo { backups: backup_folders(&app).0.into_iter().filter(|d| d.is_dir()).collect() }
+fn uninstall_info(backups: State<'_, Backups>) -> UninstallInfo {
+    UninstallInfo { backups: backups.shown.iter().filter(|d| d.is_dir()).cloned().collect() }
 }
 
 #[tauri::command]
-fn open_backups(app: tauri::AppHandle) {
-    if let Some(dir) = uninstall_info(app).backups.first() {
+fn open_backups(backups: State<'_, Backups>) {
+    if let Some(dir) = uninstall_info(backups).backups.first() {
         let _ = Command::new("explorer").arg(dir).spawn();
     }
 }
@@ -188,8 +197,8 @@ fn remove(dir: &Path) -> Result<(), String> {
         return Err("The files Windows needs to remove Checkpoint are missing. Install Checkpoint again, then uninstall it.".into());
     }
     // `_?=` makes it stay in place, so its end can be waited for; it then can't delete itself.
-    match run_uninstaller(dir, &format!("/S _?={}", dir.display())) {
-        Ok(Some(0)) if !exe.is_file() => {}
+    match uninstaller(dir, &format!("/S _?={}", dir.display())).status() {
+        Ok(code) if code.success() && !exe.is_file() => {}
         Ok(_) => return Err("Windows couldn't remove all of Checkpoint's files. Close programs that use them, then try again.".into()),
         Err(e) => return Err(format!("The uninstaller couldn't start. Restart your PC, then try again. Details: {e}")),
     }
@@ -200,10 +209,10 @@ fn remove(dir: &Path) -> Result<(), String> {
 
 /// Delete Checkpoint's settings, playtime and favorites. Returns false when some stayed.
 fn remove_data(app: &tauri::AppHandle) -> bool {
-    let (_, keep) = backup_folders(app);
+    let backups = app.state::<Backups>();
     let mut all = true;
     for dir in data_dirs(app) {
-        for path in removable(&dir, &keep) {
+        for path in removable(&dir, &backups.keep) {
             let done = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
             all &= done.is_ok();
         }

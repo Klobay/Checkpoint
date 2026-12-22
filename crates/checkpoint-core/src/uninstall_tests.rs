@@ -32,3 +32,14 @@ fn nothing_is_removable_when_the_data_is_inside_a_backups_folder() {
     assert!(removable(&data, &[data.clone()]).is_empty());
     assert!(removable(&dir.path().join("missing"), &[]).is_empty());
 }
+
+#[test]
+fn a_folder_with_backups_stays_even_when_no_setting_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    fs::create_dir_all(data.join("old place/hades")).unwrap();
+    fs::write(data.join("old place/hades/2026-12-01.CHECKPOINT"), "x").unwrap();
+    fs::write(data.join("one.checkpoint"), "x").unwrap();
+    fs::write(data.join("settings.json"), "{}").unwrap();
+    assert_eq!(names(removable(&data, &[])), ["settings.json"]);
+}

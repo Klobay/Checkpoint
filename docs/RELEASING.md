@@ -41,6 +41,8 @@ Commit the version change whenever you like (`git commit -am "Release 0.2.0"`, t
 
 - The tag must be the version with a `v` in front, and the installer's name must end in
   `-setup.exe`. `npm run release` names it that way.
+- Upload the setup file itself to the release. From 0.9.0 the app compares each download with the
+  SHA-256 checksum GitHub shows for the file, and refuses one that differs or has none.
 - The portable `.exe` can't replace itself. It shows the update with a **Download** button that
   opens the release page.
 - The repository must stay public: the app reads releases without signing in to GitHub.
@@ -53,8 +55,11 @@ Commit the version change whenever you like (`git commit -am "Release 0.2.0"`, t
 that carries the standard Tauri installer and runs it silently. It installs to
 `%LOCALAPPDATA%\Checkpoint` unless the person picks another folder, and makes Start menu and
 desktop shortcuts. When an installed copy starts it to update (`/UPDATE`), it shows only the
-update progress, and Checkpoint opens again when it's done. Uninstalling still uses the standard
-uninstaller from Windows Settings › Apps.
+update progress, and Checkpoint opens again when it's done.
+
+The uninstall window is part of Checkpoint itself: `Checkpoint.exe --uninstall`, which
+`src-tauri/installer-hooks.nsh` registers with Windows. It runs the standard `uninstall.exe`
+silently. To work on its look, run `npm run dev` and open `http://localhost:1420/?uninstall`.
 
 To work on its look in a browser, run `npm run dev:installer` and open `http://localhost:1430`
 (add `?update` or `?fail` to see those screens).
