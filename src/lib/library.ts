@@ -24,8 +24,7 @@ export function hasLauncher(games: GameView[], launcher: Launcher): boolean {
 
 export function filterGames(games: GameView[], launcher: Launcher, query: string): GameView[] {
   const q = query.trim().toLowerCase();
-  const shown = (g: GameView) =>
-    launcher === 'all' || (launcher === 'installed' ? g.installed : launcher === 'favorites' ? g.favorite : g.store === launcher);
+  const shown = (g: GameView) => launcher === 'all' || (launcher === 'installed' ? g.installed : launcher === 'favorites' ? g.favorite : g.store === launcher);
   const list = games.filter((g) => shown(g) && (!q || g.title.toLowerCase().includes(q)));
   return [...list.filter((g) => g.favorite), ...list.filter((g) => !g.favorite)];
 }
@@ -52,4 +51,34 @@ export function notifications(games: GameView[], cleared: ClearedNotices = {}) {
   const backup = shown.filter((g) => g.status === 'changed' || g.status === 'neverBackedUp');
   const restore = shown.filter((g) => g.status === 'restorable');
   return { review, backup, restore, count: review.length + backup.length + restore.length };
+}
+
+export type SortBy = 'recent' | 'name' | 'played' | 'size';
+
+export const SORTS: { value: SortBy; label: string }[] = [
+  { value: 'recent', label: 'Recently played' },
+  { value: 'name', label: 'Name' },
+  { value: 'played', label: 'Most played' },
+  { value: 'size', label: 'Largest saves' },
+];
+
+export const toSortBy = (v: string | null): SortBy => SORTS.find((s) => s.value === v)?.value ?? 'name';
+
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const time = (t: string | null) => (t ? new Date(t).getTime() : 0);
+
+/** When a game was last used: played, or its saves changed. 0: never seen. */
+export const lastUsed = (g: GameView) => Math.max(time(g.lastPlayed), time(g.lastModified));
+
+const VALUE: Record<SortBy, (g: GameView) => number> = {
+  recent: lastUsed,
+  name: () => 0,
+  played: (g) => g.playtimeSecs,
+  size: (g) => g.size,
+};
+
+/** A sorted copy. Games without a value come last, by name. */
+export function sortGames(games: GameView[], by: SortBy): GameView[] {
+  const value = VALUE[by];
+  return [...games].sort((a, b) => value(b) - value(a) || byName.compare(a.title, b.title));
 }

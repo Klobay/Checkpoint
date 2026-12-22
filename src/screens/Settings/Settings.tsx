@@ -11,6 +11,7 @@ import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { UpdateDot } from '../../components/UpdateDot';
+import { SecondPlace } from './SecondPlace';
 import { Storage } from './Storage';
 import { ShortcutField } from './ShortcutField';
 import { PAD_COMBOS, padComboLabel } from '../../lib/overlaySettings';
@@ -223,6 +224,7 @@ export function SettingsScreen() {
         )}
         <p className="settings-note">Existing backups stay in the old folder. To bring them along, move everything in it, including the objects folder.</p>
         <Storage />
+        <SecondPlace onChange={setS} />
       </Section>
 
       <Section title="Automatic backups" desc="Checkpoint backs up games whose saves changed. It runs while the app is open or in the tray.">

@@ -23,6 +23,8 @@ pub const ACTIVITY_CAP: usize = 500;
 pub struct Settings {
     /// `None` = `<Documents>\Checkpoint\Vault`.
     pub vault_dir: Option<PathBuf>,
+    /// Every backup is also copied to this folder (see [`crate::second_place`]).
+    pub second_dir: Option<PathBuf>,
     /// Extra folders to scan for games installed outside launchers.
     pub scan_roots: Vec<PathBuf>,
     /// Scheduled backup interval; `None` = off.
@@ -64,6 +66,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             vault_dir: None,
+            second_dir: None,
             scan_roots: vec![],
             schedule_hours: Some(6),
             play_backup_minutes: Some(15),

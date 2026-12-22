@@ -105,7 +105,11 @@ impl AppState {
     }
 
     pub fn vault_dir(&self) -> PathBuf {
-        self.settings().vault_dir.unwrap_or_else(|| {
+        self.vault_dir_of(&self.settings())
+    }
+
+    pub fn vault_dir_of(&self, settings: &Settings) -> PathBuf {
+        settings.vault_dir.clone().unwrap_or_else(|| {
             self.platform
                 .base_context()
                 .documents

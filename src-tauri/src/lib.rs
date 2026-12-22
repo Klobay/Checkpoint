@@ -12,6 +12,7 @@ mod autocheck;
 mod batch;
 mod saves;
 mod scheduler;
+mod second_place;
 mod sessions;
 mod overlay;
 mod pause;
@@ -116,6 +117,7 @@ pub fn run() {
             storage::carry_over(app.handle().clone(), state.clone());
             sessions::start(app.handle().clone(), state.clone());
             pause::start(state.clone());
+            second_place::start(app.handle().clone(), state.clone());
             overlay::start(app.handle().clone(), &state.settings());
             scheduler::start(app.handle().clone(), state);
             if !args::starts_in_tray(&own_args) {
@@ -162,6 +164,9 @@ pub fn run() {
             commands::export_backup,
             storage::storage_report,
             storage::free_up_space,
+            second_place::second_place_status,
+            second_place::set_second_place,
+            second_place::copy_to_second_place,
             commands::inspect_archive,
             commands::import_archive,
             commands::plan_restore,

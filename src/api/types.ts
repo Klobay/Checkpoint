@@ -105,6 +105,18 @@ export interface LibraryPayload {
   vaultError: string | null;
 }
 
+export interface SecondPlaceStatus {
+  dir: string;
+  /** The drive is connected. */
+  available: boolean;
+  copying: boolean;
+  waiting: number;
+  lastCopied: string | null;
+  error: string | null;
+  /** Both folders are on one drive. */
+  sameDrive: boolean;
+}
+
 export type BackupKind = 'manual' | 'scheduled' | 'safety' | 'imported';
 
 export interface BackupEntry {
@@ -236,6 +248,8 @@ export interface RemovedGame {
 
 export interface Settings {
   vaultDir: string | null;
+  /** Every backup is also copied here; changed with `setSecondPlace`. */
+  secondDir: string | null;
   scanRoots: string[];
   scheduleHours: number | null;
   /** Also back up every so many minutes while a game runs. Only with a schedule. */
@@ -463,6 +477,12 @@ export interface Api {
   getPlaytime(): Promise<Playtime>;
   setFavorite(gameKey: string, favorite: boolean): Promise<void>;
   /** Pause this game behind Checkpoint or not; null follows the setting. */
+  /** How the second backup place is doing; null when there is none. */
+  secondPlaceStatus(): Promise<SecondPlaceStatus | null>;
+  /** Use a folder in `picked`, or stop using the second place. Deletes nothing. */
+  setSecondPlace(picked: string | null): Promise<Settings>;
+  copyToSecondPlace(): Promise<void>;
+  onSecondPlace(cb: () => void): () => void;
   setGamePause(gameKey: string, pause: boolean | null): Promise<void>;
   /** Console mode opened or closed: games are only paused behind it while it's on. */
   setConsoleMode(on: boolean): void;

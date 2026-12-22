@@ -86,6 +86,23 @@ impl ObjectStore {
         Ok((hash, size))
     }
 
+    /// Whether the object is here. It then counts as just used, so a cleanup leaves it.
+    pub fn keep(&self, hash: &str) -> bool {
+        let path = self.path(hash);
+        let here = path.is_file();
+        if here {
+            touch(&path);
+        }
+        here
+    }
+
+    /// Whether the object can be read and holds what its name says.
+    pub fn is_intact(&self, hash: &str) -> bool {
+        let Ok(mut input) = self.open(hash) else { return false };
+        let mut hasher = Sha256::new();
+        io::copy(&mut input, &mut hasher).is_ok() && hex::encode(hasher.finalize()).eq_ignore_ascii_case(hash)
+    }
+
     /// The contents of an object, decompressed. Callers check the hash themselves.
     pub fn open(&self, hash: &str) -> Result<Box<dyn Read>> {
         let path = self.path(hash);

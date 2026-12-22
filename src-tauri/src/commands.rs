@@ -506,6 +506,14 @@ pub async fn save_settings(app: AppHandle, state: S<'_>, settings: Settings) -> 
         s.retention = s.retention.clamp(1, 100);
         let mut current = st.settings.lock().unwrap();
         s.last_seen_version = current.last_seen_version.clone();
+        // Set by its own command.
+        s.second_dir = current.second_dir.clone();
+        if let (Some(second), true) = (&s.second_dir, current.vault_dir != s.vault_dir) {
+            let first = st.vault_dir_of(&s);
+            if checkpoint_core::second_place::overlap(&first, second) {
+                return Err("Pick a folder outside your second place, or stop using the second place first.".into());
+            }
+        }
         let rescan = current.vault_dir != s.vault_dir || current.scan_roots != s.scan_roots || current.download_art != s.download_art;
         st.store.save_settings(&s).map_err(|e| e.to_string())?;
         *current = s.clone();

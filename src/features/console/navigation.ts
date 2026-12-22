@@ -1,4 +1,5 @@
 import type { GameView, PadCombo } from '../../api';
+import { lastUsed } from '../../lib/library';
 
 /** Which buttons the hints show. */
 export type Pad = 'xbox' | 'playstation';
@@ -18,9 +19,6 @@ export type Action = 'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 'x' | 'y' | 
 export function glyphFamily(id: string): Pad {
   return /054c|dualsense|dualshock|playstation/i.test(id) ? 'playstation' : 'xbox';
 }
-
-const time = (s: string | null | undefined) => (s ? Date.parse(s) : 0);
-const lastUsed = (g: GameView) => Math.max(time(g.lastPlayed), time(g.lastModified));
 
 /** The games a tab shows. Recent: played or saved at some point, newest first. */
 export function tabGames(games: GameView[], tab: ConsoleTab): GameView[] {

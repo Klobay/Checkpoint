@@ -114,6 +114,7 @@ pub fn load_from_vault(vault_dir: &Path, path: &Path) -> Result<AppBackup> {
 pub fn apply(current: &Settings, current_custom: &[CustomGame], backup: &AppBackup) -> (Settings, Vec<CustomGame>) {
     let settings = Settings {
         vault_dir: current.vault_dir.clone(),
+        second_dir: current.second_dir.clone(),
         manifest_checked: current.manifest_checked,
         manifest_etag: current.manifest_etag.clone(),
         last_seen_version: current.last_seen_version.clone(),

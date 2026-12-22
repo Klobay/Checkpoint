@@ -147,7 +147,7 @@ pub struct SwitchMark {
     pub played: bool,
 }
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 struct GameSlots {
     active: Option<String>,
     slots: Vec<Slot>,
@@ -906,6 +906,74 @@ impl Vault {
     /// Move a backup into another save.
     pub fn assign_slot(&self, backup_id: &str, slot: &str) -> Result<BackupEntry> {
         self.edit(backup_id, |e| e.slot = slot.to_string())
+    }
+
+    /// The backup's file within this folder.
+    pub(crate) fn relative(&self, e: &BackupEntry) -> Option<PathBuf> {
+        e.path.strip_prefix(&self.root).ok().map(Path::to_path_buf)
+    }
+
+    /// Put a copy of `from`'s backup `entry` here, `file` being its archive. The files it
+    /// lists must be here already.
+    pub(crate) fn add_copy(&self, from: &Vault, entry: &BackupEntry, mut file: std::fs::File) -> Result<()> {
+        let rel = from.relative(entry).ok_or_else(|| Error::msg("That backup is in another folder."))?;
+        let dest = self.root.join(rel);
+        std::fs::create_dir_all(dest.parent().unwrap_or(&self.root))?;
+        let tmp = dest.with_extension("checkpoint.partial");
+        let mut out = std::fs::File::create(&tmp)?;
+        std::io::copy(&mut file, &mut out)?;
+        out.sync_all()?;
+        drop(out);
+        let _g = self.locked();
+        std::fs::rename(&tmp, &dest)?;
+        let mut idx = self.load_index()?;
+        idx.entries.retain(|e| e.path != dest);
+        idx.entries.push(BackupEntry { path: dest, ..entry.clone() });
+        idx.entries.sort_by(|a, b| b.created.cmp(&a.created));
+        self.save_index(&idx)
+    }
+
+    /// Take over labels, kept-forever marks and save names from `from` for what both hold.
+    /// Backups and saves that are only here stay as they are.
+    pub(crate) fn follow(&self, from: &Vault) -> Result<()> {
+        let theirs = from.list()?;
+        let names = from.all_slots(&theirs);
+        let by_file: HashMap<PathBuf, &BackupEntry> = theirs.iter().filter_map(|e| Some((from.relative(e)?, e))).collect();
+
+        let _g = self.locked();
+        let mut idx = self.sync()?;
+        let mut changed = false;
+        for e in &mut idx.entries {
+            let Some(t) = self.relative(e).and_then(|p| by_file.get(&p).copied()) else { continue };
+            let new = BackupEntry { path: e.path.clone(), ..t.clone() };
+            if *e != new {
+                *e = new;
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_index(&idx)?;
+        }
+
+        let mut file = self.load_slots()?;
+        let mut changed = false;
+        for (key, state) in names {
+            let mine = file.games.entry(key).or_default();
+            let before = mine.clone();
+            for slot in state.slots {
+                match mine.slots.iter_mut().find(|s| s.id == slot.id) {
+                    Some(s) => *s = slot,
+                    None => mine.slots.push(slot),
+                }
+            }
+            mine.active = Some(state.active);
+            mine.cloud_replaced = state.cloud_replaced;
+            changed |= *mine != before;
+        }
+        if changed {
+            write_json(&self.root.join(SLOTS), &file)?;
+        }
+        Ok(())
     }
 
     /// Total bytes used by the history: version archives plus stored files.

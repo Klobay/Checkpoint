@@ -1,5 +1,6 @@
 // In-memory backend for browser previews and UI tests. Never used inside the app.
 import type {
+  SecondPlaceStatus,
   RemovedGame,
   UpdateInfo,
   UpdateProgress,
@@ -343,7 +344,20 @@ function shotSvg(name: string) {
 }
 
 let autostart = false;
+let second: SecondPlaceStatus | null = null;
+const secondSubs = new Set<() => void>();
+const copySecond = () => {
+  if (!second) return;
+  const tick = (waiting: number) => {
+    if (!second) return;
+    second = { ...second, waiting, copying: waiting > 0, lastCopied: waiting ? second.lastCopied : new Date().toISOString() };
+    secondSubs.forEach((f) => f());
+    if (waiting) window.setTimeout(() => tick(waiting - 1), 120);
+  };
+  tick(24);
+};
 let settings: Settings = {
+  secondDir: null,
   vaultDir: null,
   scanRoots: ['G:\\Games'],
   scheduleHours: 6,
@@ -1324,6 +1338,32 @@ export function createMockApi(): Api {
     },
     async getPlaytime() {
       return structuredClone(playtime);
+    },
+    async secondPlaceStatus() {
+      return second;
+    },
+    async setSecondPlace(picked) {
+      settings = { ...settings, secondDir: picked && `${picked}\\Checkpoint backups` };
+      second = settings.secondDir
+        ? {
+            dir: settings.secondDir,
+            available: true,
+            copying: false,
+            waiting: 0,
+            lastCopied: null,
+            error: null,
+            sameDrive: settings.secondDir.startsWith('C:'),
+          }
+        : null;
+      copySecond();
+      return settings;
+    },
+    async copyToSecondPlace() {
+      copySecond();
+    },
+    onSecondPlace(cb) {
+      secondSubs.add(cb);
+      return () => secondSubs.delete(cb);
     },
     async setGamePause(key, pause) {
       const g = games.find((x) => x.key === key);

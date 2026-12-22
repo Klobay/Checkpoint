@@ -29,6 +29,7 @@ pub mod platform;
 pub mod archive;
 pub mod vault;
 pub mod restore;
+pub mod second_place;
 pub mod library;
 pub mod objects;
 pub mod switch;

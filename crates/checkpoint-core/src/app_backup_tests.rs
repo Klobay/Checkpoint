@@ -80,6 +80,7 @@ fn apply_keeps_what_belongs_to_this_pc() {
     let now = Utc::now();
     let current = Settings {
         vault_dir: Some("D:/Vault".into()),
+        second_dir: Some("F:/Copy".into()),
         manifest_checked: Some(now),
         manifest_etag: Some("abc".into()),
         retention: 3,
@@ -93,6 +94,7 @@ fn apply_keeps_what_belongs_to_this_pc() {
     b.settings.tray = true;
     let (s, _) = apply(&current, &[], &b);
     assert_eq!(s.vault_dir, Some(PathBuf::from("D:/Vault")));
+    assert_eq!(s.second_dir, Some(PathBuf::from("F:/Copy")));
     assert_eq!(s.manifest_checked, Some(now));
     assert_eq!(s.manifest_etag.as_deref(), Some("abc"));
     assert_eq!(s.retention, 7);
