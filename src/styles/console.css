@@ -149,6 +149,8 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
+  /* Covers fade out under the tabs instead of being cut. */
+  mask-image: linear-gradient(180deg, transparent 0, #000 36px);
 }
 .console-home-scroll::-webkit-scrollbar {
   display: none;
@@ -380,7 +382,7 @@
   inset: 0;
 }
 .console-game-body .console-meta {
-  margin: 0 0 14px;
+  margin: 14px 0;
 }
 .console-play {
   display: inline-flex;
@@ -654,12 +656,15 @@
   height: 24px;
   border-radius: 50%;
   background: #f5f5f5;
-  transition: transform var(--t-med) var(--ease);
+  transition:
+    transform var(--t-med) var(--ease),
+    background-color var(--t-med) var(--ease);
 }
 .console-switch.is-on {
   background: var(--orange);
 }
 .console-switch.is-on span {
+  background: var(--on-orange);
   transform: translateX(22px);
 }
 .console-volume {

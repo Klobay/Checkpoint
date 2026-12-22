@@ -137,7 +137,7 @@ export function SettingsScreen() {
 
   const pickVault = async () => {
     const dir = await api.pickFolder('Choose a folder for your backups');
-    if (dir) save({ ...s, vaultDir: dir }, 'History folder changed');
+    if (dir) save({ ...s, vaultDir: dir }, 'Backups folder changed');
   };
   const addRoot = async () => {
     const dir = await api.pickFolder('Choose a folder that contains games');

@@ -74,7 +74,6 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
       onClose={onClose}
       locked={saving}
       title={`Add a save to ${game.title}`}
-      marker="NEW SAVE"
       width={560}
       footer={
         <>

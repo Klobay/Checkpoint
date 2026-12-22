@@ -68,7 +68,6 @@ export function AddGameDialog() {
       open={!!addGame}
       onClose={close}
       title={attach ? `Add a save folder to ${addGame?.title}` : 'Add a game'}
-      marker="MANUAL"
       width={560}
       footer={
         <>

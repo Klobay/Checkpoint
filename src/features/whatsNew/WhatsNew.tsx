@@ -52,7 +52,6 @@ export function WhatsNew({ ready }: { ready: boolean }) {
       open={isOpen && release !== null}
       onClose={() => setOpen(false)}
       title={release ? `What's new in ${release.version}` : "What's new"}
-      marker="WHAT'S NEW"
       width={620}
       footer={
         <Button variant="primary" onClick={() => setOpen(false)} data-autofocus>

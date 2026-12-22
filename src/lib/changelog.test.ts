@@ -26,7 +26,7 @@ describe('parseChangelog', () => {
     expect(a.brief).toBe('A short brief on two lines.');
     expect(a.groups.map((g) => g.title)).toEqual(['New', 'Fixed']);
     expect(a.groups[0].changes).toEqual([
-      { title: 'Thing', text: 'does stuff.' },
+      { title: 'Thing', text: 'Does stuff.' },
       { title: null, text: 'Plain change.' },
     ]);
     expect(b.version).toBe('1.1.0');

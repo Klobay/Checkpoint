@@ -18,6 +18,8 @@ html[data-surface='overlay'] #root {
 }
 
 .overlay {
+  /* The bars line up with the centred content on wide screens. */
+  --overlay-gutter: max(clamp(32px, 4vw, 72px), calc((100vw - 1680px) / 2 + 72px));
   position: fixed;
   inset: 0;
   z-index: 30;
@@ -36,7 +38,7 @@ html[data-surface='overlay'] #root {
   align-items: center;
   gap: 32px;
   height: 84px;
-  padding: 0 clamp(32px, 4vw, 72px);
+  padding: 0 var(--overlay-gutter);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .overlay-brand {
@@ -115,13 +117,14 @@ html[data-surface='overlay'] #root {
 .overlay-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 440px);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr) auto;
   gap: 24px;
   width: 100%;
-  max-width: 1680px;
   min-height: 0;
-  margin: 0 auto;
-  padding: clamp(24px, 3.5vh, 44px) clamp(32px, 4vw, 72px);
+  padding: clamp(20px, 3.5vh, 44px) var(--overlay-gutter);
+  /* Only on very small screens: everything stays reachable. */
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .overlay-hero {
@@ -256,6 +259,9 @@ html[data-surface='overlay'] #root {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
+.overlay-stats dd::first-letter {
+  text-transform: uppercase;
+}
 .overlay-stats .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -320,40 +326,47 @@ html[data-surface='overlay'] #root {
 }
 
 .overlay-side {
-  display: grid;
-  grid-auto-rows: min-content;
-  align-content: start;
+  /* As tall as the card beside it, never taller: its lists drop the rows that don't fit. */
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  min-height: 0;
-  overflow: hidden;
+  height: 0;
+  min-height: 100%;
 }
 .overlay-panel {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  min-height: 0;
   padding: 20px;
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 16px;
   background: rgba(20, 20, 20, 0.9);
 }
-.overlay-panel.is-grow {
-  align-self: stretch;
+/* Short on room: the last panel gives way first, down to one row. */
+.overlay-panel:last-child:not(:first-child) {
+  flex-shrink: 20;
+  min-height: 100px;
 }
 .overlay-heading {
   margin: 0;
   color: rgba(245, 245, 245, 0.55);
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .overlay-list {
-  display: grid;
+  /* A row that doesn't fit wraps out of sight, so none is ever cut in half. */
+  display: flex;
+  flex-flow: column wrap;
   gap: 4px;
+  min-height: 56px;
+  overflow: hidden;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .overlay-row {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -362,6 +375,7 @@ html[data-surface='overlay'] #root {
   border-radius: 10px;
 }
 .overlay-row.is-active {
+  order: -1;
   background: rgba(255, 106, 0, 0.08);
   box-shadow: inset 0 0 0 1px rgba(255, 106, 0, 0.25);
 }
@@ -451,7 +465,7 @@ html[data-surface='overlay'] #root {
 .overlay-tile {
   display: grid;
   gap: 10px;
-  width: clamp(112px, 8vw, 140px);
+  width: clamp(76px, min(8vw, 12vh), 140px);
   padding: 0;
   border: 0;
   border-radius: 12px;
@@ -520,7 +534,7 @@ html[data-surface='overlay'] #root {
   justify-content: flex-end;
   gap: 28px;
   height: 68px;
-  padding: 0 clamp(32px, 4vw, 72px);
+  padding: 0 var(--overlay-gutter);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   background: rgba(5, 5, 5, 0.5);
   color: rgba(245, 245, 245, 0.85);
@@ -546,15 +560,98 @@ html[data-surface='overlay'] #root {
   font-size: 12px;
 }
 
-@media (max-height: 760px) {
+@media (max-height: 900px) {
+  .overlay-top {
+    height: 64px;
+  }
+  .overlay-hints {
+    height: 56px;
+    font-size: 15px;
+  }
+  .overlay-body {
+    gap: 18px;
+  }
   .overlay-hero {
     padding: 24px;
+  }
+  .overlay-eyebrow {
+    margin-bottom: 10px;
+  }
+  .overlay-title {
+    font-size: clamp(28px, 2.8vw, 40px);
+  }
+  .overlay-logo {
+    max-height: 72px;
+  }
+  .overlay-lede {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+  .overlay-stats {
+    gap: 12px 28px;
+    margin-top: 16px;
+  }
+  .overlay-stats dd {
+    font-size: 18px;
+  }
+  .overlay-btn {
+    gap: 10px;
+    height: 46px;
+    padding: 0 18px;
+    font-size: 15px;
+  }
+  .overlay-panel {
+    gap: 8px;
+    padding: 14px;
+  }
+  .overlay-row {
+    min-height: 48px;
+    padding: 4px 10px;
+  }
+  .overlay-row-title {
+    font-size: 15px;
+  }
+  .overlay-row-meta {
+    font-size: 13px;
+  }
+  .overlay-tile-title {
+    font-size: 12.5px;
   }
   .overlay-hero-cover {
     width: 120px;
   }
   .overlay-actions {
     margin-top: 20px;
+  }
+}
+
+@media (max-height: 760px) {
+  .overlay-body {
+    gap: 14px;
+    padding-block: 16px;
+  }
+  .overlay-hero {
+    padding: 20px;
+  }
+  .overlay-logo {
+    max-height: 56px;
+    margin-bottom: 8px;
+  }
+  .overlay-actions {
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .overlay-btn {
+    gap: 8px;
+    height: 42px;
+    padding: 0 13px;
+    font-size: 14px;
+  }
+  .overlay-rail {
+    gap: 8px;
+  }
+  .overlay-tile {
+    gap: 6px;
   }
 }
 

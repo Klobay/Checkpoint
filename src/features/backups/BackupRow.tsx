@@ -42,7 +42,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
     if (!dest) return;
     try {
       const out = await api.exportBackup(entry.id, dest);
-      toast({ tone: 'success', title: 'Archive exported', detail: out });
+      toast({ tone: 'success', title: 'Backup saved as a file', detail: out });
     } catch (e) {
       toast({ tone: 'danger', title: 'Export failed', detail: errorText(e) });
     }
@@ -75,7 +75,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
       <div className="backup-main">
         <div className="backup-when">
           <span title={formatDateTime(entry.created)}>{formatRelative(entry.created)}</span>
-          <span className="mono faint">{formatDateTime(entry.created)}</span>
+          <span className="backup-date tabular faint">{formatDateTime(entry.created)}</span>
         </div>
         {editing ? (
           <form
@@ -118,7 +118,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
           </span>
         )}
         {kind && <span className={`tag${entry.kind === 'safety' ? ' tag-info' : ''}`}>{kind}</span>}
-        <span className="mono faint backup-size">{formatBytes(entry.size)}</span>
+        <span className="tabular faint backup-size">{formatBytes(entry.size)}</span>
       </div>
       <div className="backup-actions">
         <Button

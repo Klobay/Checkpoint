@@ -103,10 +103,11 @@ html[data-console='closing'] .shell {
 }
 .bell-badge {
   position: absolute;
-  top: 3px;
-  right: 2px;
-  min-width: 17px;
-  height: 17px;
+  /* On the bell's corner, so the bell itself stays visible. */
+  top: 1px;
+  right: -1px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 4px;
   border-radius: 9px;
   display: grid;
@@ -373,6 +374,19 @@ html[data-console='closing'] .shell {
   overflow-x: hidden;
   padding: 4px 40px 40px;
 }
+/* Once a page scrolls, its content fades out under the window row instead of being cut mid-line. */
+@property --screen-edge {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.screen:not(:has(> .game-page)) {
+  mask-image: linear-gradient(180deg, transparent 0, #000 var(--screen-edge));
+  transition: --screen-edge var(--t-med) var(--ease);
+}
+.screen[data-scrolled] {
+  --screen-edge: 24px;
+}
 
 /* ---------- Page header ---------- */
 .page-head {
@@ -381,9 +395,6 @@ html[data-console='closing'] .shell {
   align-items: flex-end;
   gap: 24px;
   padding: 4px 0 24px;
-}
-.page-head .marker {
-  margin-bottom: 12px;
 }
 .page-head h1 {
   margin: 0;
@@ -410,6 +421,10 @@ html[data-console='closing'] .shell {
 }
 
 /* ---------- Toasts ---------- */
+/* Above the Backup page's floating card, so they never cover its button. */
+body:has(.backup-dock) .toasts {
+  bottom: 168px;
+}
 .toasts {
   position: fixed;
   right: 20px;

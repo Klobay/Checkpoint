@@ -8,7 +8,7 @@ interface Props {
   open: boolean;
   onClose(): void;
   title: string;
-  /** Small retro marker above the title. */
+  /** Small label above the title, when the title alone does not say what the dialog does. */
   marker?: string;
   width?: number;
   children: ReactNode;

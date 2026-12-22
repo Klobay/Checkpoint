@@ -47,7 +47,6 @@ export function ProgramPicker({ game, candidates, open, onClose, onPick }: Props
       open={open}
       onClose={onClose}
       title={`Which program starts ${game.title}?`}
-      marker="PLAY"
       width={520}
       footer={
         <Button variant="ghost" onClick={onClose}>

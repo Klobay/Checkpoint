@@ -157,7 +157,7 @@ export function Library() {
         </div>
       )}
 
-      {lib && games.length > 0 && (
+      {lib && games.length > 0 && launcher !== 'favorites' && (
         <div className="launcher-tags" role="group" aria-label="Launchers">
           {launcherCounts(games).map((l) => (
             <button
@@ -181,7 +181,6 @@ export function Library() {
         </div>
       ) : games.length === 0 ? (
         <div className="empty">
-          <div className="marker">NO GAMES</div>
           <h3>No games found yet</h3>
           <p>Scan again after installing games, or add a game and point Checkpoint at its save folder.</p>
           <div className="page-actions">

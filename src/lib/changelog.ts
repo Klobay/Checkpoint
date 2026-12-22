@@ -18,7 +18,8 @@ export interface Release {
 
 function change(line: string): Change {
   const m = /^\*\*(.+?):\*\*\s*(.*)$/.exec(line);
-  return m ? { title: m[1], text: m[2] } : { title: null, text: line };
+  // The title stands on its own line in the app, so its text starts like a sentence.
+  return m ? { title: m[1], text: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : { title: null, text: line };
 }
 
 export function parseChangelog(text: string): Release[] {
