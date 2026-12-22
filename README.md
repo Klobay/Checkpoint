@@ -22,10 +22,6 @@
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/demo.webp" alt="Opening a game, switching from the save Endgame to Mid-game, then moving through the library in console mode" width="100%">
-</p>
-
 ## Get it
 
 1. Download `Checkpoint_…_x64-setup.exe` from the [latest release](https://github.com/Klobay/Checkpoint/releases/latest).
