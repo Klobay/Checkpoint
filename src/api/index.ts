@@ -102,8 +102,8 @@ async function createTauriApi(): Promise<Api> {
     pickArchive: async () => {
       const r = await dialog.open({
         multiple: false,
-        title: 'Choose a Checkpoint archive',
-        filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
+        title: 'Choose a Checkpoint file',
+        filters: [{ name: 'Checkpoint file', extensions: ['checkpoint'] }],
       });
       return typeof r === 'string' ? r : null;
     },
@@ -111,7 +111,7 @@ async function createTauriApi(): Promise<Api> {
       (await dialog.save({
         title: title ?? 'Export backup',
         defaultPath: defaultName,
-        filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
+        filters: [{ name: 'Checkpoint file', extensions: ['checkpoint'] }],
       })) ?? null,
     checkUpdate: () => invoke('check_update'),
     pendingUpdate: () => invoke('pending_update'),

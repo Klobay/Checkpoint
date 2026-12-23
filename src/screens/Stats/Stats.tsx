@@ -5,8 +5,8 @@ import { useApp } from '../../app/store';
 import type { Playtime } from '../../api';
 import { CountUp } from '../../components/CountUp';
 import { Cover } from '../../components/Cover';
-import { formatRelative } from '../../lib/format';
-import { stagger } from '../../lib/motion';
+import { formatRelative, plural } from '../../lib/format';
+import { dur, ease, stagger } from '../../lib/motion';
 import { computeStats, formatPlaytime } from '../../lib/stats';
 
 export function usePlaytime() {
@@ -35,7 +35,18 @@ export function Stats() {
       <header className="page-head">
         <div>
           <h1>Stats</h1>
-          <div className="page-sub">Time played, counted while a game's program runs.</div>
+          {stats && stats.sessions > 0 && (
+            <p className="page-sub">
+              <strong>
+                <CountUp value={stats.weekSeconds} format={formatPlaytime} />
+              </strong>{' '}
+              this week, and{' '}
+              <strong>
+                <CountUp value={stats.totalSeconds} format={formatPlaytime} />
+              </strong>{' '}
+              in all, over {plural(stats.sessions, 'session')} of {plural(stats.gamesPlayed, 'game')}.
+            </p>
+          )}
         </div>
       </header>
 
@@ -47,26 +58,19 @@ export function Stats() {
         </div>
       ) : (
         <>
-          <div className="stats-tiles">
-            <Tile label="This week" value={stats?.weekSeconds ?? 0} time />
-            <Tile label="All time" value={stats?.totalSeconds ?? 0} time />
-            <Tile label="Sessions" value={stats?.sessions ?? 0} />
-            <Tile label="Games played" value={stats?.gamesPlayed ?? 0} />
-          </div>
-
-          <section className="stats-card">
-            <h2 className="section-label">Last 7 days</h2>
+          <section>
+            <h2>Last 7 days</h2>
             <div className="stats-week" role="list">
               {(stats?.days ?? []).map((d, i) => (
                 <div key={d.date.toISOString()} className={`stats-day${i === 6 ? ' is-today' : ''}`} role="listitem" title={formatPlaytime(d.seconds)}>
-                  <span className="stats-day-value">{d.seconds ? formatPlaytime(d.seconds) : ''}</span>
-                  <span className="stats-day-track">
+                  <span className="stats-day-track" style={{ '--part': d.seconds / peak } as React.CSSProperties}>
                     <motion.span
                       className="stats-day-bar"
                       initial={{ scaleY: 0 }}
                       animate={{ scaleY: d.seconds / peak }}
-                      transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1], delay: i * 0.03 }}
+                      transition={{ duration: dur.slow, ease }}
                     />
+                    {d.seconds > 0 && <span className="stats-day-value">{formatPlaytime(d.seconds)}</span>}
                   </span>
                   <span className="stats-day-label">{i === 6 ? 'Today' : d.label}</span>
                 </div>
@@ -75,8 +79,8 @@ export function Stats() {
           </section>
 
           <div className="stats-split">
-            <section className="stats-card">
-              <h2 className="section-label">Most played</h2>
+            <section>
+              <h2>Most played</h2>
               <ul className="stats-list">
                 {(stats?.top ?? []).slice(0, 8).map((g, i) => {
                   const game = games.find((x) => x.key === g.key);
@@ -97,8 +101,8 @@ export function Stats() {
                 })}
               </ul>
             </section>
-            <section className="stats-card">
-              <h2 className="section-label">Recent sessions</h2>
+            <section>
+              <h2>Recent sessions</h2>
               <ul className="stats-list">
                 {(stats?.recent ?? []).map((s, i) => (
                   <motion.li key={`${s.key}-${s.start}`} className="stats-session" {...stagger(i)}>
@@ -114,17 +118,6 @@ export function Stats() {
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function Tile({ label, value, time }: { label: string; value: number; time?: boolean }) {
-  return (
-    <div className="stats-tile">
-      <span className="stats-tile-label">{label}</span>
-      <span className="stats-tile-value">
-        <CountUp value={value} format={time ? formatPlaytime : undefined} />
-      </span>
     </div>
   );
 }

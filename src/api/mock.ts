@@ -396,7 +396,7 @@ let activity: ActivityEntry[] = [
   },
   { id: 'a5', at: iso(11 * HOUR), kind: 'backup', title: 'Dead Cells backed up', detail: '5 files · 268.8 KB', ok: true },
   { id: 'a6', at: iso(30 * HOUR), kind: 'restore', title: 'Celeste restored', detail: '4 files written, 0 unchanged', ok: true },
-  { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste archive imported', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
+  { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste backup added', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
 ];
 
 const progressSubs = new Set<(p: Progress) => void>();
@@ -765,7 +765,7 @@ export function createMockApi(): Api {
     },
     async inspectArchive(path) {
       await wait(500);
-      if (!path.endsWith('.checkpoint')) throw new Error(`${path} is not a valid Checkpoint archive (not a zip file).`);
+      if (!path.endsWith('.checkpoint')) throw new Error(`${path} is not a Checkpoint file.`);
       const fromVault = backups.find((b) => b.path === path);
       const g = games.find((x) => x.key === (fromVault?.gameKey ?? 'Hollow Knight'))!;
       const p: ImportPreview = {

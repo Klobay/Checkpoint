@@ -13,7 +13,7 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(120% 80% at 0% 0%, rgba(255, 106, 0, 0.07), transparent 55%), var(--bg);
+  background: var(--bg);
   border: 1px solid var(--border);
 }
 
@@ -82,7 +82,7 @@ body {
 
 .setup-copy h1 {
   margin: 0 0 10px;
-  font-size: 26px;
+  font-size: var(--fs-2xl);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -91,13 +91,13 @@ body {
   margin: 0;
   max-width: 380px;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.5;
 }
 .setup-version {
   display: inline-block;
   margin-top: 14px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -119,15 +119,14 @@ body {
   display: grid;
   grid-template-columns: auto;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 .setup-dir-label {
   color: var(--text-3);
 }
 .setup-dir-path {
   color: var(--text-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -153,12 +152,12 @@ body {
 }
 .setup-status {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .setup-note {
   margin: 10px 0 0;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: right;
 }
 
@@ -167,7 +166,7 @@ body {
   align-items: center;
   gap: 10px;
   margin-top: 22px;
-  font-size: 13.5px;
+  font-size: var(--fs-md);
   color: var(--text);
   cursor: pointer;
 }
@@ -221,8 +220,7 @@ body {
   display: grid;
   gap: 4px;
   color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .setup-folders li {
   overflow: hidden;

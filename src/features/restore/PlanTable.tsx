@@ -23,7 +23,7 @@ export function PlanTable({ plan }: { plan: RestorePlan }) {
       <div className="plan-body">
         {plan.extras.map((x) => (
           <div className={`plan-row${plan.clearExtras ? '' : ' is-quiet'}`} role="row" key={`${x.folder}/${x.rel}`}>
-            <span role="cell" className="mono truncate selectable" title={`${x.folder}\\${x.rel}`}>
+            <span role="cell" className="path truncate selectable" title={`${x.folder}\\${x.rel}`}>
               {x.rel}
             </span>
             <span role="cell" className={plan.clearExtras ? 'tone-warning' : 'faint'}>
@@ -40,7 +40,7 @@ export function PlanTable({ plan }: { plan: RestorePlan }) {
         ))}
         {items.map((i) => (
           <div className={`plan-row${i.status === 'identical' ? ' is-quiet' : ''}`} role="row" key={`${i.root}/${i.rel}`}>
-            <span role="cell" className="mono truncate selectable" title={`${plan.roots[i.root].target ?? ''}\\${i.targetRel}`}>
+            <span role="cell" className="path truncate selectable" title={`${plan.roots[i.root].target ?? ''}\\${i.targetRel}`}>
               {multiRoot && <span className="faint">{i.root + 1} · </span>}
               {i.targetRel}
             </span>

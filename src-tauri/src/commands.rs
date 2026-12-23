@@ -185,7 +185,7 @@ pub async fn import_archive(app: AppHandle, state: S<'_>, path: PathBuf) -> R<Ba
         // Filed under this PC's game, also when the other PC knew it by another name.
         let here = st.identify(&from).filter(|(key, _)| *key != from.key).map(|(key, _)| st.game_here(&key));
         let e = st.vault()?.import(&path, here.as_ref()).map_err(|e| e.to_string())?;
-        st.activity(ActivityKind::Import, &format!("{} archive imported", e.title), &path.to_string_lossy(), true);
+        st.activity(ActivityKind::Import, &format!("{} backup added", e.title), &path.to_string_lossy(), true);
         Ok(e)
     })
     .await;

@@ -118,7 +118,7 @@ export function SaveCard({ save, history, expanded, switching, disabled, disable
             <div className="save-history-inner">
               {history.map((b, i) => (
                 <motion.div key={b.id} {...stagger(i)}>
-                  <BackupRow entry={b} latest={i === 0} />
+                  <BackupRow entry={b} />
                 </motion.div>
               ))}
             </div>

@@ -44,18 +44,14 @@ export function SecondPlace({ onChange }: { onChange(settings: Settings): void }
 
   return (
     <div className="second-place">
-      <div>
-        <h4>Second place</h4>
-        <p className="settings-note">Every backup is also copied here. Pick another drive, so a broken drive doesn't take your backups with it.</p>
-      </div>
       {!status ? (
-        <Button size="sm" icon={<FolderPlus size={14} />} onClick={choose}>
+        <Button icon={<FolderPlus size={16} />} onClick={choose}>
           Choose folder…
         </Button>
       ) : (
         <>
           <div className="path-row">
-            <span className="mono selectable truncate">{status.dir}</span>
+            <span className="path selectable truncate">{status.dir}</span>
             <Button
               size="sm"
               variant="ghost"
@@ -64,7 +60,7 @@ export function SecondPlace({ onChange }: { onChange(settings: Settings): void }
               disabled={!status.available}
               onClick={() => api.openPath(status.dir)}
             />
-            <Button size="sm" onClick={choose}>
+            <Button size="sm" variant="ghost" onClick={choose}>
               Change…
             </Button>
           </div>

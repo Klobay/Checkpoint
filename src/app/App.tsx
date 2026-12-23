@@ -95,7 +95,6 @@ export function App() {
               }
         }
       >
-        <div className="ambient" aria-hidden="true" />
         <Sidebar />
         <div className="main">
           <TitleBar />

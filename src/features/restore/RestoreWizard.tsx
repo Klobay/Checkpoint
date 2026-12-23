@@ -326,7 +326,7 @@ export function RestoreWizard() {
                         <span>
                           {preview.installed ? (
                             <>
-                              Installed at <span className="mono">{preview.installDir}</span>
+                              Installed at <span className="path">{preview.installDir}</span>
                             </>
                           ) : (
                             'Not installed on this PC. You can restore now and the game will find the saves once installed.'
@@ -372,9 +372,9 @@ export function RestoreWizard() {
                     <div key={i} className={`dest-row${r.target ? '' : ' is-missing'}`}>
                       <div className="dest-icon">{r.target ? <FolderInput size={18} /> : <AlertTriangle size={18} />}</div>
                       <div className="dest-paths">
-                        <div className="mono dest-target selectable">{r.target ?? 'Choose a folder for these saves'}</div>
+                        <div className="path dest-target selectable">{r.target ?? 'Choose a folder for these saves'}</div>
                         {!r.target && (
-                          <div className="mono faint dest-template" title={r.original}>
+                          <div className="path faint dest-template" title={r.original}>
                             {r.template}
                           </div>
                         )}

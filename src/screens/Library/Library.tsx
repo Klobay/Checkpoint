@@ -268,15 +268,15 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
         aria-label={`${game.title}, ${statusLine(game)}`}
         onContextMenu={images.open('cover')}
         onPointerMove={(e) => {
-          // Tilt toward the mouse (at most 6°) and move the highlight with it.
+          // Tilt toward the mouse (at most 4°) and move the highlight with it.
           if (e.pointerType !== 'mouse') return;
           const art = e.currentTarget.querySelector<HTMLElement>('.game-card-art');
           const r = art?.getBoundingClientRect();
           if (!art || !r) return;
           const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
           const py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-          art.style.setProperty('--ry', `${((px - 0.5) * 12).toFixed(2)}deg`);
-          art.style.setProperty('--rx', `${((0.5 - py) * 12).toFixed(2)}deg`);
+          art.style.setProperty('--ry', `${((px - 0.5) * 8).toFixed(2)}deg`);
+          art.style.setProperty('--rx', `${((0.5 - py) * 8).toFixed(2)}deg`);
           art.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
           art.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
         }}

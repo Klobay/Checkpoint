@@ -381,7 +381,7 @@ export function Backup() {
                     </div>
                     {run.result.file && (
                       <div className="pick-file">
-                        <span className="mono truncate selectable">{run.result.file}</span>
+                        <span className="path truncate selectable">{run.result.file}</span>
                         <button className="link-btn" onClick={() => run.result?.file && api.openPath(run.result.file)}>
                           Show in folder
                         </button>
@@ -420,7 +420,7 @@ export function Backup() {
         </AnimatePresence>
         <div className="backup-dest">
           <span className="backup-dest-label">Save to</span>
-          <span className="mono truncate selectable" title={dest ?? ''}>
+          <span className="path truncate selectable" title={dest ?? ''}>
             {dest ?? '…'}
           </span>
           <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={changeDest} disabled={run.running}>

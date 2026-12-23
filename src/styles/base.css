@@ -15,10 +15,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'cv11', 'ss01', 'tnum' 0;
   overflow: hidden;
   user-select: none;
   cursor: default;
@@ -73,14 +71,14 @@ a {
   background: transparent;
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: -0.01em;
+/* File paths: breakable anywhere, digits in line. */
+.path {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .marker {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.3;
   color: var(--text-3);

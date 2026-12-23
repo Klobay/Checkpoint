@@ -130,7 +130,7 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
             </div>
             {paths.map((p) => (
               <div className="location" key={p}>
-                <span className="mono location-path">{p}</span>
+                <span className="path location-path">{p}</span>
                 <Button size="sm" variant="ghost" label="Remove" icon={<X size={14} />} onClick={() => setPaths((all) => all.filter((x) => x !== p))} />
               </div>
             ))}
@@ -145,7 +145,7 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
             </div>
             {archive && (
               <div className="location">
-                <span className="mono location-path">{archive}</span>
+                <span className="path location-path">{archive}</span>
               </div>
             )}
           </div>

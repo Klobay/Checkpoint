@@ -365,7 +365,7 @@ impl ArchiveReader {
             entry.read_to_string(&mut s)?;
             serde_json::from_str(&s).map_err(|e| bad(&format!("manifest unreadable: {e}")))?
         };
-        let newer = || Error::msg("This archive was made by a newer version of Checkpoint. Update the app to restore it.");
+        let newer = || Error::msg("This backup was made by a newer version of Checkpoint. Update the app to restore it.");
         if manifest.format > STORED_FORMAT || (manifest.format > FORMAT && manifest.store.is_none()) {
             return Err(newer());
         }

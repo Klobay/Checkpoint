@@ -112,7 +112,7 @@ function ActivityDetail({ text, error }: { text: string; error: boolean }) {
   return (
     <>
       <div className="activity-detail selectable">{message}</div>
-      <div className="faint mono activity-tech selectable">{details}</div>
+      <div className="faint path activity-tech selectable">{details}</div>
     </>
   );
 }

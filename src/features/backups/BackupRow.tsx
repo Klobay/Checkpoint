@@ -13,7 +13,7 @@ const KIND: Record<BackupEntry['kind'], string | null> = {
   imported: 'Imported',
 };
 
-export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: boolean }) {
+export function BackupRow({ entry }: { entry: BackupEntry }) {
   const { api, toast, confirm, openRestore, refresh } = useApp();
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(entry.label ?? '');
@@ -71,7 +71,7 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
   };
 
   return (
-    <div className={`backup-row${latest ? ' is-latest' : ''}`}>
+    <div className="backup-row">
       <div className="backup-main">
         <div className="backup-when">
           <span title={formatDateTime(entry.created)}>{formatRelative(entry.created)}</span>
@@ -106,18 +106,18 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
         ) : (
           <button className="backup-label" onClick={() => setEditing(true)} title="Rename">
             {entry.label ? <span>{entry.label}</span> : <span className="faint">Add label</span>}
-            <Pencil size={12} />
+            <Pencil size={14} />
           </button>
         )}
       </div>
       <div className="backup-meta">
         {(entry.pinned || protectedUntil) && (
           <span className="tag" title={entry.pinned ? 'Kept forever: never removed automatically' : 'Kept for 30 days'}>
-            <Pin size={11} />
+            <Pin size={12} />
             {entry.pinned ? 'Kept forever' : 'Kept 30 days'}
           </span>
         )}
-        {kind && <span className={`tag${entry.kind === 'safety' ? ' tag-info' : ''}`}>{kind}</span>}
+        {kind && <span className="tag">{kind}</span>}
         <span className="tabular faint backup-size">{formatBytes(entry.size)}</span>
       </div>
       <div className="backup-actions">

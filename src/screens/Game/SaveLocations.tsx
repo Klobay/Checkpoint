@@ -73,7 +73,7 @@ export function SaveLocations({ game }: { game: GameView }) {
                 <>
                   {game.roots.map((r) => (
                     <div className="location" key={r.path}>
-                      <span className="mono selectable location-path" title={r.template}>
+                      <span className="path selectable location-path" title={r.template}>
                         {r.path}
                       </span>
                       <Button size="sm" variant="ghost" label="Open folder" icon={<FolderOpen size={14} />} onClick={() => api.openPath(r.path)} />
@@ -87,7 +87,7 @@ export function SaveLocations({ game }: { game: GameView }) {
                   {game.suggestions.map((s) => (
                     <div className="suggestion" key={s.path}>
                       <div className="suggestion-text">
-                        <span className="mono selectable location-path">{s.path}</span>
+                        <span className="path selectable location-path">{s.path}</span>
                         <span className="suggestion-line">
                           {suggestionLine(s)} · <span className="faint">{REASON_TEXT[s.reason]}</span>
                         </span>

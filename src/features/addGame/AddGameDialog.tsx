@@ -154,7 +154,7 @@ export function AddGameDialog() {
           <span className="field-label">Save folders</span>
           {dirs.map((d) => (
             <div className="path-row" key={d}>
-              <span className="mono selectable truncate">{d}</span>
+              <span className="path selectable truncate">{d}</span>
               <Button size="sm" variant="ghost" label="Remove" icon={<X size={14} />} onClick={() => setDirs(dirs.filter((x) => x !== d))} />
             </div>
           ))}
@@ -169,7 +169,7 @@ export function AddGameDialog() {
             <span className="field-label">Install folder (optional)</span>
             {install ? (
               <div className="path-row">
-                <span className="mono selectable truncate">{install}</span>
+                <span className="path selectable truncate">{install}</span>
                 <Button size="sm" variant="ghost" label="Clear" icon={<X size={14} />} onClick={() => setInstall(null)} />
               </div>
             ) : (

@@ -175,8 +175,8 @@ function GameBody({ game }: { game: GameView }) {
         <HeroCover game={game} onContextMenu={images.open('cover')} />
         <div className="game-hero-info">
           <div className="detail-source">
-            <span>{storeName(game.store)}</span>
-            {game.installed && game.store !== 'manual' && <span className="faint">· Installed</span>}
+            {storeName(game.store)}
+            {game.installed && game.store !== 'manual' && ' · Installed'}
           </div>
           <h1 className="detail-title">{game.title}</h1>
           {game.saveCount > 1 && (
@@ -192,8 +192,8 @@ function GameBody({ game }: { game: GameView }) {
             {main}
             {main && <PlayButton game={game} />}
             <FavoriteButton game={game} />
-            <RemoveGame game={game} disabled={game.running} />
             <MoreMenu game={game} items={more} busy={busy} />
+            <RemoveGame game={game} disabled={game.running} />
           </div>
         </div>
       </header>
