@@ -8,6 +8,10 @@
     transform 220ms var(--ease),
     opacity 220ms var(--ease);
 }
+/* Fully covered: nothing of it is drawn. */
+html[data-console='on'] .shell {
+  content-visibility: hidden;
+}
 /* The desktop steps back while console mode opens over it, and comes forward as it closes. */
 html[data-console='covering'] .shell,
 html[data-console='on'] .shell,

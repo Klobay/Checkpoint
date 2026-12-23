@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, FolderInput, HardDrive, Info, Monitor, XCircle } from 'lucide-react';
 import { useApp, useProgress } from '../../app/store';
+import { otherSaveWarning } from '../../lib/saves';
 import type { ImportPreview, RestoreOutcome, RestorePlan } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
@@ -389,6 +390,12 @@ export function RestoreWizard() {
                   <div className="callout callout-info">
                     <Monitor size={16} />
                     <span>Steam saves from another account will be placed under this PC's Steam account.</span>
+                  </div>
+                )}
+                {restore?.from && (
+                  <div className="callout callout-warning">
+                    <AlertTriangle size={16} />
+                    <span>{otherSaveWarning(restore.from.save, restore.from.playing)}</span>
                   </div>
                 )}
                 {counts.newer > 0 && (

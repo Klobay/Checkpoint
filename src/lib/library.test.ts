@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../api';
-import { clearedNotices, filterGames, hasLauncher, launcherCounts, notifications, sortGames, toSortBy } from './library';
+import { clearedNotices, filterGames, hasLauncher, keepUnchanged, launcherCounts, notifications, sortGames, toSortBy } from './library';
 
 const g = (title: string, store: GameView['store'], status: GameView['status']) =>
   ({ key: title, title, store, status, installed: store !== 'savesonly' }) as GameView;
@@ -133,5 +133,16 @@ describe('sortGames', () => {
     expect(toSortBy('size')).toBe('size');
     expect(toSortBy('nonsense')).toBe('name');
     expect(toSortBy(null)).toBe('name');
+  });
+});
+
+describe('keepUnchanged', () => {
+  it('keeps the objects of games that stayed the same, in the new order', () => {
+    const [a, b] = [g('A', 'steam', 'protected'), g('B', 'steam', 'protected')];
+    const next = keepUnchanged([a, b], [{ ...b, running: true }, { ...a }, g('C', 'epic', 'changed')]);
+    expect(next.map((x) => x.key)).toEqual(['B', 'A', 'C']);
+    expect(next[0]).not.toBe(b);
+    expect(next[0].running).toBe(true);
+    expect(next[1]).toBe(a);
   });
 });

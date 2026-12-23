@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApp } from '../app/store';
+import { useArt } from '../app/store';
 import { monogram } from '../lib/format';
 import type { GameView } from '../api';
 
@@ -11,7 +11,7 @@ interface Props {
 
 /** Game cover art with a monogram fallback when no artwork is available. */
 export function Cover({ game, className = '', eager }: Props) {
-  const { api, coverVersions } = useApp();
+  const { api, coverVersions } = useArt();
   const version = coverVersions[game.key] ?? 0;
   // Every game gets a try: the app looks covers up online by store ID or name.
   // Track load state per game and cover version so a change never shows a stale state.

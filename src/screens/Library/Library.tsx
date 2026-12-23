@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw, Search, Star, X } from 'lucide-react';
 import { CountUp } from '../../components/CountUp';
 import { useApp } from '../../app/store';
@@ -12,12 +11,13 @@ import { plural, statusLine, statusTone } from '../../lib/format';
 import { filterGames, hasLauncher, launcherCounts, sortGames, SORTS, toSortBy, type SortBy } from '../../lib/library';
 import { useImageMenu } from '../../features/art/ImageMenu';
 import { errorText } from '../../lib/errors';
-import { dur, ease } from '../../lib/motion';
 import { setExpandOrigin } from '../../lib/expand';
 
 /** Library scroll position, kept while a game's page is open. */
 let savedScroll = 0;
 const SORT_KEY = 'checkpoint.librarySort';
+/** Covers loaded right away; they also come in one after the other. */
+const LAST_EAGER = 12;
 
 /** Every game as a cover grid. A click opens the game's page. */
 export function Library() {
@@ -28,11 +28,15 @@ export function Library() {
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
+  const images = useImageMenu();
+  const { open: openImages } = images;
 
   const games = lib?.games ?? [];
   const [sort, setSort] = useState(() => toSortBy(localStorage.getItem(SORT_KEY)));
-  const visible = useMemo(() => filterGames(sortGames(games, sort), launcher, query), [games, sort, launcher, query]);
+  // Typing stays quick however many games there are: the grid follows when it can.
+  const wanted = useDeferredValue(query);
+  const sorted = useMemo(() => sortGames(games, sort), [games, sort]);
+  const visible = useMemo(() => filterGames(sorted, launcher, wanted), [sorted, launcher, wanted]);
   const sortBy = (v: SortBy) => {
     setSort(v);
     localStorage.setItem(SORT_KEY, v);
@@ -205,7 +209,7 @@ export function Library() {
             </Button>
           </div>
         </div>
-      ) : visible.length === 0 && launcher === 'favorites' && !query ? (
+      ) : visible.length === 0 && launcher === 'favorites' && !wanted ? (
         <div className="empty">
           <Star size={28} className="empty-icon" />
           <h3>No favorites yet</h3>
@@ -213,7 +217,7 @@ export function Library() {
         </div>
       ) : visible.length === 0 ? (
         <div className="empty">
-          <h3>Nothing matches “{query}”</h3>
+          <h3>Nothing matches “{wanted}”</h3>
           <p>Try another name, or add the game yourself if Checkpoint didn't detect it.</p>
           <Button onClick={() => openAddGame({ title: query })} icon={<Plus size={16} />}>
             Add “{query}”
@@ -225,13 +229,15 @@ export function Library() {
             <GameCard
               key={g.key}
               game={g}
-              index={i}
-              entrance={reduce ? 'none' : !returning ? 'rise' : g.key === selectedKey ? 'none' : 'fade'}
-              onOpen={() => openGame(g.key)}
+              index={Math.min(i, LAST_EAGER)}
+              entrance={!returning ? 'rise' : g.key === selectedKey ? 'none' : 'fade'}
+              onOpen={openGame}
+              onImages={openImages}
             />
           ))}
         </div>
       )}
+      {images.menu}
     </div>
   );
 }
@@ -239,15 +245,20 @@ export function Library() {
 /** rise: first visit, staggered. fade: back from a game, around the cover flying home. */
 type Entrance = 'rise' | 'fade' | 'none';
 
-function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: number; entrance: Entrance; onOpen(): void }) {
+interface CardProps {
+  game: GameView;
+  /** Its place in the grid. Places after LAST_EAGER all count as that one. */
+  index: number;
+  entrance: Entrance;
+  onOpen(key: string): void;
+  onImages: ReturnType<typeof useImageMenu>['open'];
+}
+
+/** Drawn again only when its game changes: there can be hundreds. */
+const GameCard = memo(function GameCard({ game, index, entrance, onOpen, onImages }: CardProps) {
   const tone = statusTone(game.status);
-  const images = useImageMenu(game);
   return (
-    <motion.div
-      role="listitem"
-      initial={entrance === 'rise' ? { opacity: 0, y: 6 } : entrance === 'fade' ? { opacity: 0 } : false}
-      animate={{ opacity: 1, y: 0, transition: { duration: dur.slow, ease, delay: entrance === 'rise' ? Math.min(index, 12) * 0.015 : 0 } }}
-    >
+    <div role="listitem" className={`game-cell is-${entrance}`} style={entrance === 'rise' ? { animationDelay: `${index * 15}ms` } : undefined}>
       <button
         className="game-card"
         data-key={game.key}
@@ -263,10 +274,10 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
           const art = el?.getBoundingClientRect();
           const screen = e.currentTarget.closest('.screen')?.getBoundingClientRect();
           setExpandOrigin(art && screen ? { key: game.key, card: art, screen } : null);
-          onOpen();
+          onOpen(game.key);
         }}
         aria-label={`${game.title}, ${statusLine(game)}`}
-        onContextMenu={images.open('cover')}
+        onContextMenu={(e) => onImages(e, game, 'cover')}
         onPointerMove={(e) => {
           // Tilt toward the mouse (at most 4°) and move the highlight with it.
           if (e.pointerType !== 'mouse') return;
@@ -286,7 +297,7 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
         }}
       >
         <div className="game-card-art">
-          <Cover game={game} eager={index < 12} />
+          <Cover game={game} eager={index < LAST_EAGER} />
           {!game.installed && game.status !== 'noSaves' && <span className="tile-flag">Not installed</span>}
           {game.favorite && (
             <span className="tile-fav" aria-label="Favorite">
@@ -300,7 +311,6 @@ function GameCard({ game, index, entrance, onOpen }: { game: GameView; index: nu
           <span className="truncate">{statusLine(game)}</span>
         </div>
       </button>
-      {images.menu}
-    </motion.div>
+    </div>
   );
-}
+});

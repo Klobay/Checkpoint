@@ -70,12 +70,9 @@
   background: color-mix(in srgb, var(--danger) 88%, #fff);
 }
 
-.spinner,
-.spin {
-  animation: spin 0.8s linear infinite;
-}
 .spinner {
   flex: none;
+  animation: spin 0.8s linear infinite;
 }
 @keyframes spin {
   to {
@@ -172,8 +169,7 @@
     width: 100%;
     opacity: 0.5;
   }
-  .spinner,
-  .spin {
+  .spinner {
     animation-duration: 2s;
   }
 }

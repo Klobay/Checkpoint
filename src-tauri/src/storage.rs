@@ -1,4 +1,4 @@
-//! What the history takes on disk, and making it smaller.
+//! What the backups take on disk, and making it smaller.
 
 use std::path::PathBuf;
 use std::sync::Arc;

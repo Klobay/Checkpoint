@@ -34,9 +34,6 @@ kbd {
   color: var(--orange-hover);
   text-decoration: underline;
 }
-.danger-hover:hover:not(:disabled) {
-  color: var(--danger) !important;
-}
 .input-sm {
   height: 30px;
   font-size: var(--fs-sm);
@@ -137,6 +134,23 @@ kbd {
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: 28px 20px;
   padding-bottom: 8px;
+}
+.game-cell.is-rise {
+  animation: card-rise var(--t-slow) var(--ease) backwards;
+}
+.game-cell.is-fade {
+  animation: screen-fade-in var(--t-slow) var(--ease) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-cell {
+    animation: none !important;
+  }
+}
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .game-card {
   display: block;
@@ -446,13 +460,11 @@ kbd {
 
 /* ---------- Backup rows ---------- */
 .backup-row {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'main side';
   align-items: center;
   column-gap: 12px;
-  padding: 10px 12px;
+  padding: 8px 4px 8px 12px;
   border-radius: var(--r-sm);
   transition: background-color var(--t-fast) var(--ease);
 }
@@ -461,87 +473,24 @@ kbd {
   background: var(--row-hover);
 }
 .backup-main {
-  grid-area: main;
-  min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: 2px;
+  min-width: 0;
 }
-.backup-when {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
+.backup-name {
   font-weight: 500;
 }
-.backup-when > span:first-child::first-letter {
-  text-transform: uppercase;
-}
-.backup-when .backup-date {
-  font-size: var(--fs-xs);
-  font-weight: 400;
-}
-.backup-label {
-  justify-self: start;
-  max-width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--text-2);
-  border-radius: 4px;
-  font-size: var(--fs-sm);
-  text-align: left;
-}
-.backup-label span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.backup-label svg {
-  opacity: 0;
-  color: var(--text-3);
-  transition: opacity var(--t-fast) var(--ease);
-  flex: none;
-}
-.backup-row:hover .backup-label svg,
-.backup-label:focus-visible svg {
-  opacity: 1;
-}
-.backup-label-edit {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
 .backup-meta {
-  grid-area: side;
   display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: flex-end;
-  transition: opacity var(--t-fast) var(--ease);
-}
-.backup-size {
-  min-width: 64px;
-  text-align: right;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 .backup-actions {
-  grid-area: side;
   display: flex;
   gap: 2px;
-  justify-content: flex-end;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--t-med) var(--ease);
-}
-.backup-row:hover .backup-actions,
-.backup-row:focus-within .backup-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-.backup-row:hover .backup-meta,
-.backup-row:focus-within .backup-meta {
-  opacity: 0;
 }
 
 /* ---------- Wizard ---------- */
@@ -1045,24 +994,12 @@ kbd {
 .save-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'main actions' 'history history';
+  grid-template-areas: 'main actions' 'backups backups';
   align-items: center;
   column-gap: 12px;
-  position: relative;
   padding: 12px 12px 12px 16px;
   border-radius: var(--r-md);
   background: var(--surface);
-}
-/* The save being played: marked on its edge. */
-.save-card.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--orange);
 }
 .save-main {
   grid-area: main;
@@ -1129,11 +1066,11 @@ kbd {
 .chevron.is-open {
   transform: rotate(180deg);
 }
-.save-history {
-  grid-area: history;
+.save-backups {
+  grid-area: backups;
   overflow: hidden;
 }
-.save-history-inner {
+.save-backups-inner {
   display: grid;
   gap: 2px;
   margin: 10px -4px 0;
@@ -1289,12 +1226,7 @@ kbd {
   min-width: 0;
   padding-bottom: 2px;
 }
-.more-btn {
-  width: 36px;
-  padding: 0;
-  justify-content: center;
-}
-.more-btn.is-open {
+.btn-icon.is-open {
   background: var(--fill-hover);
   color: var(--text);
 }

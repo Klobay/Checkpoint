@@ -6,7 +6,7 @@ import { useApp } from '../../app/store';
 import { errorText } from '../../lib/errors';
 import { capital, formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { planSummary } from '../../lib/restorePlan';
-import { backupKind } from '../../lib/saves';
+import { backupKind, otherSaveWarning } from '../../lib/saves';
 import { useBackups } from '../backups/useBackups';
 import { useSaves } from '../saves/useSaves';
 import { Hints } from './Hints';
@@ -185,11 +185,7 @@ function BackupSheet({ entry, save, playing, running, onClose }: SheetProps) {
             <>
               <p>{summary.change}</p>
               {summary.warning && <p className="console-warning">{summary.warning}</p>}
-              {summary.possible && save && save !== playing && (
-                <p className="console-warning">
-                  This backup is from {save}. It goes into {playing}, the save you're playing. To play {save}, switch to it instead.
-                </p>
-              )}
+              {summary.possible && save && save !== playing && <p className="console-warning">{otherSaveWarning(save, playing)}</p>}
             </>
           ) : (
             <p>Checking what would change.</p>

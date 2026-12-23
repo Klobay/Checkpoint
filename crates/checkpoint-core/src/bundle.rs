@@ -59,7 +59,7 @@ pub fn write_bundle(dest: &Path, machine: &str, archives: &[PathBuf], settings: 
         for path in archives {
             let reader = ArchiveReader::open(path)?;
             let m = reader.manifest.clone();
-            // Versions from the history keep their files elsewhere: put a whole copy in.
+            // Backups keep their files elsewhere: put a whole copy in.
             let standalone = reader.is_stored().then(|| partial.with_extension(format!("game-{}.partial", games.len())));
             drop(reader);
             if let Some(tmp) = &standalone {

@@ -181,7 +181,7 @@ impl BackupEntry {
     }
 }
 
-/// What one game's history takes on disk.
+/// What one game's backups take on disk.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameStorage {
@@ -678,7 +678,7 @@ impl Vault {
         let id = uuid::Uuid::new_v4().simple().to_string();
         let dest = dir.join(format!("{}-{}.{}", m.created.format("%Y%m%d-%H%M%S"), &id[..8], archive::EXTENSION));
         let tmp = dest.with_extension("partial");
-        // A version from another history folder brings its files along.
+        // A backup from another backups folder brings its files along.
         archive::write_standalone(path, &tmp)?;
         crate::files::replace(&tmp, &dest)?;
         // Keep its files once, like every other version. Each is checked on the way.
@@ -807,7 +807,7 @@ impl Vault {
         Ok(converted)
     }
 
-    /// What each game's history takes on disk, biggest first. A file shared by
+    /// What each game's backups take on disk, biggest first. A file shared by
     /// two games counts for both.
     pub fn storage(&self) -> Result<Vec<GameStorage>> {
         let objects = self.objects();
@@ -909,7 +909,7 @@ impl Vault {
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
         let mut slots = stored.slots;
-        // Oldest first, so slot creation order follows the history.
+        // Oldest first, so slot creation order follows the backups.
         for e in entries.iter().rev() {
             if slots.iter().any(|s| s.id == e.slot) {
                 continue;
@@ -1144,7 +1144,7 @@ impl Vault {
         Ok(())
     }
 
-    /// Total bytes used by the history: version archives plus stored files.
+    /// Total bytes used by the backups: their files plus stored files.
     pub fn usage(&self) -> Result<u64> {
         let archives: u64 = self.list()?.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
         Ok(archives + self.objects().size())

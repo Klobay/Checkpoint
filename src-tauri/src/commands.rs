@@ -111,7 +111,7 @@ pub async fn export_backup(state: S<'_>, id: String, dest: PathBuf) -> R<PathBuf
         } else {
             dest
         };
-        // A whole copy, so it opens on any PC without this history folder.
+        // A whole copy, so it opens on any PC without this backups folder.
         checkpoint_core::archive::write_standalone(&e.path, &target).map_err(|err| format!("Couldn't export the backup. {err}"))?;
         st.activity(ActivityKind::Backup, &format!("{} exported", e.title), &target.to_string_lossy(), true);
         Ok(target)

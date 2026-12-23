@@ -63,7 +63,8 @@ export function SavesPanel({ game }: { game: GameView }) {
             <SaveCard
               key={s.id}
               save={s}
-              history={(list ?? []).filter((b) => b.slot === s.id)}
+              playing={game.activeSave}
+              backups={(list ?? []).filter((b) => b.slot === s.id)}
               expanded={expanded === s.id}
               switching={switching === s.id}
               disabled={switching !== null || game.status === 'needsReview' || game.running}

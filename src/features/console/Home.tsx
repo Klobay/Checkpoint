@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { GameView } from '../../api';
 import { useApp } from '../../app/store';
@@ -42,7 +42,7 @@ interface Props {
 }
 
 /** Home: the focused game's logo and name over its art, the tab's covers in a row, and below, every game. */
-export function Home({ front, onGame, connected }: Props) {
+export const Home = memo(function Home({ front, onGame, connected }: Props) {
   const { lib, api, coverVersions } = useApp();
   const { fx, handler, layer, open, openMenu, exit, family, starting } = useConsole();
   const reduced = useReducedMotion() ?? false;
@@ -312,4 +312,4 @@ export function Home({ front, onGame, connected }: Props) {
       {play.picker}
     </div>
   );
-}
+});

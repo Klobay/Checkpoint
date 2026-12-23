@@ -443,7 +443,7 @@ impl AppState {
         }
     }
 
-    /// Thin a game's history; a failed check is reported and keeps every version.
+    /// Thin a game's backups; a failed check is reported and keeps every one.
     pub fn thin(&self, vault: &checkpoint_core::vault::Vault, key: &str, title: &str) {
         if let Err(e) = vault.apply_retention(key, self.settings().retention) {
             self.activity(ActivityKind::Error, &format!("Old backups of {title} were kept"), &e.to_string(), false);

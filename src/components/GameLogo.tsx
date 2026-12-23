@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApp } from '../app/store';
+import { useArt } from '../app/store';
 import type { GameView } from '../api';
 
 /**
@@ -7,7 +7,7 @@ import type { GameView } from '../api';
  * has loaded, and nothing when the game has none: the game's name is always shown nearby.
  */
 export function GameLogo({ game, className = '' }: { game: Pick<GameView, 'key' | 'title'>; className?: string }) {
-  const { api, coverVersions } = useApp();
+  const { api, coverVersions } = useArt();
   const id = `${game.key}#${coverVersions[game.key] ?? 0}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);

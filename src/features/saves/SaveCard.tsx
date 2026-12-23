@@ -9,7 +9,10 @@ import { BackupRow } from '../backups/BackupRow';
 
 interface Props {
   save: SaveView;
-  history: BackupEntry[];
+  /** Its backups, newest first. */
+  backups: BackupEntry[];
+  /** The name of the save being played. */
+  playing: string;
   expanded: boolean;
   switching: boolean;
   disabled: boolean;
@@ -23,7 +26,7 @@ interface Props {
   onDelete(): void;
 }
 
-export function SaveCard({ save, history, expanded, switching, disabled, disabledReason, canSwitch, onToggle, onSwitch, onRename, onDelete }: Props) {
+export function SaveCard({ save, backups, playing, expanded, switching, disabled, disabledReason, canSwitch, onToggle, onSwitch, onRename, onDelete }: Props) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(save.name);
   const input = useRef<HTMLInputElement>(null);
@@ -40,7 +43,7 @@ export function SaveCard({ save, history, expanded, switching, disabled, disable
   };
 
   return (
-    <motion.div layout="position" className={`save-card${save.active ? ' is-active' : ''}`} transition={{ duration: dur.med, ease }}>
+    <motion.div layout="position" className="save-card" transition={{ duration: dur.med, ease }}>
       <div className="save-main">
         <div className="save-title">
           {editing ? (
@@ -55,6 +58,7 @@ export function SaveCard({ save, history, expanded, switching, disabled, disable
               onKeyDown={(e) => {
                 if (e.key === 'Enter') commit();
                 if (e.key === 'Escape') {
+                  e.stopPropagation();
                   setName(save.name);
                   setEditing(false);
                 }
@@ -110,15 +114,15 @@ export function SaveCard({ save, history, expanded, switching, disabled, disable
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
-            className="save-history"
+            className="save-backups"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1, transition: { duration: dur.slow, ease } }}
             exit={{ height: 0, opacity: 0, transition: { duration: dur.med, ease } }}
           >
-            <div className="save-history-inner">
-              {history.map((b, i) => (
+            <div className="save-backups-inner">
+              {backups.map((b, i) => (
                 <motion.div key={b.id} {...stagger(i)}>
-                  <BackupRow entry={b} />
+                  <BackupRow entry={b} from={save.active ? undefined : { save: save.name, playing }} blocked={disabledReason} />
                 </motion.div>
               ))}
             </div>

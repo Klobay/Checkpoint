@@ -17,6 +17,20 @@ const KIND: Record<BackupEntry['kind'], string | null> = {
 /** How a backup came about, when it wasn't made by hand. */
 export const backupKind = (b: Pick<BackupEntry, 'kind' | 'whilePlaying'>) => (b.whilePlaying ? 'While playing' : KIND[b.kind]);
 
+/**
+ * What "Restore" offers without picking a backup: the newest one of the save being played. Only a
+ * game without any files (just reinstalled, say) falls back to the newest one of another save.
+ */
+export function backupToRestore(backups: BackupEntry[] | null, saves: SaveView[] | null, hasFiles: boolean): BackupEntry | undefined {
+  if (!backups || !saves) return undefined;
+  const playing = saves.find((s) => s.active)?.id;
+  return backups.find((b) => b.slot === playing) ?? (hasFiles ? undefined : backups[0]);
+}
+
+/** Before restoring a backup of one save while playing another. */
+export const otherSaveWarning = (from: string, playing: string) =>
+  `This backup is from ${from}. It goes into ${playing}, the save you're playing. To play ${from}, switch to it instead.`;
+
 /** Body of the switch confirmation. */
 export function switchMessage(game: { title: string; store: Store; steamCloud: boolean; ownCloud: boolean }, from: string, to: string): string {
   let m = `Your progress in ${from} is kept, then the game's save folder is set to ${to} exactly as it was. ` + `Close ${game.title} before switching.`;

@@ -22,6 +22,9 @@ function inDialog(a: Action) {
   }
 }
 
+/** How often to look for a controller while there is none. */
+const LOOK_MS = 250;
+
 interface Options {
   /** The controller buttons that open the overlay together: none of them acts on its own. */
   combo?: PadCombo;
@@ -72,15 +75,25 @@ export function useConsoleInput(onAction: (a: Action, from: Family, repeat: bool
     /** Held since before this window was in front: do nothing until let go. */
     const suppressed = new Set<Action>();
     let combo = false;
-    let frame = 0;
+    let stop = () => {};
     const forget = () => {
       held.clear();
       deferred.clear();
     };
 
+    // Every frame with a controller, now and then without one.
+    const next = (pad: boolean) => {
+      if (pad) {
+        const id = requestAnimationFrame(poll);
+        stop = () => cancelAnimationFrame(id);
+      } else {
+        const id = window.setTimeout(() => poll(performance.now()), LOOK_MS);
+        stop = () => window.clearTimeout(id);
+      }
+    };
     const poll = (now: number) => {
-      frame = requestAnimationFrame(poll);
       const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? null;
+      next(pad !== null);
       setConnected(pad !== null);
       if (!pad) return forget();
       const buttons = pad.buttons.map((b) => b.pressed);
@@ -123,10 +136,10 @@ export function useConsoleInput(onAction: (a: Action, from: Family, repeat: bool
         }
       }
     };
-    frame = requestAnimationFrame(poll);
+    poll(performance.now());
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      cancelAnimationFrame(frame);
+      stop();
     };
   }, []);
 
