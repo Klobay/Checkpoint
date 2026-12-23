@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type { GameView } from '../../api';
-import { glyphFamily, gridGames, gridMove, keyAction, nextIndex, nextTab, overlayCombo, comboActions, padActions, repeatDue, rowGames, tabGames } from './navigation';
+import {
+  comboActions,
+  glyphFamily,
+  gridGames,
+  gridMove,
+  keyAction,
+  letterJump,
+  letterOf,
+  nextIndex,
+  nextTab,
+  overlayCombo,
+  padActions,
+  repeatDue,
+  rowGames,
+  searchGames,
+  tabGames,
+  type Action,
+} from './navigation';
 
 const g = (title: string, o: Partial<GameView> = {}) => ({ key: title, title, installed: true, lastPlayed: null, lastModified: null, ...o }) as GameView;
+const buttons = (...on: number[]) => Array.from({ length: 17 }, (_, i) => on.includes(i));
 
 describe('glyphFamily', () => {
   it('knows PlayStation controllers by name or vendor', () => {
@@ -27,7 +45,12 @@ describe('tabGames', () => {
   });
   it('lists installed games, and all games', () => {
     expect(tabGames(games, 'installed').map((x) => x.title)).toEqual(['Alpha', 'Beta', 'Delta']);
-    expect(tabGames(games.map((x, i) => ({ ...x, favorite: i === 0 })), 'favorites')).toHaveLength(1);
+    expect(
+      tabGames(
+        games.map((x, i) => ({ ...x, favorite: i === 0 })),
+        'favorites',
+      ),
+    ).toHaveLength(1);
     expect(tabGames(games, 'stats')).toEqual([]);
   });
 });
@@ -47,7 +70,6 @@ describe('moving', () => {
 });
 
 describe('padActions', () => {
-  const buttons = (...on: number[]) => Array.from({ length: 17 }, (_, i) => on.includes(i));
   it('reads the standard layout', () => {
     expect([...padActions(buttons(0, 5, 9), [0, 0])].sort()).toEqual(['a', 'menu', 'rb']);
     expect([...padActions(buttons(14), [0, 0])]).toEqual(['left']);
@@ -63,9 +85,9 @@ describe('padActions', () => {
     expect(overlayCombo(buttons(9))).toBe(false);
     expect(overlayCombo(buttons(4, 5), 'lb+rb')).toBe(true);
     expect([...padActions(buttons(4, 5), [0, 0], 'lb+rb')]).toEqual([]);
-    expect([...padActions(buttons(8, 9), [0, 0], 'lb+rb')].sort()).toEqual(['menu']);
+    expect([...padActions(buttons(8, 9), [0, 0], 'lb+rb')].sort()).toEqual(['menu', 'view']);
     expect(overlayCombo(buttons(8, 9), 'off')).toBe(false);
-    expect([...comboActions('view+menu')]).toEqual(['menu']);
+    expect([...comboActions('view+menu')].sort()).toEqual(['menu', 'view']);
     expect([...comboActions('lb+rb')].sort()).toEqual(['lb', 'rb']);
     expect(comboActions('off').size).toBe(0);
   });
@@ -90,6 +112,74 @@ describe('repeatDue', () => {
     expect(repeatDue(0, 0, 400)).toBe(true);
     expect(repeatDue(0, 400, 450)).toBe(false);
     expect(repeatDue(0, 400, 520)).toBe(true);
+  });
+  it('speeds up when it stays held, to cross a long list', () => {
+    expect(repeatDue(0, 1000, 1065)).toBe(false);
+    expect(repeatDue(0, 2000, 2065)).toBe(true);
+  });
+});
+
+describe('triggers, View and the right stick', () => {
+  it('have actions of their own', () => {
+    expect([...padActions(buttons(6), [0, 0])]).toEqual(['lt']);
+    expect([...padActions(buttons(7), [0, 0])]).toEqual(['rt']);
+    expect([...padActions(buttons(8), [0, 0])]).toEqual(['view']);
+    expect([...padActions(buttons(), [0, 0, 0, 0.9])]).toEqual(['pagedown']);
+    expect([...padActions(buttons(), [0, 0, 0, -0.9])]).toEqual(['pageup']);
+    expect([...padActions(buttons(), [0, 0, 0.9, 0.2])]).toEqual([]);
+  });
+});
+
+describe('a stick that is held', () => {
+  const held = (...a: Action[]) => new Set<Action>(a);
+  it('has to come back further than it was pushed, so it never flickers at the edge', () => {
+    expect([...padActions(buttons(), [0.45, 0])]).toEqual([]);
+    expect([...padActions(buttons(), [0.45, 0], 'off', held('right'))]).toEqual(['right']);
+    expect([...padActions(buttons(), [0.3, 0], 'off', held('right'))]).toEqual([]);
+  });
+  it('keeps its direction near a diagonal', () => {
+    expect([...padActions(buttons(), [0.6, 0.65], 'off', held('right'))]).toEqual(['right']);
+    expect([...padActions(buttons(), [0.6, 0.65])]).toEqual(['down']);
+    expect([...padActions(buttons(), [0.3, 0.9], 'off', held('right'))]).toEqual(['down']);
+  });
+});
+
+describe('letterJump', () => {
+  const games = ['7 Days', 'Abzu', 'Apex', 'Braid', 'celeste', 'Control', 'Zelda'].map((t) => g(t));
+  it('knows a title by its first letter, and everything else as #', () => {
+    expect(letterOf('celeste')).toBe('C');
+    expect(letterOf('Élan')).toBe('E');
+    expect(letterOf('7 Days')).toBe('#');
+    expect(letterOf('')).toBe('#');
+  });
+  it('goes to the first game of the next letter, and stays on the last one', () => {
+    expect(letterJump(games, 0, 1)).toBe(1);
+    expect(letterJump(games, 1, 1)).toBe(3);
+    expect(letterJump(games, 4, 1)).toBe(6);
+    expect(letterJump(games, 6, 1)).toBe(6);
+  });
+  it('goes back to the start of this letter first, then to the one before', () => {
+    expect(letterJump(games, 5, -1)).toBe(4);
+    expect(letterJump(games, 4, -1)).toBe(3);
+    expect(letterJump(games, 0, -1)).toBe(0);
+    expect(letterJump([], 0, 1)).toBe(0);
+  });
+});
+
+describe('searchGames', () => {
+  const games = ['The Witcher 3', 'Witch It', "Baldur's Gate 3", 'Forza Horizon 5'].map((t) => g(t));
+  const titles = (q: string) => searchGames(games, q).map((x) => x.title);
+  it('finds words by how they start, the start of the name first', () => {
+    expect(titles('wit')).toEqual(['Witch It', 'The Witcher 3']);
+    expect(titles('forza 5')).toEqual(['Forza Horizon 5']);
+  });
+  it('ignores case, accents and punctuation', () => {
+    expect(titles('BALDURS')).toEqual(["Baldur's Gate 3"]);
+    expect(titles('bàldur')).toEqual(["Baldur's Gate 3"]);
+  });
+  it('shows nothing before something is typed', () => {
+    expect(titles('  ')).toEqual([]);
+    expect(titles('xyz')).toEqual([]);
   });
 });
 

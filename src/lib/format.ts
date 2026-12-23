@@ -15,6 +15,9 @@ export function formatRelative(when: string | null, now = Date.now()): string {
   return formatDate(when);
 }
 
+/** For words that start a line of their own. */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export function formatDate(when: string): string {
   return new Date(when).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }

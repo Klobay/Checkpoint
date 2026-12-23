@@ -1,4 +1,4 @@
-import type { SaveView, Store } from '../api';
+import type { BackupEntry, SaveView, Store } from '../api';
 import { formatBytes, formatRelative, plural } from './format';
 
 /** "Updated 2 h ago · 3 backups · 1.2 MB" */
@@ -6,6 +6,16 @@ export function saveMeta(s: SaveView, now = Date.now()): string {
   if (!s.updated) return 'No files yet';
   return `Updated ${formatRelative(s.updated, now)} · ${plural(s.versions, 'backup')} · ${formatBytes(s.size)}`;
 }
+
+const KIND: Record<BackupEntry['kind'], string | null> = {
+  manual: null,
+  scheduled: 'Automatic',
+  safety: 'Before restore',
+  imported: 'Imported',
+};
+
+/** How a backup came about, when it wasn't made by hand. */
+export const backupKind = (b: Pick<BackupEntry, 'kind' | 'whilePlaying'>) => (b.whilePlaying ? 'While playing' : KIND[b.kind]);
 
 /** Body of the switch confirmation. */
 export function switchMessage(game: { title: string; store: Store; steamCloud: boolean; ownCloud: boolean }, from: string, to: string): string {

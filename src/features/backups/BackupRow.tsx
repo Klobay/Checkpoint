@@ -4,14 +4,8 @@ import { useApp } from '../../app/store';
 import type { BackupEntry } from '../../api';
 import { formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { Button } from '../../components/Button';
+import { backupKind } from '../../lib/saves';
 import { errorText } from '../../lib/errors';
-
-const KIND: Record<BackupEntry['kind'], string | null> = {
-  manual: null,
-  scheduled: 'Automatic',
-  safety: 'Before restore',
-  imported: 'Imported',
-};
 
 export function BackupRow({ entry }: { entry: BackupEntry }) {
   const { api, toast, confirm, openRestore, refresh } = useApp();
@@ -24,7 +18,7 @@ export function BackupRow({ entry }: { entry: BackupEntry }) {
   }, [editing]);
 
   const protectedUntil = entry.pinnedUntil && new Date(entry.pinnedUntil) > new Date();
-  const kind = entry.whilePlaying ? 'While playing' : KIND[entry.kind];
+  const kind = backupKind(entry);
 
   const saveLabel = async () => {
     setEditing(false);

@@ -171,6 +171,8 @@ async function createTauriApi(): Promise<Api> {
     openUninstaller: () => invoke('open_uninstaller'),
     setGamePause: (gameKey, pause) => invoke('set_game_pause', { gameKey, pause }),
     setConsoleMode: (on) => void invoke('set_console_mode', { on }),
+    power: (action) => invoke('power', { action }),
+    controllerBattery: () => invoke('controller_battery'),
     listScreenshots: (gameKey) => invoke('list_screenshots', { gameKey }),
     screenshotsFolder: (gameKey) => invoke('screenshots_folder', { gameKey }),
     screenshotUrl: (gameKey, name, thumb = false) => `${convertFileSrc(gameKey ?? 'desktop', 'art')}?shot=${encodeURIComponent(name)}${thumb ? '&thumb' : ''}`,

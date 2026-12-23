@@ -50,6 +50,8 @@ pub struct Settings {
     pub console_volume: u8,
     pub console_vibration: bool,
     pub console_clock: bool,
+    /// Console mode: darken the screen when nothing was pressed for a while.
+    pub console_dim: bool,
     pub overlay_enabled: bool,
     pub overlay_shortcut: String,
     pub overlay_pad: String,
@@ -80,6 +82,7 @@ impl Default for Settings {
             console_volume: 70,
             console_vibration: true,
             console_clock: true,
+            console_dim: true,
             overlay_enabled: true,
             overlay_shortcut: crate::hotkey::DEFAULT_SHORTCUT.to_string(),
             overlay_pad: crate::hotkey::DEFAULT_PAD_COMBO.to_string(),

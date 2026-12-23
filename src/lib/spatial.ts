@@ -9,6 +9,7 @@ export interface Box {
 
 const center = (b: Box) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
 
+/** The box to go to from `from` in a direction: near, and rather straight ahead than aside. −1: none. */
 export function nearest(from: Box, boxes: Box[], dir: Direction): number {
   const c = center(from);
   let best = -1;
@@ -44,18 +45,23 @@ const visible = (el: HTMLElement) => {
   return r.width > 0 && r.height > 0;
 };
 
-export function moveFocus(items: HTMLElement[], dir: Direction): HTMLElement | null {
+const focusAndShow = (el: HTMLElement) => {
+  el.focus();
+  el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+};
+
+/** Move focus to the item nearest in a direction; null when there is none. `go` focuses it. */
+export function moveFocus(items: HTMLElement[], dir: Direction, go: (el: HTMLElement) => void = focusAndShow): HTMLElement | null {
   const shown = items.filter(visible);
   if (!shown.length) return null;
   const current = shown.indexOf(document.activeElement as HTMLElement);
   if (current < 0) {
-    shown[0].focus();
+    go(shown[0]);
     return shown[0];
   }
   const boxes = shown.map(rect);
   const next = nearest(boxes[current], boxes, dir);
   if (next < 0) return null;
-  shown[next].focus();
-  shown[next].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  go(shown[next]);
   return shown[next];
 }

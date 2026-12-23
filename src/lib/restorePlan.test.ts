@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RestorePlan } from '../api';
-import { planCounts } from './restorePlan';
+import { planCounts, planSummary } from './restorePlan';
 
 const plan = (statuses: RestorePlan['items'][number]['status'][], more: Partial<RestorePlan> = {}) =>
   ({
@@ -33,5 +33,29 @@ describe('planCounts', () => {
   it('has something to do for registry settings alone', () => {
     expect(planCounts(plan([], { hasRegistry: true })).nothing).toBe(false);
     expect(planCounts(plan(['identical'])).nothing).toBe(true);
+  });
+});
+
+describe('planSummary', () => {
+  it('says what a restore does in a sentence', () => {
+    expect(planSummary(plan(['new', 'new', 'diskOlder', 'identical'], { extras, clearExtras: true })).change).toBe(
+      '1 file is replaced, 2 are added and 1 is removed. What is there now is backed up first.',
+    );
+    expect(planSummary(plan(['diskOlder', 'different'])).change).toBe('2 files are replaced. What is there now is backed up first.');
+    expect(planSummary(plan(['new'])).change).toBe('1 file is added.');
+  });
+  it('warns about newer progress', () => {
+    expect(planSummary(plan(['diskNewer', 'new'])).warning).toBe('1 file on this PC is newer than this backup, so you go back to older progress.');
+    expect(planSummary(plan(['diskNewer', 'diskNewer'])).warning).toBe('2 files on this PC are newer than this backup, so you go back to older progress.');
+    expect(planSummary(plan(['new'])).warning).toBeNull();
+  });
+  it('says so when nothing would change, and when there is no folder to put the files in', () => {
+    expect(planSummary(plan(['identical']))).toMatchObject({ possible: false, change: 'Your save folder already matches this backup.' });
+    const lost = planSummary(plan(['new'], { roots: [{ target: null }] as RestorePlan['roots'] }));
+    expect(lost.possible).toBe(false);
+    expect(lost.change).toContain('no folder');
+  });
+  it('covers settings kept in the registry', () => {
+    expect(planSummary(plan([], { hasRegistry: true }))).toMatchObject({ possible: true, change: "The game's settings in the Windows registry are put back." });
   });
 });

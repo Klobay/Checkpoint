@@ -4,7 +4,7 @@ import type { GameView, SaveView } from '../../api';
 import { errorText } from '../../lib/errors';
 import { switchMessage } from '../../lib/saves';
 
-/** Switch the save in the game's folder, after a confirmation; the toast can undo it. */
+/** Switch the save in the game's folder: `askSwitch` asks first, `switchTo` doesn't. The toast can undo it. */
 export function useSwitchSave(game: GameView, saves: SaveView[] | null, reload: () => void) {
   const { api, confirm, toast, refresh } = useApp();
   const [switching, setSwitching] = useState<string | null>(null);
@@ -28,16 +28,19 @@ export function useSwitchSave(game: GameView, saves: SaveView[] | null, reload: 
     }
   };
 
+  const from = saves?.find((s) => s.active);
+  const switchTo = (to: SaveView) => {
+    if (from && from.id !== to.id) doSwitch(to, from);
+  };
   const askSwitch = async (to: SaveView) => {
-    const from = saves?.find((s) => s.active);
     if (!from || from.id === to.id) return;
     const ok = await confirm({
       title: `Switch to ${to.name}?`,
       body: switchMessage(game, from.name, to.name),
       confirmLabel: 'Switch',
     });
-    if (ok) doSwitch(to, from);
+    if (ok) switchTo(to);
   };
 
-  return { askSwitch, switching };
+  return { askSwitch, switchTo, switching };
 }

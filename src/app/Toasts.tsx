@@ -1,16 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useAnimate, useMotionValue, useReducedMotion, type AnimationPlaybackControls } from 'motion/react';
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useApp, type Toast } from './store';
 import { dur, ease } from '../lib/motion';
 
-export function Toasts() {
+/** `hint`: the controller button that does what the newest toast offers, in console mode. */
+export function Toasts({ hint }: { hint?: ReactNode }) {
   const { toasts } = useApp();
+  const offer = hint ? [...toasts].reverse().find((t) => t.action) : undefined;
   return (
     <div className="toasts" aria-live="polite">
       <AnimatePresence initial={false}>
         {toasts.map((t) => (
-          <ToastItem key={t.id} t={t} />
+          <ToastItem key={t.id} t={t} hint={t === offer ? hint : undefined} />
         ))}
       </AnimatePresence>
     </div>
@@ -18,7 +20,7 @@ export function Toasts() {
 }
 
 /** Swipe right to dismiss. The bar along the bottom shows how long it stays; hovering pauses it. */
-function ToastItem({ t }: { t: Toast }) {
+function ToastItem({ t, hint }: { t: Toast; hint?: ReactNode }) {
   const { dismissToast } = useApp();
   const x = useMotionValue(0);
   const [bar, animateBar] = useAnimate();
@@ -81,6 +83,7 @@ function ToastItem({ t }: { t: Toast }) {
               dismissToast(t.id);
             }}
           >
+            {hint}
             {t.action.label}
           </button>
         )}

@@ -371,6 +371,7 @@ let settings: Settings = {
   consoleVolume: 70,
   consoleVibration: true,
   consoleClock: true,
+  consoleDim: true,
   overlayEnabled: true,
   overlayShortcut: 'Shift+F1',
   overlayPad: 'view+menu',
@@ -466,9 +467,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export function mockLogo(title: string): string {
   const hue = hash(title) % 360;
   const words = title.toUpperCase();
-  const size = Math.max(56, Math.min(120, 1400 / Math.max(6, words.length)));
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 220'>
-<text x='0' y='150' font-family='Georgia, serif' font-weight='700' font-size='${size}' letter-spacing='4' fill='hsl(${hue} 70% 82%)' stroke='hsl(${hue} 50% 20%)' stroke-width='3' paint-order='stroke'>${esc(words)}</text></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${words.length * 88} 150'>
+<text x='0' y='115' font-family='Georgia, serif' font-weight='700' font-size='110' letter-spacing='4' fill='hsl(${hue} 70% 82%)' stroke='hsl(${hue} 50% 20%)' stroke-width='3' paint-order='stroke'>${esc(words)}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
@@ -1395,6 +1395,10 @@ export function createMockApi(): Api {
       libraryChanged();
     },
     setConsoleMode() {},
+    async power() {},
+    async controllerBattery() {
+      return 2;
+    },
     async setFavorite(key, favorite) {
       const g = games.find((x) => x.key === key);
       if (g) g.favorite = favorite;

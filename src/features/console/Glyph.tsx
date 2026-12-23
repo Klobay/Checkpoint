@@ -7,7 +7,24 @@ const XBOX: Record<Face, { label: string; color: string }> = {
   x: { label: 'X', color: '#2f7fe2' },
   y: { label: 'Y', color: '#f2b51d' },
 };
-const KEYS: Partial<Record<Action, string>> = { a: 'Enter', b: 'Esc', x: 'P', y: 'S', lb: 'Q', rb: 'E', menu: 'M', left: '←', right: '→', up: '↑', down: '↓' };
+const KEYS: Partial<Record<Action, string>> = {
+  a: 'Enter',
+  b: 'Esc',
+  x: 'P',
+  y: 'S',
+  lb: 'Q',
+  rb: 'E',
+  menu: 'M',
+  view: '/',
+  lt: '[',
+  rt: ']',
+  left: '←',
+  right: '→',
+  up: '↑',
+  down: '↓',
+};
+
+const PS = { lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2' };
 
 /** PlayStation's face buttons: cross, circle, square, triangle. */
 function PsShape({ face }: { face: Face }) {
@@ -27,14 +44,29 @@ function PsShape({ face }: { face: Face }) {
 /** The button to press for `action`, drawn like the controller (or keyboard) in use. */
 export function Glyph({ action, family }: { action: Action; family: Family }) {
   if (family === 'keyboard') return <kbd className="glyph glyph-key">{KEYS[action] ?? action}</kbd>;
-  if (action === 'lb' || action === 'rb') {
-    const label = family === 'playstation' ? (action === 'lb' ? 'L1' : 'R1') : action.toUpperCase();
+  if (action === 'lb' || action === 'rb' || action === 'lt' || action === 'rt') {
+    const label = family === 'playstation' ? PS[action] : action.toUpperCase();
     return <span className="glyph glyph-bumper">{label}</span>;
+  }
+  if (action === 'view') {
+    return family === 'playstation' ? (
+      <span className="glyph glyph-round" role="img" aria-label="Create">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M11 6 V10 M6.5 8 L8.5 11 M15.5 8 L13.5 11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      </span>
+    ) : (
+      <span className="glyph glyph-round" role="img" aria-label="View">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M9 9 V7 H15.5 V12.5 H13 M6.5 9.5 H13 V15 H6.5 Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+      </span>
+    );
   }
   if (action === 'menu') {
     return (
-      <span className="glyph glyph-round" aria-label={family === 'playstation' ? 'Options' : 'Menu'}>
-        <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
+      <span className="glyph glyph-round" role="img" aria-label={family === 'playstation' ? 'Options' : 'Menu'}>
+        <svg viewBox="0 0 22 22" aria-hidden="true">
           <path d="M7 8 H15 M7 11 H15 M7 14 H15" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       </span>
@@ -43,8 +75,8 @@ export function Glyph({ action, family }: { action: Action; family: Family }) {
   if (action === 'a' || action === 'b' || action === 'x' || action === 'y') {
     if (family === 'playstation') {
       return (
-        <span className="glyph glyph-round" aria-label={{ a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle' }[action]}>
-          <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">
+        <span className="glyph glyph-round" role="img" aria-label={{ a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle' }[action]}>
+          <svg viewBox="0 0 22 22" aria-hidden="true">
             <PsShape face={action} />
           </svg>
         </span>

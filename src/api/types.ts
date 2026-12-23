@@ -302,6 +302,8 @@ export interface Settings {
   consoleVolume: number;
   consoleVibration: boolean;
   consoleClock: boolean;
+  /** Console mode: darken the screen when nothing was pressed for a while. */
+  consoleDim: boolean;
   overlayEnabled: boolean;
   /** Keyboard shortcut that opens the overlay, like "Shift+F1". */
   overlayShortcut: string;
@@ -528,11 +530,17 @@ export interface Api {
   setGamePause(gameKey: string, pause: boolean | null): Promise<void>;
   /** Console mode opened or closed: games are only paused behind it while it's on. */
   setConsoleMode(on: boolean): void;
+  /** Sleep, restart or shut down the PC, or quit Checkpoint. Work going on is finished first. */
+  power(action: PowerAction): Promise<void>;
+  /** The wireless controller's battery, 0 (empty) to 3 (full); null when unknown or wired. */
+  controllerBattery(): Promise<number | null>;
   listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
   screenshotsFolder(gameKey: string | null): Promise<string>;
   screenshotUrl(gameKey: string | null, name: string, thumb?: boolean): string;
   onScreenshotSaved(cb: () => void): () => void;
 }
+
+export type PowerAction = 'sleep' | 'restart' | 'shutDown' | 'quit';
 
 export type PadCombo = 'view+menu' | 'view+lb' | 'view+rb' | 'lb+rb' | 'off';
 

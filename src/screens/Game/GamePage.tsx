@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PlayButton, useChangeProgram } from '../../features/play/PlayButton';
+import { useGamePause } from '../../features/play/useGamePause';
 import { CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
 import { AppWindow, ArrowLeft, FolderPlus, Info, MoreHorizontal, Pause, RotateCcw, Save, Wifi } from 'lucide-react';
-import { errorText } from '../../lib/errors';
 import { FavoriteButton } from '../../features/favorites/FavoriteButton';
 import { ScreenshotsPanel } from '../../features/screenshots/ScreenshotsPanel';
 import { formatPlaytime } from '../../lib/stats';
@@ -14,7 +14,7 @@ import { Button } from '../../components/Button';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { PopupMenu, type PopupItem } from '../../components/PopupMenu';
 import { Spinner } from '../../components/Spinner';
-import { gameActions, pauseChoice } from '../../lib/gameActions';
+import { gameActions } from '../../lib/gameActions';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
 import { Cover } from '../../components/Cover';
@@ -62,7 +62,7 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { api, toast, backup, backingUp, openRestore, openAddGame, navigate, launcher, lib } = useApp();
+  const { backup, backingUp, openRestore, openAddGame, navigate, launcher, lib } = useApp();
   const progress = useProgress();
   const [flash, showFlash] = useDoneFlash();
   const images = useImageMenu(game);
@@ -90,26 +90,8 @@ function GameBody({ game }: { game: GameView }) {
   const restoreLatest = () => latest && openRestore({ archive: latest.path, mode: 'vault', gameKey: game.key });
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
   const changeProgram = useChangeProgram(game);
-  const [pauseGames, setPauseGames] = useState<boolean | null>(null);
-  useEffect(() => {
-    api.getSettings().then(
-      (s) => setPauseGames(s.pauseGames),
-      () => {},
-    );
-  }, [api]);
-  const actions = gameActions(game, pauseGames);
-  const setPause = async (action: 'pause' | 'dontPause') => {
-    try {
-      await api.setGamePause(game.key, pauseChoice(action, pauseGames === true));
-      toast({
-        tone: 'success',
-        title: action === 'pause' ? `${game.title} pauses behind Checkpoint` : `${game.title} keeps running behind Checkpoint`,
-        detail: action === 'pause' ? undefined : 'It can still react to your controller while the overlay or console mode is open.',
-      });
-    } catch (e) {
-      toast({ tone: 'danger', title: 'Choice not saved', detail: errorText(e) });
-    }
-  };
+  const pause = useGamePause(game);
+  const actions = gameActions(game, pause.setting);
   const runBackup = async () => {
     const r = await backup(game);
     if (r !== 'unchanged') showFlash(r === 'saved' ? 'success' : 'error');
@@ -150,9 +132,9 @@ function GameBody({ game }: { game: GameView }) {
       case 'changeProgram':
         return { label: 'Change program…', icon: <AppWindow size={15} />, run: changeProgram.open };
       case 'pause':
-        return { label: 'Pause behind Checkpoint', icon: <Pause size={15} />, run: () => setPause('pause') };
+        return { label: 'Pause behind Checkpoint', icon: <Pause size={15} />, run: () => pause.change('pause') };
       case 'dontPause':
-        return { label: "Don't pause (online game)", icon: <Wifi size={15} />, run: () => setPause('dontPause') };
+        return { label: "Don't pause (online game)", icon: <Wifi size={15} />, run: () => pause.change('dontPause') };
     }
   });
 

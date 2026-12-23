@@ -13,7 +13,12 @@ export const TABS: { value: ConsoleTab; label: string }[] = [
   { value: 'stats', label: 'Stats' },
 ];
 
-export type Action = 'left' | 'right' | 'up' | 'down' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'menu';
+export type Direction = 'left' | 'right' | 'up' | 'down';
+export type Action = Direction | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'view' | 'menu' | 'pageup' | 'pagedown';
+
+export const isDirection = (a: Action): a is Direction => a === 'left' || a === 'right' || a === 'up' || a === 'down';
+/** What a held button does again and again; the rest act once per press. */
+export const repeats = (a: Action) => isDirection(a) || a === 'pageup' || a === 'pagedown' || a === 'lt' || a === 'rt';
 
 /** PlayStation controllers by name or Sony's vendor ID; every other controller gets Xbox buttons. */
 export function glyphFamily(id: string): Pad {
@@ -39,7 +44,11 @@ export function nextTab(tab: ConsoleTab, delta: number): ConsoleTab {
   return TABS[(i + delta + TABS.length) % TABS.length].value;
 }
 
-const DEAD_ZONE = 0.5;
+/** How far a stick is pushed to count, and how far it has to come back to stop counting. */
+const PUSHED = 0.5;
+const LET_GO = 0.35;
+/** A held direction gives way only once the other axis is this much stronger. */
+const TURNED = 1.4;
 /** Standard gamepad layout: button index for each action. */
 const BUTTONS: [number, Action][] = [
   [0, 'a'],
@@ -48,6 +57,9 @@ const BUTTONS: [number, Action][] = [
   [3, 'y'],
   [4, 'lb'],
   [5, 'rb'],
+  [6, 'lt'],
+  [7, 'rt'],
+  [8, 'view'],
   [9, 'menu'],
   [12, 'up'],
   [13, 'down'],
@@ -74,13 +86,24 @@ export function overlayCombo(buttons: boolean[], combo: PadCombo = 'view+menu'):
   return need.length > 0 && need.every((i) => !!buttons[i]);
 }
 
-/** What a controller is pressing now: buttons, D-pad and the left stick. */
-export function padActions(buttons: boolean[], axes: number[], combo: PadCombo = 'view+menu'): Set<Action> {
+/** The direction a stick points in, or null. `held`: what it (or the D-pad) did a moment ago. */
+function stick(x: number, y: number, held: Set<Action>): Direction | null {
+  const was = held.has(x > 0 ? 'right' : 'left') ? 'x' : held.has(y > 0 ? 'down' : 'up') ? 'y' : null;
+  const [ax, ay] = [Math.abs(x), Math.abs(y)];
+  const across = was === 'x' ? ax >= LET_GO && ay < ax * TURNED : was === 'y' ? ax > ay * TURNED || ay < LET_GO : ax >= ay;
+  if (across) return ax >= (was === 'x' ? LET_GO : PUSHED) ? (x > 0 ? 'right' : 'left') : null;
+  return ay >= (was === 'y' ? LET_GO : PUSHED) ? (y > 0 ? 'down' : 'up') : null;
+}
+
+/** What a controller is pressing now: buttons, D-pad, the left stick, and the right one for pages. */
+export function padActions(buttons: boolean[], axes: number[], combo: PadCombo = 'view+menu', held: Set<Action> = new Set()): Set<Action> {
   if (overlayCombo(buttons, combo)) return new Set();
   const out = new Set<Action>(BUTTONS.filter(([i]) => buttons[i]).map(([, a]) => a));
-  const [x = 0, y = 0] = axes;
-  if (Math.abs(x) >= DEAD_ZONE && Math.abs(x) >= Math.abs(y)) out.add(x > 0 ? 'right' : 'left');
-  else if (Math.abs(y) >= DEAD_ZONE) out.add(y > 0 ? 'down' : 'up');
+  const [x = 0, y = 0, , page = 0] = axes;
+  const d = stick(x, y, held);
+  if (d) out.add(d);
+  const paged: Action = page > 0 ? 'pagedown' : 'pageup';
+  if (Math.abs(page) >= (held.has(paged) ? LET_GO : PUSHED)) out.add(paged);
   return out;
 }
 
@@ -98,19 +121,24 @@ const KEYS: Record<string, Action> = {
   p: 'x',
   s: 'y',
   m: 'menu',
+  '[': 'lt',
+  ']': 'rt',
+  '/': 'view',
+  pageup: 'pageup',
+  pagedown: 'pagedown',
 };
 
 export function keyAction(key: string): Action | null {
   return KEYS[key.toLowerCase()] ?? null;
 }
 
-/** A held direction repeats after this pause, then this often (ms). */
-export const REPEAT = { delay: 380, every: 110 };
+/** A held direction repeats after this pause, then this often, and faster once held for long (ms). */
+export const REPEAT = { delay: 380, every: 110, longAfter: 1400, fast: 60 };
 
 /** Whether a direction held since `pressedAt` and last acted on at `lastAt` acts again at `now`. */
 export function repeatDue(pressedAt: number, lastAt: number, now: number): boolean {
   if (now - pressedAt < REPEAT.delay) return false;
-  return lastAt === pressedAt || now - lastAt >= REPEAT.every;
+  return lastAt === pressedAt || now - lastAt >= (now - pressedAt >= REPEAT.longAfter ? REPEAT.fast : REPEAT.every);
 }
 
 /** How many games the top row of Home holds. */
@@ -138,4 +166,43 @@ export function gridMove(i: number, a: 'left' | 'right' | 'up' | 'down', cols: n
   if (i + cols < length) return i + cols;
   const lastRow = Math.floor((length - 1) / cols);
   return Math.floor(i / cols) < lastRow ? length - 1 : i;
+}
+
+/** Letters without their accents, in lower case. */
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** The letter a title is filed under; '#' for digits and anything else. */
+export function letterOf(title: string): string {
+  const c = plain(title).charAt(0).toUpperCase();
+  return c >= 'A' && c <= 'Z' ? c : '#';
+}
+
+/** From game `i` of a list sorted by name to the next letter (1), or back to where this one starts, then the one before (−1). */
+export function letterJump(games: GameView[], i: number, delta: 1 | -1): number {
+  const at = (n: number) => letterOf(games[n].title);
+  if (!games.length) return 0;
+  if (delta === 1) {
+    const next = games.findIndex((_, n) => n > i && at(n) !== at(i));
+    return next < 0 ? i : next;
+  }
+  const from = i > 0 && at(i - 1) !== at(i) ? i - 1 : i;
+  return games.findIndex((_, n) => at(n) === at(from));
+}
+
+const words = (s: string) =>
+  plain(s)
+    .replace(/['’]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Games with a word starting like each word typed; names that start with the search come first. */
+export function searchGames(games: GameView[], query: string): GameView[] {
+  const typed = words(query);
+  if (!typed.length) return [];
+  const start = typed.join(' ');
+  const found = gridGames(games)
+    .map((g) => ({ g, has: words(g.title) }))
+    .filter(({ has }) => typed.every((t) => has.some((w) => w.startsWith(t))));
+  const first = ({ has }: { has: string[] }) => (has.join(' ').startsWith(start) ? 0 : 1);
+  return found.sort((a, b) => first(a) - first(b)).map(({ g }) => g);
 }

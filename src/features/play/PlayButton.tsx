@@ -7,13 +7,14 @@ import { errorText } from '../../lib/errors';
 import { canPlay, playLabel, PLAY_WAIT_MS } from './play';
 import { ProgramPicker } from './ProgramPicker';
 
+/** When to stop waiting for each game that was just started, for every Play button at once. */
+const startingKeys = new Map<string, number>();
+const isStarting = (key: string | undefined) => !!key && (startingKeys.get(key) ?? 0) > Date.now();
+
 /**
  * Play and Stop for one game: `run` starts the game, or stops it while it runs (after a
  * confirmation). Render `picker` once: it asks which program to start when that's unclear.
  */
-const startingKeys = new Map<string, number>();
-const isStarting = (key: string | undefined) => !!key && (startingKeys.get(key) ?? 0) > Date.now();
-
 export function usePlay(game: GameView | null, onStarted?: () => void) {
   const { api, toast, refresh, confirm } = useApp();
   const [starting, setStartingState] = useState(() => isStarting(game?.key));
@@ -90,7 +91,7 @@ export function usePlay(game: GameView | null, onStarted?: () => void) {
   };
 
   return {
-    label: game ? playLabel(game, starting) : 'Play',
+    label: game ? playLabel(game, starting || busy) : 'Play',
     busy,
     /** Waiting for the game to show up: nothing to press. */
     waiting: starting && !running,
@@ -120,7 +121,6 @@ export function PlayButton({ game, primary = false }: { game: GameView; primary?
   );
 }
 
-/** Pick again which program Play starts (games started from their folder). */
 /** "Change program…" for games started from a program: `open()` shows the picker, render `picker` once. */
 export function useChangeProgram(game: GameView) {
   const { api, toast } = useApp();

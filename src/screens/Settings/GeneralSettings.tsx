@@ -7,6 +7,7 @@ import { Button } from '../../components/Button';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
 import { Switch } from '../../components/Switch';
 import { UpdateDot } from '../../components/UpdateDot';
+import { useUpdates } from '../../features/updates/useUpdates';
 import { showWhatsNew } from '../../features/whatsNew/WhatsNew';
 import { errorText } from '../../lib/errors';
 import { dur, ease } from '../../lib/motion';
@@ -53,7 +54,7 @@ export function GeneralSettings({ s, save, setS }: SettingsProps) {
       </Section>
 
       <Section title="Updates" desc={info ? `You have version ${info.version}.` : undefined}>
-        <Updates version={info?.version} />
+        <Updates />
         <Switch
           id="auto-update"
           checked={s.autoUpdateCheck}
@@ -87,40 +88,11 @@ export function GeneralSettings({ s, save, setS }: SettingsProps) {
   );
 }
 
-function Updates({ version }: { version?: string }) {
-  const { api, toast, update, setUpdate } = useApp();
-  const [checking, setChecking] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
+function Updates() {
+  const { api, update } = useApp();
+  const u = useUpdates();
   const [flash, showFlash] = useDoneFlash();
-
-  const check = async () => {
-    setChecking(true);
-    try {
-      const u = await api.checkUpdate();
-      setUpdate(u);
-      if (!u) toast({ tone: 'success', title: 'Checkpoint is up to date', detail: version && `Version ${version}` });
-    } catch (e) {
-      toast({ tone: 'danger', title: "Couldn't check for updates", detail: errorText(e) });
-    } finally {
-      setChecking(false);
-    }
-  };
-  const install = async () => {
-    setInstalling(true);
-    setProgress(null);
-    const off = api.onUpdateProgress((p) => setProgress(p.total ? p.done / p.total : null));
-    try {
-      await api.installUpdate();
-      showFlash('success');
-    } catch (e) {
-      showFlash('error');
-      toast({ tone: 'danger', title: 'The update was not installed', detail: errorText(e) });
-    } finally {
-      off();
-      setInstalling(false);
-    }
-  };
+  const install = async () => showFlash((await u.install()) ? 'success' : 'error');
 
   return (
     <>
@@ -146,8 +118,8 @@ function Updates({ version }: { version?: string }) {
                 </Button>
               ) : (
                 <ProgressButton
-                  phase={installing ? 'running' : (flash ?? 'idle')}
-                  progress={progress}
+                  phase={u.installing ? 'running' : (flash ?? 'idle')}
+                  progress={u.progress}
                   icon={<Download size={16} />}
                   runningLabel={`Downloading version ${update.version}`}
                   doneLabel="Restarting"
@@ -161,7 +133,7 @@ function Updates({ version }: { version?: string }) {
         )}
       </AnimatePresence>
       <div className="button-row">
-        <Button icon={<RefreshCw size={16} />} onClick={check} loading={checking} disabled={installing}>
+        <Button icon={<RefreshCw size={16} />} onClick={u.check} loading={u.checking} disabled={u.installing}>
           Check for updates
         </Button>
         <Button variant="ghost" icon={<Sparkles size={16} />} onClick={showWhatsNew}>
