@@ -1008,7 +1008,7 @@ export function createMockApi(): Api {
     },
     async appInfo() {
       return {
-        version: '0.9.0',
+        version: '1.0.0',
         manifestGames: 21383,
         manifestSource: 'bundled',
         manifestChecked: settings.manifestChecked,

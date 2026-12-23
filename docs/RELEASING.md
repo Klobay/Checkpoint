@@ -2,7 +2,7 @@
 
 Installed copies of Checkpoint ask GitHub for the newest release of `Klobay/Checkpoint`. If its
 tag (such as `v0.2.0`) is newer than the app, they show an orange dot with the version on
-**Settings**, and **Install and restart** in Settings › About downloads the release's
+**Settings**, and **Install and restart** in Settings › General downloads the release's
 `-setup.exe` and runs it.
 
 ## Each release

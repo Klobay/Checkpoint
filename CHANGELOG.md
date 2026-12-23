@@ -1,6 +1,45 @@
 # Changelog
 
-Every release gets a section here, newest first. Checkpoint shows the section for the version you're running once after an update, and again from Settings > About > About this update. A section starts with `## ` and the version, then a short brief, then groups that start with `### ` (New, Improved, Fixed). Each change is one `- ` line; a bold name with a colon at its start becomes its title.
+Every release gets a section here, newest first. Checkpoint shows the section for the version you're running once after an update, and again from Settings > General > About this update. A section starts with `## ` and the version, then a short brief, then groups that start with `### ` (New, Improved, Fixed). Each change is one `- ` line; a bold name with a colon at its start becomes its title.
+
+## 1.0.0
+
+Your saves are harder to lose, console mode does everything a console's home does, and the whole app has a calmer, faster design.
+
+### New
+
+- **Search in console mode:** find a game with an on-screen keyboard, or type on a real one.
+- **Backups in console mode:** open a save to see all its backups, restore one, undo that, or keep one forever.
+- **Power menu:** put the PC to sleep, restart it or shut it down from console mode.
+- **Notifications in console mode:** see which games need a backup or an answer, without leaving the sofa.
+- **Saves from the sofa:** add, rename and delete a game's saves in console mode.
+- **Starting screen:** console mode shows the game's art until the game is in front.
+- **Jump by letter:** LT and RT skip through the full game list, and the right stick scrolls a page at a time.
+- **Check backups:** Settings reads every backup back and tells you if one is damaged. If your second place has a good copy, it is mended from there.
+- **Move the backups folder:** choose a new place in Settings and everything moves with it, each file checked.
+
+### Improved
+
+- **A new look:** one typeface, calmer surfaces, clearer buttons, and Settings in four tabs.
+- **Fits any screen:** console mode and the overlay scale with the screen, from a small laptop to a 4K TV.
+- **Restoring:** the save becomes exactly what it was, without newer files mixed in. You can choose to keep those.
+- **If a restore can't finish:** your files are put back as they were, and Checkpoint tells you.
+- **Backups:** Restore is always in view, and the rest is in the ⋯ menu beside it.
+- **Speed:** typing in the search, moving through a big library and opening a full backups folder are much quicker, and console mode uses almost nothing while it waits.
+- **Controllers:** steadier stick movement, faster scrolling when you hold a direction, battery level on wireless Xbox controllers, and a message when a controller drops out.
+
+### Fixed
+
+- **Damaged files:** a new backup no longer relies on a stored file that was damaged on disk.
+- **Interrupted switch:** a switch cut off by a crash or a power cut is finished the next time Checkpoint starts.
+- **Half-written backups:** Checkpoint waits until the game is done writing its save.
+- **Restore after a switch:** Restore on a game's page offers the newest backup of the save you're playing, not of the one you left.
+- **Another save's backup:** Checkpoint warns you before it goes into the save you're playing.
+- **Adding a save from a file:** a file that was already in your backups is no longer taken out of its own save.
+- **Kept forever:** backups stay marked even if the list of backups has to be rebuilt.
+- **Windows registry saves:** backups of games that keep their save only in the registry can be restored.
+- **Selected tab:** the marker behind the selected tab shows again.
+- **Failed update:** Try again in the setup window shows its progress.
 
 ## 0.9.0
 
