@@ -113,7 +113,7 @@ Use neutral black/charcoal surfaces. Do not introduce brown, bronze, beige, warm
 - The pointer hides the moment a controller is used, and stops reacting until the mouse moves again.
 - When a controller drops out, a message says so, and the keyboard keeps working.
 - A backup of another save says whose save it goes into before it is restored.
-- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, how long, its save and latest backups, with Resume, Back up now, Screenshot, Stop game and Open in Checkpoint. With nothing running it offers the last game and Back up changed games. A row of recent games starts another one.
+- The overlay opens over any game (borderless or windowed) with Shift+F1 or by holding View + Menu on a controller. It shows the game being played, how long, its save and latest backups, with Resume, Back up now, Screenshot, Stop and Game page (in Checkpoint). With nothing running it offers the last game and Back up changed games. A row of recent games starts another one.
 - The overlay takes the controller and keyboard from the game while it's open, and shows the game's screen as it was the moment it opened behind its panels, so a game in exclusive full screen that steps aside never shows the desktop. Closing it brings the game back to the front, but only once every button and key is let go, so the press that closes it never reaches the game.
 - Its Screenshot button saves the screen as it was the moment the overlay opened, so the overlay is never in the picture; a short white flash confirms it. Screenshots go to `Pictures\Checkpoint`, one folder per game.
 - Closing the window quits Checkpoint unless Keep running in the tray is on.

@@ -445,10 +445,7 @@ pub fn write_files(
     // Registry.
     if let Some(reg) = &reader.manifest.registry {
         if let Err(e) = platform.reg_import(reg) {
-            out.failed = Some(format!(
-                "The files were restored, but the game's settings in the Windows registry weren't. The game will \
-                 still run; some settings may be reset. Details: {e}"
-            ));
+            out.failed = Some(format!("Windows didn't let Checkpoint write the game's part in the registry. Details: {e}"));
         }
     }
     out

@@ -220,7 +220,15 @@ function OverlayPanel({ close, fx, settings }: { close(restoreFocus?: boolean): 
         onMouseDown={(e) => e.target === e.currentTarget && close()}
       >
         {current ? (
-          <NowPlaying game={current} fx={fx} backUp={() => backUp(current)} busy={backingUp.has(current.key)} screenshot={screenshot} shooting={shooting} />
+          <NowPlaying
+            game={current}
+            fx={fx}
+            close={() => close()}
+            backUp={() => backUp(current)}
+            busy={backingUp.has(current.key)}
+            screenshot={screenshot}
+            shooting={shooting}
+          />
         ) : (
           <Idle next={rail[0] ?? null} fx={fx} sweeping={sweeping} backUpChanged={backUpChanged} screenshot={screenshot} shooting={shooting} close={close} />
         )}
@@ -277,7 +285,15 @@ function ShotButton({ screenshot, shooting }: ShotProps) {
   );
 }
 
-function NowPlaying({ game, fx, backUp, busy, screenshot, shooting }: { game: GameView; fx: Fx; backUp(): void; busy: boolean } & ShotProps) {
+interface NowPlayingProps extends ShotProps {
+  game: GameView;
+  fx: Fx;
+  close(): void;
+  backUp(): void;
+  busy: boolean;
+}
+
+function NowPlaying({ game, fx, close, backUp, busy, screenshot, shooting }: NowPlayingProps) {
   const { api } = useApp();
   const play = usePlay(game);
   const stop = () => {
@@ -317,7 +333,11 @@ function NowPlaying({ game, fx, backUp, busy, screenshot, shooting }: { game: Ga
           </div>
         </dl>
         <div className="console-actions">
-          <button className="console-btn is-primary" data-nav data-autofocus onClick={backUp} disabled={busy}>
+          <button className="console-btn is-primary" data-nav data-autofocus onClick={close}>
+            <Play fill="currentColor" aria-hidden="true" />
+            Resume
+          </button>
+          <button className="console-btn" data-nav onClick={backUp} disabled={busy}>
             <Save aria-hidden="true" />
             {busy ? 'Backing up…' : 'Back up now'}
           </button>
@@ -330,7 +350,7 @@ function NowPlaying({ game, fx, backUp, busy, screenshot, shooting }: { game: Ga
           <ShotButton screenshot={screenshot} shooting={shooting} />
           <button className="console-btn" data-nav onClick={() => api.overlay.openMain(game.key)}>
             <ExternalLink aria-hidden="true" />
-            Open in Checkpoint
+            Game page
           </button>
         </div>
       </div>

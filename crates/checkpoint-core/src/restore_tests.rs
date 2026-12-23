@@ -246,6 +246,64 @@ fn a_restore_that_stops_puts_everything_back_by_itself() {
     assert_eq!(files_in(&t), before);
 }
 
+/// Windows refusing the game's registry key.
+struct LockedRegistry;
+
+impl Platform for LockedRegistry {
+    fn base_context(&self) -> PathContext {
+        PathContext::default()
+    }
+    fn reg_str(&self, _: crate::platform::Hive, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    fn reg_subkeys(&self, _: crate::platform::Hive, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn fixed_drives(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    fn machine_name(&self) -> String {
+        "PC-B".into()
+    }
+    fn reg_import(&self, _: &serde_json::Value) -> Result<()> {
+        Err(Error::msg("Access is denied."))
+    }
+}
+
+/// Files of one save with the registry settings of another are a mix as well.
+#[test]
+fn a_registry_that_cant_be_written_puts_the_files_back_and_says_what_went_wrong() {
+    let e = env();
+    let t = target(&e);
+    let mut saves = SaveSet::default();
+    saves.add_dir("<winAppData>/Studio/Game", &e.dir.path().join("pcA/Roaming/Studio/Game"));
+    let backup = e
+        .vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: "Game".into(), title: "Game".into(), steam: None, gog: None },
+                saves: &saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "PC-A".into(),
+                store: "steam".into(),
+                registry: Some(serde_json::json!({ "HKEY_CURRENT_USER/Software/Game": {} })),
+                slot: None,
+                while_playing: false,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let before = files_in(&t);
+    let p = plan(&backup.path, &e.ctx, &HashMap::new()).unwrap();
+    let out = apply(&p, &e.vault, &LockedRegistry, true, &mut |_, _| {}).unwrap();
+    assert!(out.put_back);
+    assert_eq!(files_in(&t), before);
+    let why = out.failed.unwrap();
+    assert!(why.contains("registry") && why.contains("Access is denied."), "{why}");
+    assert!(!why.contains("were restored"), "says the opposite of what happened: {why}");
+}
+
 #[test]
 fn a_damaged_backup_is_noticed_before_anything_is_written() {
     let e = env();

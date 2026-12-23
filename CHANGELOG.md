@@ -21,6 +21,7 @@ Your saves are harder to lose, console mode does everything a console's home doe
 ### Improved
 
 - **A new look:** one typeface, calmer surfaces, clearer buttons, and Settings in four tabs.
+- **Overlay:** Resume comes first, so one press takes you back to your game.
 - **Fits any screen:** console mode and the overlay scale with the screen, from a small laptop to a 4K TV.
 - **Restoring:** the save becomes exactly what it was, without newer files mixed in. You can choose to keep those.
 - **If a restore can't finish:** your files are put back as they were, and Checkpoint tells you.
