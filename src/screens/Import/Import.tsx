@@ -15,13 +15,13 @@ export function Import() {
   const [recent, setRecent] = useState<ActivityEntry[]>([]);
 
   const start = (paths: string[]) => {
-    const archive = paths.find((p) => p.toLowerCase().endsWith('.checkpoint'));
-    if (!archive) {
-      toast({ tone: 'danger', title: 'That’s not a Checkpoint file', detail: 'Drop a file that ends in .checkpoint.' });
+    const file = paths.find((p) => p.toLowerCase().endsWith('.checkpoint'));
+    if (!file) {
+      toast({ tone: 'danger', title: "That's not a Checkpoint file", detail: 'Drop a file that ends in .checkpoint.' });
       return;
     }
-    if (paths.length > 1) toast({ tone: 'info', title: 'One archive at a time', detail: `Starting with ${archive.split(/[\\/]/).pop()}` });
-    openFile(archive);
+    if (paths.length > 1) toast({ tone: 'info', title: 'One file at a time', detail: `Starting with ${file.split(/[\\/]/).pop()}` });
+    openFile(file);
   };
 
   // Native drag and drop (Tauri gives real paths).
@@ -60,7 +60,7 @@ export function Import() {
 
       <AnimatePresence>{bundlePath && <BundlePanel key={bundlePath} path={bundlePath} onClose={() => setBundlePath(null)} />}</AnimatePresence>
 
-      <motion.button
+      <button
         className={`dropzone${over ? ' is-over' : ''}`}
         onClick={choose}
         onDragOver={(e) => {
@@ -76,40 +76,21 @@ export function Import() {
           setOver(false);
           start([...e.dataTransfer.files].map((f) => f.name));
         }}
-        animate={{ scale: over ? 1.01 : 1 }}
-        transition={{ duration: 0.16 }}
       >
         <span className="dropzone-icon">{over ? <Upload size={26} /> : <FileArchive size={26} />}</span>
         <span className="dropzone-title">{over ? 'Drop to check the file' : 'Drop a .checkpoint file here'}</span>
         <span className="dropzone-sub">
-          A backup of one game, or a backup file with many. Checkpoint checks every file and shows exactly what will change before anything is written.
+          A backup of one game, or a backup file with many. You see what will change before anything is written, and what is replaced is backed up first.
         </span>
         <span className="btn btn-secondary dropzone-btn">
           <FolderSearch size={16} />
           <span>Choose file…</span>
         </span>
-      </motion.button>
-
-      <section className="import-steps" aria-label="How restoring works">
-        <ol>
-          <li>
-            <strong>Identify.</strong> The file is matched to a game in your library, even if it came from a different store.
-          </li>
-          <li>
-            <strong>Locate.</strong> Save folders are found on this PC; you can pick another folder for any of them.
-          </li>
-          <li>
-            <strong>Check.</strong> Every file is listed as new, identical or replaced, with dates from both sides.
-          </li>
-          <li>
-            <strong>Restore safely.</strong> Anything replaced is backed up first, and one click undoes the restore.
-          </li>
-        </ol>
-      </section>
+      </button>
 
       {recent.length > 0 && (
         <section className="recent">
-          <h3 className="section-label">Recent imports and restores</h3>
+          <h2 className="section-label">Opened and restored before</h2>
           {recent.map((e, i) => (
             <motion.div className="recent-row" key={e.id} {...stagger(i)}>
               <span className={`dot ${e.ok ? 'dot-success' : 'dot-danger'}`} />

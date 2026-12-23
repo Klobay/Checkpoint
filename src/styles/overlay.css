@@ -1,3 +1,5 @@
+/* ---------- Overlay ---------- */
+/* Over a running game, on a monitor or a TV: sizes, buttons and hints are console mode's (console.css). */
 html[data-surface='overlay'],
 html[data-surface='overlay'] body,
 html[data-surface='overlay'] #root {
@@ -18,127 +20,60 @@ html[data-surface='overlay'] #root {
 }
 
 .overlay {
-  /* The bars line up with the centred content on wide screens. */
-  --overlay-gutter: max(clamp(32px, 4vw, 72px), calc((100vw - 1680px) / 2 + 72px));
+  /* The bars line up with the content, which stays in the middle of very wide screens. */
+  --edge: max(3.6rem, (100vw - 88.8rem) / 2);
   position: fixed;
   inset: 0;
   z-index: 30;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background:
-    radial-gradient(120% 90% at 20% 10%, rgba(255, 106, 0, 0.06), transparent 55%),
-    linear-gradient(180deg, rgba(5, 5, 5, 0.74), rgba(5, 5, 5, 0.86));
+  background: rgba(5, 5, 5, 0.8);
   color: var(--text);
   font-family: var(--font-ui);
   user-select: none;
 }
-
 .overlay-top {
   display: flex;
   align-items: center;
-  gap: 32px;
-  height: 84px;
-  padding: 0 var(--overlay-gutter);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 1.4rem;
+  height: 5.2rem;
+  padding: 0 var(--edge);
 }
-.overlay-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: none;
-}
-.overlay-brand svg {
+.overlay-top svg {
+  width: 2.1rem;
+  height: auto;
   image-rendering: pixelated;
 }
-.overlay-wordmark {
-  font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--text);
-}
-.overlay-top-game {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  color: rgba(245, 245, 245, 0.7);
-  font-size: 16px;
-  font-weight: 500;
-}
-.overlay-top-right {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  margin-left: auto;
-}
 .overlay-clock {
-  font-size: 22px;
-  font-weight: 600;
+  margin-left: auto;
+  font-size: 1.4rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .overlay-date {
-  color: rgba(245, 245, 245, 0.55);
-  font-size: 15px;
-}
-.overlay-close {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--r-sm);
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(245, 245, 245, 0.6);
-  font-size: 12px;
-  transition:
-    background-color var(--t-fast) var(--ease),
-    color var(--t-fast) var(--ease);
-}
-.overlay-close:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--text);
-}
-.overlay-close kbd {
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.overlay-live-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--orange);
-  box-shadow: 0 0 0 4px rgba(255, 106, 0, 0.18);
+  color: var(--dim);
+  font-size: 1.2rem;
 }
 
 .overlay-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 440px);
-  grid-template-rows: minmax(min-content, 1fr) auto;
-  gap: 24px;
-  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 1.6rem 1.2rem;
   min-height: 0;
-  padding: clamp(20px, 3.5vh, 44px) var(--overlay-gutter);
-  /* Only on very small screens: everything stays reachable. */
-  overflow-y: auto;
-  scrollbar-width: none;
+  padding: 0 var(--edge) 0.6rem;
 }
 
+/* The game being played, or the one played last. */
 .overlay-hero {
   position: relative;
   display: flex;
   align-items: flex-end;
-  gap: 32px;
   min-height: 0;
-  padding: 36px;
+  padding: 2.2rem;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 20px;
-  background: rgba(18, 18, 18, 0.9);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  border-radius: 1rem;
+  background: #141414;
   isolation: isolate;
 }
 .overlay-hero-art {
@@ -151,546 +86,219 @@ html[data-surface='overlay'] #root {
   inset: 0;
 }
 .overlay-hero-art .banner-image.is-loaded {
-  opacity: 0.7;
+  opacity: 0.8;
 }
 .overlay-hero-art .banner.has-image::after {
   display: none;
 }
 .overlay-hero-art .cover {
   position: absolute;
-  inset: -80px;
+  inset: -4rem;
   border-radius: 0;
-  filter: blur(70px) saturate(140%);
+  filter: blur(3.5rem) saturate(130%);
   opacity: 0.45;
-}
-.overlay-hero-art.is-soft {
-  opacity: 0.55;
 }
 .overlay-hero-art::after {
   content: '';
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(0deg, rgba(14, 14, 14, 0.96) 8%, rgba(14, 14, 14, 0.55) 55%, rgba(14, 14, 14, 0.2) 100%),
-    linear-gradient(90deg, rgba(14, 14, 14, 0.75) 0, rgba(14, 14, 14, 0) 65%);
-}
-.overlay-hero-cover {
-  position: relative;
-  flex: none;
-  width: clamp(150px, 12vw, 210px);
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 14px;
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 24px 60px rgba(0, 0, 0, 0.6);
-}
-.overlay-hero-cover .cover {
-  position: absolute;
-  inset: 0;
+    linear-gradient(0deg, rgba(14, 14, 14, 0.95) 6%, rgba(14, 14, 14, 0.5) 60%, rgba(14, 14, 14, 0.15) 100%),
+    linear-gradient(90deg, rgba(14, 14, 14, 0.7) 0, transparent 65%);
 }
 .overlay-hero-body {
-  display: grid;
-  justify-items: start;
   min-width: 0;
 }
-.overlay-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  color: rgba(245, 245, 245, 0.6);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.overlay-eyebrow.is-live {
-  color: var(--orange);
-}
-.overlay-logo {
-  max-width: min(440px, 100%);
-  max-height: 110px;
-  margin-bottom: 12px;
-}
 .overlay-title {
-  max-width: 100%;
   margin: 0;
-  font-size: clamp(32px, 3.2vw, 52px);
+  font-size: 3rem;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.05;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
   overflow-wrap: anywhere;
-  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5);
+  text-wrap: balance;
 }
-.overlay-logo.is-loaded + .overlay-title {
-  font-size: clamp(20px, 1.7vw, 26px);
+.overlay-hero .console-game-logo {
+  max-width: 24rem;
+  max-height: 6.5rem;
+}
+.console-game-logo.is-loaded + .overlay-title {
+  font-size: 1.7rem;
   letter-spacing: -0.01em;
-  color: rgba(245, 245, 245, 0.85);
-}
-.overlay-lede {
-  margin: 12px 0 0;
-  color: rgba(245, 245, 245, 0.7);
-  font-size: 18px;
 }
 .overlay-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 40px;
-  margin: 24px 0 0;
+  gap: 0.8rem 2.6rem;
+  margin: 1.4rem 0 0;
 }
 .overlay-stats div {
-  display: grid;
-  gap: 6px;
   min-width: 0;
-  max-width: 260px;
+  max-width: 15rem;
 }
 .overlay-stats dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: rgba(245, 245, 245, 0.5);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  color: var(--dim);
+  font-size: 1.05rem;
 }
 .overlay-stats dd {
-  margin: 0;
-  font-size: 22px;
+  margin: 0.2rem 0 0;
+  font-size: 1.35rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 .overlay-stats dd::first-letter {
   text-transform: uppercase;
 }
-.overlay-stats .tabular {
-  font-variant-numeric: tabular-nums;
+.overlay-hero .console-actions {
+  gap: 0.7rem;
+  margin: 1.8rem 0 0;
+}
+.overlay-hero .console-btn {
+  height: 3.4rem;
+  padding: 0 1.3rem;
+  font-size: 1.25rem !important;
 }
 
-.overlay-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 32px;
-}
-.overlay-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  height: 56px;
-  padding: 0 24px;
-  border: 0;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition:
-    background-color var(--t-fast) var(--ease),
-    box-shadow var(--t-fast) var(--ease),
-    transform var(--t-fast) var(--ease);
-}
-.overlay-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-}
-.overlay-btn.is-primary {
-  background: var(--orange);
-  color: var(--on-orange);
-}
-.overlay-btn.is-primary:hover:not(:disabled) {
-  background: var(--orange-hover);
-}
-.overlay-btn.is-danger {
-  background: color-mix(in srgb, var(--danger) 16%, transparent);
-  color: #ffb3ae;
-}
-.overlay-btn.is-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 26%, transparent);
-}
-.overlay-btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-.overlay-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.overlay [data-nav]:focus,
-.overlay [data-nav]:focus-visible {
-  outline: none;
-}
-.overlay [data-nav][data-focused] {
-  box-shadow:
-    0 0 0 3px #0e0e0e,
-    0 0 0 6px var(--orange);
-}
-
+/* At its side: the game's saves and backups, or what Checkpoint did lately. */
 .overlay-side {
   /* As tall as the card beside it, never taller: its lists drop the rows that don't fit. */
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 1rem;
   height: 0;
   min-height: 100%;
 }
 .overlay-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.7rem;
   min-height: 0;
-  padding: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 16px;
-  background: rgba(20, 20, 20, 0.9);
+  padding: 1.3rem 1.4rem;
+  border-radius: 1rem;
+  background: #141414;
 }
 /* Short on room: the last panel gives way first, down to one row. */
 .overlay-panel:last-child:not(:first-child) {
   flex-shrink: 20;
-  min-height: 100px;
+  min-height: 7rem;
 }
 .overlay-heading {
+  flex: none;
   margin: 0;
-  color: rgba(245, 245, 245, 0.55);
-  font-size: 13px;
+  font-size: 1.25rem;
   font-weight: 600;
 }
 .overlay-list {
   /* A row that doesn't fit wraps out of sight, so none is ever cut in half. */
   display: flex;
   flex-flow: column wrap;
-  gap: 4px;
-  min-height: 56px;
-  overflow: hidden;
+  gap: 0.8rem;
+  min-height: 3rem;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
 }
 .overlay-row {
-  width: 100%;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  gap: 0.8rem;
+  width: 100%;
+  min-height: 3rem;
 }
+/* The save being played is always the first one. */
 .overlay-row.is-active {
   order: -1;
-  background: rgba(255, 106, 0, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 106, 0, 0.25);
 }
 .overlay-row-main {
   display: grid;
-  gap: 2px;
   flex: 1;
+  gap: 0.1rem;
   min-width: 0;
+  font-size: 1.2rem;
+  font-weight: 500;
 }
-.overlay-row-title {
-  font-size: 16px;
-  font-weight: 600;
+.overlay-row-main small {
+  color: var(--dim);
+  font-size: 1.05rem;
+  font-weight: 400;
 }
-.overlay-row-meta {
-  color: rgba(245, 245, 245, 0.55);
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
+.overlay-row.is-active small {
+  color: var(--orange);
 }
-.overlay-tag {
+.overlay-row svg {
   flex: none;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--orange);
-  color: var(--on-orange);
-  font-size: 12px;
-  font-weight: 700;
+  width: 1.2rem;
+  height: 1.2rem;
 }
-.overlay-tag.is-quiet {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text);
-}
-.overlay-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--success);
-}
-.overlay-dot.is-bad {
-  background: var(--danger);
+.overlay-row.is-bad svg {
+  color: var(--danger);
 }
 .overlay-note {
   margin: 0;
-  color: rgba(245, 245, 245, 0.55);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.overlay-skeleton {
-  display: grid;
-  gap: 8px;
-}
-.overlay-skeleton span {
-  height: 48px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.04));
-  background-size: 200% 100%;
-  animation: overlay-shimmer 1.4s linear infinite;
-}
-@keyframes overlay-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
-
-.overlay-rail {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-.overlay-rail-list {
-  display: flex;
-  gap: 16px;
-  margin: -8px -12px 0;
-  padding: 14px 12px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  list-style: none;
-  scrollbar-width: none;
-}
-.overlay-rail-list::-webkit-scrollbar {
-  display: none;
-}
-.overlay-tile {
-  display: grid;
-  gap: 10px;
-  width: clamp(76px, min(8vw, 12vh), 140px);
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--text);
-  text-align: left;
-}
-.overlay-tile-art {
-  position: relative;
-  display: block;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--surface);
-  transition: transform var(--t-slow) var(--ease);
-}
-.overlay-tile-art .cover {
-  position: absolute;
-  inset: 0;
-}
-.overlay-tile-play {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--orange);
-  color: var(--on-orange);
-  opacity: 0;
-  transform: scale(0.85);
-  transition:
-    opacity var(--t-med) var(--ease),
-    transform var(--t-med) var(--ease);
-}
-.overlay-tile:hover .overlay-tile-play,
-.overlay-tile[data-focused] .overlay-tile-play {
-  opacity: 1;
-  transform: scale(1);
-}
-.overlay-tile:hover .overlay-tile-art,
-.overlay-tile[data-focused] .overlay-tile-art {
-  transform: translateY(-3px);
-}
-.overlay-tile[data-focused] {
-  box-shadow: none !important;
-}
-.overlay-tile[data-focused] .overlay-tile-art {
-  box-shadow:
-    0 0 0 3px #0e0e0e,
-    0 0 0 6px var(--orange);
-}
-.overlay-tile-title {
-  display: block;
-  padding: 0 2px;
-  color: rgba(245, 245, 245, 0.8);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.overlay-hints {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 28px;
-  height: 68px;
-  padding: 0 var(--overlay-gutter);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(5, 5, 5, 0.5);
-  color: rgba(245, 245, 245, 0.85);
-  font-size: 16px;
-  font-weight: 500;
-}
-.overlay-hint,
-.overlay-hint-combo {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-.overlay-hint-combo {
-  margin-right: auto;
-  color: rgba(245, 245, 245, 0.5);
-  font-size: 14px;
-}
-.overlay-hint-combo .glyph-key {
-  font-size: 12px;
-}
-
-@media (max-height: 900px) {
-  .overlay-top {
-    height: 64px;
-  }
-  .overlay-hints {
-    height: 56px;
-    font-size: 15px;
-  }
-  .overlay-body {
-    gap: 18px;
-  }
-  .overlay-hero {
-    padding: 24px;
-  }
-  .overlay-eyebrow {
-    margin-bottom: 10px;
-  }
-  .overlay-title {
-    font-size: clamp(28px, 2.8vw, 40px);
-  }
-  .overlay-logo {
-    max-height: 72px;
-  }
-  .overlay-lede {
-    margin-top: 8px;
-    font-size: 16px;
-  }
-  .overlay-stats {
-    gap: 12px 28px;
-    margin-top: 16px;
-  }
-  .overlay-stats dd {
-    font-size: 18px;
-  }
-  .overlay-btn {
-    gap: 10px;
-    height: 46px;
-    padding: 0 18px;
-    font-size: 15px;
-  }
-  .overlay-panel {
-    gap: 8px;
-    padding: 14px;
-  }
-  .overlay-row {
-    min-height: 48px;
-    padding: 4px 10px;
-  }
-  .overlay-row-title {
-    font-size: 15px;
-  }
-  .overlay-row-meta {
-    font-size: 13px;
-  }
-  .overlay-tile-title {
-    font-size: 12.5px;
-  }
-  .overlay-hero-cover {
-    width: 120px;
-  }
-  .overlay-actions {
-    margin-top: 20px;
-  }
-}
-
-@media (max-height: 760px) {
-  .overlay-body {
-    gap: 14px;
-    padding-block: 16px;
-  }
-  .overlay-hero {
-    padding: 20px;
-  }
-  .overlay-logo {
-    max-height: 56px;
-    margin-bottom: 8px;
-  }
-  .overlay-actions {
-    gap: 8px;
-    margin-top: 16px;
-  }
-  .overlay-btn {
-    gap: 8px;
-    height: 42px;
-    padding: 0 13px;
-    font-size: 14px;
-  }
-  .overlay-rail {
-    gap: 8px;
-  }
-  .overlay-tile {
-    gap: 6px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overlay-btn,
-  .overlay-tile-art,
-  .overlay-tile-play {
-    transition: none;
-  }
-  .overlay-skeleton span {
-    animation: none;
-  }
-}
-
-.overlay-flash {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  background: #fff;
-  pointer-events: none;
-}
-.overlay-close-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  color: var(--dim);
+  font-size: 1.1rem;
+  line-height: 1.45;
 }
 .overlay-shots {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0.6rem;
 }
 .overlay-shots img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: 0.5rem;
+  background: #222;
+}
+
+/* Below: other games, one press away. */
+.overlay-rail {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.overlay-rail-list {
+  display: flex;
+  gap: 1rem;
+  /* Room for the ring of the first and last cover. */
+  margin: 0 -0.6rem;
+  padding: 0.8rem 0.6rem 0.6rem;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.overlay-rail .console-tile {
+  flex: none;
+  width: 7rem;
+}
+.overlay-rail .console-tile[data-nav]:is(:focus, [data-focused]) {
+  transform: none;
+}
+.overlay-rail .cover-monogram {
+  font-size: 1.5rem;
+}
+
+.overlay .console-hints {
+  height: 4.2rem;
+}
+.overlay-how {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-right: auto;
+  color: var(--dim);
+  font-size: 1.1rem;
+}
+
+/* A screenshot was taken. */
+.overlay-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #fff;
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .overlay-flash {

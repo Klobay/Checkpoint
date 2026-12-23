@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApp } from '../app/store';
+import { useArt } from '../app/store';
 import type { GameView } from '../api';
 import { Cover } from './Cover';
 
@@ -8,7 +8,7 @@ import { Cover } from './Cover';
  * game has none, the cover shows instead, blurred into a soft light.
  */
 export function Banner({ game }: { game: Pick<GameView, 'key' | 'title' | 'hasArt' | 'steamId'> }) {
-  const { api, coverVersions } = useApp();
+  const { api, coverVersions } = useArt();
   const id = `${game.key}#${coverVersions[game.key] ?? 0}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);

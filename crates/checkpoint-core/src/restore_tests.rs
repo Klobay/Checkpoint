@@ -220,3 +220,131 @@ fn steam_user_id_inside_the_save_path_is_remapped_too() {
     targets.sort();
     assert_eq!(targets, vec!["222/1551360/remote/222/save.dat", "222/1551360/remote/76561197960265950/profile.dat"]);
 }
+
+fn files_in(dir: &Path) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = walkdir::WalkDir::new(dir)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .map(|e| (e.path().strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/"), fs::read_to_string(e.path()).unwrap()))
+        .collect();
+    out.sort();
+    out
+}
+
+/// A restore that can't finish leaves the player's files as they were.
+#[test]
+fn a_restore_that_stops_puts_everything_back_by_itself() {
+    let e = env();
+    let t = target(&e);
+    fs::create_dir_all(t.join("new.sav/blocker")).unwrap();
+    let before = files_in(&t);
+    let p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    let out = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert!(out.failed.is_some());
+    assert!(out.put_back);
+    assert_eq!(files_in(&t), before);
+}
+
+/// Windows refusing the game's registry key.
+struct LockedRegistry;
+
+impl Platform for LockedRegistry {
+    fn base_context(&self) -> PathContext {
+        PathContext::default()
+    }
+    fn reg_str(&self, _: crate::platform::Hive, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    fn reg_subkeys(&self, _: crate::platform::Hive, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn fixed_drives(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    fn machine_name(&self) -> String {
+        "PC-B".into()
+    }
+    fn reg_import(&self, _: &serde_json::Value) -> Result<()> {
+        Err(Error::msg("Access is denied."))
+    }
+}
+
+/// Files of one save with the registry settings of another are a mix as well.
+#[test]
+fn a_registry_that_cant_be_written_puts_the_files_back_and_says_what_went_wrong() {
+    let e = env();
+    let t = target(&e);
+    let mut saves = SaveSet::default();
+    saves.add_dir("<winAppData>/Studio/Game", &e.dir.path().join("pcA/Roaming/Studio/Game"));
+    let backup = e
+        .vault
+        .backup(
+            BackupRequest {
+                game: ArchiveGame { key: "Game".into(), title: "Game".into(), steam: None, gog: None },
+                saves: &saves,
+                label: None,
+                kind: BackupKind::Manual,
+                machine: "PC-A".into(),
+                store: "steam".into(),
+                registry: Some(serde_json::json!({ "HKEY_CURRENT_USER/Software/Game": {} })),
+                slot: None,
+                while_playing: false,
+            },
+            &mut |_, _| {},
+        )
+        .unwrap();
+    let before = files_in(&t);
+    let p = plan(&backup.path, &e.ctx, &HashMap::new()).unwrap();
+    let out = apply(&p, &e.vault, &LockedRegistry, true, &mut |_, _| {}).unwrap();
+    assert!(out.put_back);
+    assert_eq!(files_in(&t), before);
+    let why = out.failed.unwrap();
+    assert!(why.contains("registry") && why.contains("Access is denied."), "{why}");
+    assert!(!why.contains("were restored"), "says the opposite of what happened: {why}");
+}
+
+#[test]
+fn a_damaged_backup_is_noticed_before_anything_is_written() {
+    let e = env();
+    let t = target(&e);
+    let before = files_in(&t);
+    let hash = ArchiveReader::open(&e.archive).unwrap().manifest.files.iter().find(|f| f.path == "slots/b.sav").unwrap().sha256.clone();
+    fs::write(e.vault.objects().path(&hash), b"rubbish").unwrap();
+    let p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    let err = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| panic!("wrote something")).unwrap_err().to_string();
+    assert!(err.contains("Nothing was changed"), "{err}");
+    assert_eq!(files_in(&t), before);
+    assert_eq!(e.vault.list().unwrap().len(), 1, "no safety backup for a restore that never began");
+}
+
+/// Files the game made after the backup: listed, removed when asked for, kept in the
+/// backup made first, and back again after undo.
+#[test]
+fn newer_files_can_be_cleared_so_the_folder_is_exactly_as_it_was() {
+    let e = env();
+    let t = target(&e);
+    fs::create_dir_all(t.join("later")).unwrap();
+    fs::write(t.join("later/d.sav"), "made after").unwrap();
+    let mut live = SaveSet::default();
+    live.add_dir("<winAppData>/Studio/Game", &t);
+    let before = files_in(&t);
+    let mut p = plan(&e.archive, &e.ctx, &HashMap::new()).unwrap();
+    p.find_extras(&live);
+    assert_eq!(p.extras.iter().map(|x| x.rel.as_str()).collect::<Vec<_>>(), ["later/d.sav"]);
+
+    // Left alone unless asked.
+    let out = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert_eq!(out.removed, 0);
+    assert!(t.join("later/d.sav").is_file());
+    undo(&out, &e.vault, &FakePlatform::default()).unwrap();
+    assert_eq!(files_in(&t), before);
+
+    p.clear_extras = true;
+    let out = apply(&p, &e.vault, &FakePlatform::default(), true, &mut |_, _| {}).unwrap();
+    assert_eq!(out.removed, 1);
+    assert!(!t.join("later").exists());
+    assert_eq!(out.safety_backup.as_ref().unwrap().file_count, 3);
+    undo(&out, &e.vault, &FakePlatform::default()).unwrap();
+    assert_eq!(files_in(&t), before);
+}

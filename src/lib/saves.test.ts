@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { saveMeta, switchMessage } from './saves';
-import type { SaveView } from '../api';
+import { backupToRestore, saveMeta, switchMessage } from './saves';
+import type { BackupEntry, SaveView } from '../api';
 
 const NOW = new Date('2026-12-18T12:00:00Z').getTime();
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -48,5 +48,27 @@ describe('switchMessage', () => {
     const m = switchMessage({ title: 'Forza Horizon 5', store: 'steam', steamCloud: true, ownCloud: true }, 'Main save', 'Second account');
     expect(m).toContain("Forza Horizon 5 also keeps saves in its own cloud, which can put back the save you're leaving.");
     expect(m).toContain('Turn off cloud saves in the game first');
+  });
+});
+
+describe('backupToRestore', () => {
+  const b = (id: string, slot: string) => ({ id, slot }) as BackupEntry;
+  const saves = [
+    { id: 'main', active: false },
+    { id: 'mid', active: true },
+  ] as SaveView[];
+  it('is the newest backup of the save being played, not of the one just switched away from', () => {
+    expect(backupToRestore([b('3', 'main'), b('2', 'mid'), b('1', 'mid')], saves, true)?.id).toBe('2');
+  });
+  it('is never a backup of another save while the game has files', () => {
+    expect(backupToRestore([b('3', 'main')], saves, true)).toBeUndefined();
+  });
+  it('is the newest of all when the game has no files yet', () => {
+    expect(backupToRestore([b('3', 'main')], saves, false)?.id).toBe('3');
+    expect(backupToRestore([b('3', 'main'), b('2', 'mid')], saves, false)?.id).toBe('2');
+  });
+  it('waits until both lists are there', () => {
+    expect(backupToRestore(null, saves, false)).toBeUndefined();
+    expect(backupToRestore([b('3', 'main')], null, false)).toBeUndefined();
   });
 });

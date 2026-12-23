@@ -36,8 +36,16 @@ impl ObjectStore {
     /// Store a file's contents. Returns its hash and size in bytes. Writes go to a
     /// temp file first, so a crash never leaves a half-written object under a hash.
     pub fn put_file(&self, src: &Path) -> Result<(String, u64)> {
-        let mut input = File::open(src).map_err(|e| Error::msg(format!("Couldn't read {}. {}", src.display(), crate::explain::io(&e))))?;
-        self.put_reader(&mut input)
+        let unreadable = |e: io::Error| Error::msg(format!("Couldn't read {}. {}", src.display(), crate::explain::io(&e)));
+        let open = || crate::files::retry(|| File::open(src)).map_err(unreadable);
+        // Most files didn't change since the last backup: knowing that takes far less than
+        // packing them again.
+        let (hash, size) = hash_of(&mut open()?).map_err(unreadable)?;
+        if self.is_intact(&hash) {
+            touch(&self.path(&hash));
+            return Ok((hash, size));
+        }
+        self.put_reader(&mut open()?)
     }
 
     /// Store everything `input` yields (see [`ObjectStore::put_file`]).
@@ -69,16 +77,17 @@ impl ObjectStore {
             }
         };
         let dest = self.path(&hash);
-        if dest.is_file() {
+        // One that went bad on the drive is replaced by this good one.
+        if self.is_intact(&hash) {
             let _ = std::fs::remove_file(&tmp);
             // Mark it as in use now, so a cleanup running alongside leaves it alone.
             touch(&dest);
         } else {
             std::fs::create_dir_all(dest.parent().unwrap_or(&self.dir))?;
-            if let Err(e) = std::fs::rename(&tmp, &dest) {
+            if let Err(e) = crate::files::replace(&tmp, &dest) {
                 let _ = std::fs::remove_file(&tmp);
                 // Another backup stored the same contents a moment ago: that copy will do.
-                if !dest.is_file() {
+                if !self.is_intact(&hash) {
                     return Err(e.into());
                 }
             }
@@ -98,9 +107,7 @@ impl ObjectStore {
 
     /// Whether the object can be read and holds what its name says.
     pub fn is_intact(&self, hash: &str) -> bool {
-        let Ok(mut input) = self.open(hash) else { return false };
-        let mut hasher = Sha256::new();
-        io::copy(&mut input, &mut hasher).is_ok() && hex::encode(hasher.finalize()).eq_ignore_ascii_case(hash)
+        self.path(hash).is_file() && self.open(hash).is_ok_and(|mut f| hash_of(&mut f).is_ok_and(|(h, _)| h.eq_ignore_ascii_case(hash)))
     }
 
     /// The contents of an object, decompressed. Callers check the hash themselves.
@@ -174,6 +181,13 @@ impl ObjectStore {
         }
         total
     }
+}
+
+/// The SHA-256 and size of everything `input` yields.
+fn hash_of(input: &mut dyn Read) -> io::Result<(String, u64)> {
+    let mut hasher = Sha256::new();
+    let size = io::copy(input, &mut hasher)?;
+    Ok((hex::encode(hasher.finalize()), size))
 }
 
 fn touch(path: &Path) {

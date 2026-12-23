@@ -28,6 +28,7 @@ export function Setup() {
   const busy = phase === 'running';
 
   const install = async () => {
+    setView('install');
     setPhase('running');
     try {
       await api.install(info?.update ? null : dir);
@@ -83,7 +84,7 @@ export function Setup() {
                     <p className="setup-lede">
                       {info.update
                         ? `Installing version ${info.version}. Checkpoint opens again when it's done.`
-                        : 'Back up your game saves, keep every version, and restore them on any PC.'}
+                        : 'It backs up your game saves while you play, so you can go back to any of them, on any PC.'}
                     </p>
                     {!info.update && <span className="setup-version">Version {info.version}</span>}
                   </div>
@@ -98,14 +99,18 @@ export function Setup() {
                         <span className="setup-dir-path" title={dir}>
                           {dir}
                         </span>
-                        <button className="setup-link" onClick={change}>
-                          Change…
-                        </button>
                       </div>
                     )}
-                    <ProgressButton phase={phase} icon={<Download size={16} />} onClick={install} runningLabel="Installing Checkpoint" doneLabel="Installed">
-                      Install
-                    </ProgressButton>
+                    <div className="setup-actions">
+                      {!info.update && phase === 'idle' && (
+                        <Button variant="ghost" onClick={change}>
+                          Change…
+                        </Button>
+                      )}
+                      <ProgressButton phase={phase} icon={<Download size={16} />} onClick={install} runningLabel="Installing Checkpoint" doneLabel="Installed">
+                        Install
+                      </ProgressButton>
+                    </div>
                   </div>
                 </>
               )}
@@ -124,7 +129,7 @@ export function Setup() {
                     </label>
                   </div>
                   <div className="setup-foot setup-foot-end">
-                    <Button variant="ghost" onClick={() => api.finish(shortcut, false, dir)}>
+                    <Button variant="ghost" onClick={() => api.finish(shortcut, false, dir).catch((e) => setError(String(e)))}>
                       Close
                     </Button>
                     <Button

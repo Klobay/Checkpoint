@@ -49,8 +49,9 @@ pub fn matching_slot(vault: &Vault, game_key: &str, live: &SaveSet) -> Result<Op
     // The save being played first: it is the most likely match.
     let mut order: Vec<&str> = vec![state.active.as_str()];
     order.extend(state.slots.iter().map(|s| s.id.as_str()).filter(|id| *id != state.active));
+    let latest = vault.latest_of_each(game_key)?;
     for id in order {
-        let Some(entry) = vault.latest_in_slot(game_key, id)? else { continue };
+        let Some(entry) = latest.get(id) else { continue };
         let Ok(reader) = ArchiveReader::open(&entry.path) else { continue };
         let m = reader.manifest;
         if m.files.len() != live_sizes.len() {
@@ -90,17 +91,16 @@ pub fn claimed_by(vault: &Vault, game_key: &str, live: &SaveSet) -> Result<Optio
         .iter()
         .map(|f| (file_key(&live.roots[f.root].template, &f.rel), sha256_file(&f.abs).unwrap_or_default()))
         .collect();
-    let same = |id: &str| -> Result<usize> {
-        let Some(entry) = vault.latest_in_slot(game_key, id)? else { return Ok(0) };
-        let Ok(reader) = ArchiveReader::open(&entry.path) else { return Ok(0) };
-        let m = reader.manifest;
-        Ok(m.files.iter().filter(|f| hashes.get(&file_key(&m.roots[f.root].template, &f.path)) == Some(&f.sha256)).count())
+    let latest = vault.latest_of_each(game_key)?;
+    let same = |id: &str| -> usize {
+        let Some(m) = latest.get(id).and_then(|e| ArchiveReader::open(&e.path).ok()).map(|r| r.manifest) else { return 0 };
+        m.files.iter().filter(|f| hashes.get(&file_key(&m.roots[f.root].template, &f.path)) == Some(&f.sha256)).count()
     };
-    let mine = same(&state.active)?;
+    let mine = same(&state.active);
     let mut best: Option<(String, usize)> = None;
     let mut tied = false;
     for slot in state.slots.iter().filter(|s| s.id != state.active) {
-        let n = same(&slot.id)?;
+        let n = same(&slot.id);
         match &best {
             Some((_, b)) if n == *b => tied = true,
             Some((_, b)) if n < *b => {}

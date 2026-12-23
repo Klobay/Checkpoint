@@ -10,7 +10,7 @@ import { errorText } from '../../lib/errors';
 type Kind = SaveSource['kind'];
 
 const HINT: Record<Kind, string> = {
-  current: 'Copies what is in the save folder now under a new name. The save you are playing stays as it is.',
+  current: "Copies what is in the save folder now under a new name. The save you're playing stays as it is.",
   files: 'Pick a copy of the save you kept somewhere, like ER0000.sl2. Checkpoint puts each file where the game expects it.',
   archive: 'Adds a backup made with Checkpoint, on this PC or another one.',
 };
@@ -64,7 +64,12 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
   };
 
   const options = [
-    ...(game.fileCount > 0 ? [{ value: 'files' as const, label: 'Files on this PC' }, { value: 'current' as const, label: 'Copy of current' }] : []),
+    ...(game.fileCount > 0
+      ? [
+          { value: 'files' as const, label: 'Files on this PC' },
+          { value: 'current' as const, label: 'Copy of current' },
+        ]
+      : []),
     { value: 'archive' as const, label: 'Checkpoint file' },
   ];
 
@@ -125,7 +130,7 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
             </div>
             {paths.map((p) => (
               <div className="location" key={p}>
-                <span className="mono location-path">{p}</span>
+                <span className="path location-path">{p}</span>
                 <Button size="sm" variant="ghost" label="Remove" icon={<X size={14} />} onClick={() => setPaths((all) => all.filter((x) => x !== p))} />
               </div>
             ))}
@@ -135,12 +140,12 @@ export function AddSaveDialog({ game, open, onClose, onAdded }: { game: GameView
           <div className="field">
             <div className="button-row">
               <Button size="sm" icon={<FileArchive size={14} />} onClick={pickArchive}>
-                Choose archive…
+                Choose file…
               </Button>
             </div>
             {archive && (
               <div className="location">
-                <span className="mono location-path">{archive}</span>
+                <span className="path location-path">{archive}</span>
               </div>
             )}
           </div>

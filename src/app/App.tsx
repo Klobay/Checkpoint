@@ -95,7 +95,6 @@ export function App() {
               }
         }
       >
-        <div className="ambient" aria-hidden="true" />
         <Sidebar />
         <div className="main">
           <TitleBar />
@@ -121,7 +120,8 @@ export function App() {
       <AddGameDialog />
       <ConfirmDialog />
       <WhatsNew ready={intro === 'done'} />
-      <Toasts />
+      {/* Console mode shows them itself, with the button to press. */}
+      {!consoleMode && <Toasts />}
       {intro !== 'done' && <Splash onReveal={reveal} onDone={finish} />}
     </MotionConfig>
   );

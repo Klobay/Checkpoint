@@ -6,21 +6,10 @@ import { useApp } from '../../app/store';
 import type { GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
-import { formatRelative, plural } from '../../lib/format';
-import { clearedNotices, notifications, type ClearedNotices } from '../../lib/library';
-import { errorText } from '../../lib/errors';
+import { formatRelative } from '../../lib/format';
 import { dur, ease } from '../../lib/motion';
 import { menuMotion, menuOrigin } from '../../lib/menu';
-
-const CLEARED_KEY = 'checkpoint.clearedNotices';
-
-function loadCleared(): ClearedNotices {
-  try {
-    return JSON.parse(localStorage.getItem(CLEARED_KEY) ?? '{}') as ClearedNotices;
-  } catch {
-    return {};
-  }
-}
+import { useNotices } from './useNotices';
 
 const noticeIn = {
   hidden: { opacity: 0, y: 4 },
@@ -29,26 +18,15 @@ const noticeIn = {
 
 /** Games that need something from the user: an answer, a backup or a restore. */
 export function Bell() {
-  const { lib, api, backup, backingUp, openGame, toast, refresh } = useApp();
+  const { backup, backingUp, openGame } = useApp();
   const [open, setOpen] = useState(false);
-  const [bulk, setBulk] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // The panel lives on <body>: a blur inside the (blurred) top bar would only see the bar.
   const [pos, setPos] = useState({ top: 100, right: 12 });
   const [origin, setOrigin] = useState('100% 0');
-  // Cleared notices stay hidden until their game changes; kept between launches.
-  const [cleared, setCleared] = useState<ClearedNotices>(loadCleared);
-  const games = lib?.games ?? [];
-  const n = notifications(games, cleared);
-  const hidden = notifications(games).count - n.count;
-
-  const clearAll = () => {
-    const next = clearedNotices(games);
-    setCleared(next);
-    localStorage.setItem(CLEARED_KEY, JSON.stringify(next));
-  };
+  const n = useNotices();
 
   useEffect(() => {
     if (!open) return;
@@ -77,27 +55,6 @@ export function Bell() {
     openGame(g.key);
   };
 
-  const backupAll = async () => {
-    setBulk(true);
-    try {
-      const done = await api.backupAllChanged();
-      toast({
-        tone: 'success',
-        title: `${plural(done.length, 'game')} backed up`,
-        detail: 'Their backups are still kept.',
-      });
-      refresh();
-    } catch (e) {
-      toast({
-        tone: 'danger',
-        title: 'Some backups failed',
-        detail: errorText(e),
-      });
-    } finally {
-      setBulk(false);
-    }
-  };
-
   const row = (g: GameView, detail: string, action?: { label: string; run(): void; busy?: boolean }) => (
     <motion.li key={g.key} className="notice" variants={noticeIn}>
       <button className="notice-main" onClick={() => go(g)}>
@@ -108,7 +65,7 @@ export function Bell() {
         </span>
       </button>
       {action && (
-        <Button size="sm" onClick={action.run} loading={action.busy} disabled={bulk}>
+        <Button size="sm" onClick={action.run} loading={action.busy} disabled={n.backingUpAll}>
           {action.label}
         </Button>
       )}
@@ -168,7 +125,7 @@ export function Bell() {
               <div className="bell-head">
                 <span>Notifications{n.count > 0 && <span className="faint bell-count">{n.count}</span>}</span>
                 {n.count > 0 && (
-                  <Button size="sm" variant="ghost" onClick={clearAll} disabled={bulk}>
+                  <Button size="sm" variant="ghost" onClick={n.clear} disabled={n.backingUpAll}>
                     Clear
                   </Button>
                 )}
@@ -178,7 +135,7 @@ export function Bell() {
                   <CheckCircle2 size={22} />
                   <span>All caught up</span>
                   <span className="faint">
-                    {hidden > 0 ? 'Cleared. A game shows up here again when its saves change.' : "Every game's saves are backed up."}
+                    {n.hidden > 0 ? 'Cleared. A game shows up here again when its saves change.' : "Every game's saves are backed up."}
                   </span>
                 </div>
               ) : (
@@ -206,7 +163,7 @@ export function Bell() {
                       <div className="bell-section-row">
                         <h4 className="bell-section tone-warning">Needs a backup</h4>
                         {n.backup.length > 1 && (
-                          <Button size="sm" variant="ghost" onClick={backupAll} loading={bulk}>
+                          <Button size="sm" variant="ghost" onClick={n.backUpAll} loading={n.backingUpAll}>
                             Back up all {n.backup.length}
                           </Button>
                         )}

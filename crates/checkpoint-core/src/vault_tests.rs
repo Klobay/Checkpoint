@@ -132,11 +132,11 @@ fn import_copies_archive_into_vault_and_labels_edit() {
     let s = saves(dir.path(), "x");
     let e = other.backup(req(&s, BackupKind::Manual, None), &mut |_, _| {}).unwrap();
     let vault = Vault::open(&dir.path().join("Vault")).unwrap();
-    let imported = vault.import(&e.path).unwrap();
+    let imported = vault.import(&e.path, None).unwrap();
     assert_eq!(imported.kind, BackupKind::Imported);
     assert!(imported.path.starts_with(dir.path().join("Vault")));
     // Importing the same archive again does not duplicate it.
-    assert_eq!(vault.import(&e.path).unwrap().id, imported.id);
+    assert_eq!(vault.import(&e.path, None).unwrap().id, imported.id);
     vault.set_label(&imported.id, Some("From old PC".into())).unwrap();
     assert_eq!(vault.get(&imported.id).unwrap().label.as_deref(), Some("From old PC"));
     vault.delete(&imported.id).unwrap();
@@ -562,4 +562,203 @@ fn what_a_session_ended_with_counts_as_a_normal_backup() {
     vault.keep_last_of_session(KEY).unwrap();
     let flags: Vec<bool> = vault.list().unwrap().iter().map(|e| e.while_playing).collect();
     assert_eq!(flags, [false, true]);
+}
+
+/// "Kept forever" and labels live only in the index: a damaged one must not lose them,
+/// or thinning would delete backups the user asked to keep.
+#[test]
+fn a_damaged_index_or_save_list_falls_back_to_its_previous_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = backup_kind(&vault, dir.path(), "one", None, BackupKind::Scheduled);
+    vault.set_pinned(&e.id, true).unwrap();
+    vault.set_label(&e.id, Some("Before the boss".into())).unwrap();
+    vault.rename_slot(KEY, MAIN_SLOT, "Endgame").unwrap();
+    let mid = vault.create_slot(KEY, "Mid-game").unwrap();
+    // One more change to each, so the previous version is the one with everything above.
+    backup_kind(&vault, dir.path(), "two", None, BackupKind::Scheduled);
+    vault.set_review(KEY, false).unwrap();
+
+    fs::write(vault.root.join("index.json"), b"{ \"version\": 1, \"entr").unwrap();
+    fs::write(vault.root.join("slots.json"), b"").unwrap();
+    let list = vault.list().unwrap();
+    assert_eq!(list.len(), 2, "backups made since are found on disk");
+    let old = list.iter().find(|x| x.path == e.path).unwrap();
+    assert!(old.pinned);
+    assert_eq!(old.label.as_deref(), Some("Before the boss"));
+    let state = vault.slots(KEY).unwrap();
+    assert!(state.slots.iter().any(|s| s.id == mid.id && s.name == "Mid-game"));
+    assert!(state.slots.iter().any(|s| s.name == "Endgame"));
+}
+
+#[test]
+fn two_saves_of_a_game_cant_share_a_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "one", None);
+    let mid = vault.create_slot(KEY, "Mid-game").unwrap();
+    let err = vault.create_slot(KEY, " mid-GAME ").unwrap_err().to_string();
+    assert!(err.contains("already"), "{err}");
+    assert!(vault.rename_slot(KEY, MAIN_SLOT, "Mid-game").is_err());
+    // Changing only the letter case of its own name is fine.
+    vault.rename_slot(KEY, &mid.id, "MID-game").unwrap();
+    assert_eq!(vault.slots(KEY).unwrap().slots.len(), 2);
+}
+
+/// "Add save" from a backup file that is also one of the game's backups: the save it
+/// came from keeps its own.
+#[test]
+fn a_save_added_from_a_backup_file_never_takes_another_saves_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = backup_in(&vault, dir.path(), "one", None);
+    let file = dir.path().join("copy.checkpoint");
+    archive::write_standalone(&e.path, &file).unwrap();
+    let slot = vault.create_slot(KEY, "From a file").unwrap();
+    let added = vault.import_as(&file, &e_game(), &slot.id).unwrap();
+    assert_ne!(added.id, e.id);
+    assert_eq!(vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().unwrap().id, e.id);
+    assert_eq!(vault.latest_in_slot(KEY, &slot.id).unwrap().unwrap().id, added.id);
+    assert!(restores(&added));
+    // It still belongs to that save when the list is made anew from the files.
+    for f in ["index.json", "index.json.previous"] {
+        let _ = fs::remove_file(vault.root.join(f));
+    }
+    assert_eq!(vault.list().unwrap().iter().filter(|x| x.slot == slot.id).count(), 1);
+    vault.delete_slot(KEY, &slot.id).unwrap();
+    assert!(vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().is_some());
+}
+
+fn e_game() -> ArchiveGame {
+    ArchiveGame { key: KEY.into(), title: KEY.into(), steam: Some(367520), gog: None }
+}
+
+/// The game is known by another key here (added by hand on the other PC): its backup is
+/// kept with this PC's game.
+#[test]
+fn a_backup_from_another_pc_is_filed_under_the_game_it_matched() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let other = Vault::open(&dir.path().join("Other")).unwrap();
+    let s = saves(dir.path(), "theirs");
+    let mut r = req(&s, BackupKind::Manual, None);
+    r.game = ArchiveGame { key: "custom:hollow-knight".into(), title: "hollow knight".into(), steam: None, gog: None };
+    let e = other.backup(r, &mut |_, _| {}).unwrap();
+    let file = dir.path().join("theirs.checkpoint");
+    archive::write_standalone(&e.path, &file).unwrap();
+    let kept = vault.import(&file, Some(&e_game())).unwrap();
+    assert_eq!(kept.game_key, KEY);
+    // The same file again is not a second backup.
+    assert_eq!(vault.import(&file, Some(&e_game())).unwrap().id, kept.id);
+    assert_eq!(vault.list().unwrap().len(), 1);
+}
+
+#[test]
+fn the_only_backup_of_a_save_not_being_played_cant_be_deleted_on_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let main = backup_in(&vault, dir.path(), "one", None);
+    let mid = vault.create_slot(KEY, "Mid-game").unwrap();
+    let a = backup_in(&vault, dir.path(), "two", Some(&mid.id));
+    let err = vault.delete(&a.id).unwrap_err().to_string();
+    assert!(err.contains("Mid-game"), "{err}");
+    let b = backup_in(&vault, dir.path(), "three", Some(&mid.id));
+    vault.delete(&a.id).unwrap();
+    assert!(vault.delete(&b.id).is_err());
+    // The save being played still has its files in the game's folder.
+    vault.delete(&main.id).unwrap();
+}
+
+/// Files that change while they are read are read again, so a backup is never half of one
+/// save and half of the next.
+#[test]
+fn backup_waits_until_the_files_hold_still() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let path = dir.path().join("saves/Game/slot.sav");
+    saves(dir.path(), "half");
+    let reads = std::cell::Cell::new(0);
+    let read = || {
+        // The game writes the rest while the first try runs.
+        reads.set(reads.get() + 1);
+        if reads.get() == 2 {
+            fs::write(&path, "half and the rest").unwrap();
+        }
+        let mut s = SaveSet::default();
+        s.add_dir("<winAppData>/Game", &dir.path().join("saves/Game"));
+        s
+    };
+    let calm = Calm { tries: 4, pause: std::time::Duration::from_millis(1) };
+    let (e, set) = vault.backup_calm(&|s| req(s, BackupKind::Manual, None), &read, calm, &mut |_, _| {}).unwrap();
+    assert_eq!(e.size, "half and the rest".len() as u64);
+    assert_eq!(e.fingerprint, fingerprint(&set));
+    assert_eq!(vault.list().unwrap().len(), 1, "the half one is gone");
+}
+
+/// A file another program holds for a moment (a launcher syncing) is tried again.
+#[test]
+fn backup_tries_again_when_a_file_cant_be_read_yet() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let good = saves(dir.path(), "here");
+    let reads = std::cell::Cell::new(0);
+    let read = || {
+        reads.set(reads.get() + 1);
+        let mut s = good.clone();
+        if reads.get() == 1 {
+            s.files[0].abs = dir.path().join("not there yet");
+        }
+        s
+    };
+    let calm = Calm { tries: 3, pause: std::time::Duration::from_millis(1) };
+    assert!(vault.backup_calm(&|s| req(s, BackupKind::Manual, None), &read, calm, &mut |_, _| {}).is_ok());
+    let never = || {
+        let mut s = good.clone();
+        s.files[0].abs = dir.path().join("never there");
+        s
+    };
+    assert!(vault.backup_calm(&|s| req(s, BackupKind::Manual, None), &never, calm, &mut |_, _| {}).is_err());
+}
+
+/// Reading back every backup finds the damaged one, and the second place mends it.
+#[test]
+fn a_check_finds_damaged_backups_and_mends_them_from_the_second_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    backup_in(&vault, dir.path(), "one", None);
+    let bad = backup_in(&vault, dir.path(), "two", None);
+    let second = dir.path().join("Second");
+    crate::second_place::sync(&vault, &second, 10, &mut |_, _| true).unwrap();
+    let hash = ArchiveReader::open(&bad.path).unwrap().manifest.files[0].sha256.clone();
+    let object = vault.objects().path(&hash);
+    fs::write(&object, b"rubbish").unwrap();
+
+    let alone = vault.check(None, &mut |_, _| {}).unwrap();
+    assert_eq!((alone.checked, alone.mended), (2, 0));
+    assert_eq!(alone.damaged.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), [bad.id.as_str()]);
+
+    let there = Vault::open(&second).unwrap();
+    let mended = vault.check(Some(&there), &mut |_, _| {}).unwrap();
+    assert_eq!((mended.checked, mended.mended), (2, 1));
+    assert!(mended.damaged.is_empty());
+    assert!(restores(&bad));
+}
+
+#[test]
+fn a_big_backups_folder_lists_quickly() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Vault::open(&dir.path().join("Vault")).unwrap();
+    let e = backup_in(&vault, dir.path(), "one", None);
+    let folder = e.path.parent().unwrap().to_path_buf();
+    let now = Utc::now();
+    let mut idx = Index { version: 1, entries: vec![] };
+    for i in 0..3000 {
+        let path = folder.join(format!("{i:05}.checkpoint"));
+        fs::write(&path, b"").unwrap();
+        idx.entries.push(BackupEntry { id: i.to_string(), path, created: now, ..e.clone() });
+    }
+    vault.save_index(&idx).unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(vault.list().unwrap().len(), 3001);
+    assert!(start.elapsed() < std::time::Duration::from_millis(700), "took {:?}", start.elapsed());
 }

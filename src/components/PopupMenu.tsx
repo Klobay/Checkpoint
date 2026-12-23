@@ -120,7 +120,8 @@ export function PopupMenu({
               aria-disabled={it.disabled || undefined}
               title={it.title}
               className={`select-option popup-menu-item${i === active ? ' is-active' : ''}`}
-              onPointerEnter={() => !it.disabled && setActive(i)}
+              // Moved, not entered: a menu that opens under a still mouse keeps its first item.
+              onPointerMove={() => !it.disabled && i !== active && setActive(i)}
               onClick={() => pick(i)}
             >
               {it.icon}

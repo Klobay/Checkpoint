@@ -1,16 +1,18 @@
 //! Restore: plan (where every file goes and what it would replace), apply (safety
 //! backup first, atomic writes, stop on first error) and undo.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::archive::{ArchiveGame, ArchiveReader};
+use crate::archive::{ArchiveFile, ArchiveGame, ArchiveReader};
 use crate::detect::{SaveFile, SaveRoot, SaveSet};
+use crate::files;
 use crate::paths::{expand, PathContext};
+use crate::switch::norm;
 use crate::platform::Platform;
 use crate::vault::{BackupEntry, BackupKind, BackupRequest, Vault};
 use crate::{Error, Result};
@@ -63,6 +65,24 @@ pub struct PlanItem {
     pub disk_modified: Option<DateTime<Utc>>,
 }
 
+/// A save file on this PC that the backup doesn't have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanExtra {
+    pub template: String,
+    /// The save folder it is in, and its path inside it.
+    pub folder: PathBuf,
+    pub rel: String,
+    pub size: u64,
+    pub modified: DateTime<Utc>,
+}
+
+impl PlanExtra {
+    fn path(&self) -> PathBuf {
+        self.folder.join(&self.rel)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestorePlan {
@@ -75,21 +95,87 @@ pub struct RestorePlan {
     pub items: Vec<PlanItem>,
     pub overwrites: usize,
     pub has_registry: bool,
+    /// See [`RestorePlan::find_extras`].
+    #[serde(default)]
+    pub extras: Vec<PlanExtra>,
+    /// Remove the extras, so the save folder is exactly what was backed up.
+    #[serde(default)]
+    pub clear_extras: bool,
 }
 
 impl RestorePlan {
     pub fn unresolved(&self) -> bool {
         self.roots.iter().any(|r| r.target.is_none())
     }
+
+    fn dest(&self, item: &PlanItem) -> PathBuf {
+        self.roots[item.root].target.as_ref().expect("checked by the caller").join(&item.target_rel)
+    }
+
+    /// List the game's save files (`live`) that the backup doesn't have, in the folders it
+    /// restores to. A folder the backup knows nothing about is left out of it.
+    pub fn find_extras(&mut self, live: &SaveSet) {
+        self.list_extras(live);
+        let ours: Vec<String> = self.roots.iter().filter_map(|r| Some(norm(r.target.as_ref()?))).collect();
+        self.extras.retain(|x| ours.contains(&norm(&x.folder)));
+    }
+
+    /// Like [`RestorePlan::find_extras`], in every save folder of the game.
+    pub(crate) fn list_extras(&mut self, live: &SaveSet) {
+        if self.unresolved() {
+            return self.extras.clear();
+        }
+        let kept: HashSet<String> = self.items.iter().map(|i| norm(&self.dest(i))).collect();
+        self.extras = live
+            .files
+            .iter()
+            .filter(|f| !kept.contains(&norm(&f.abs)))
+            .map(|f| PlanExtra {
+                template: live.roots[f.root].template.clone(),
+                folder: live.roots[f.root].path.clone(),
+                rel: f.rel.clone(),
+                size: f.size,
+                modified: f.modified,
+            })
+            .collect();
+    }
+
+    /// Read back every file that would be written. A damaged backup is found here, before
+    /// anything on this PC changes.
+    pub(crate) fn check(&self, reader: &mut ArchiveReader) -> Result<()> {
+        let files = by_place(reader);
+        for item in self.items.iter().filter(|i| i.status != FileStatus::Identical) {
+            let file = files.get(&(item.root, item.rel.clone())).ok_or_else(|| missing(item))?;
+            reader.check(file).map_err(|e| Error::msg(format!("Nothing was changed. {e}")))?;
+        }
+        Ok(())
+    }
+}
+
+fn missing(item: &PlanItem) -> Error {
+    Error::msg(format!("This backup is incomplete: {} is missing from it. Pick another backup.", item.rel))
+}
+
+/// The backup's files by root and path.
+fn by_place(reader: &ArchiveReader) -> HashMap<(usize, String), ArchiveFile> {
+    reader.manifest.files.iter().map(|f| ((f.root, f.path.clone()), f.clone())).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreOutcome {
+    #[serde(default)]
+    pub game_key: String,
     pub written: usize,
     pub skipped: usize,
+    /// Files removed because the backup doesn't have them.
+    #[serde(default)]
+    pub removed: usize,
     /// Set when the restore stopped part-way.
     pub failed: Option<String>,
+    /// It stopped, and the files that were there before are back.
+    #[serde(default)]
+    pub put_back: bool,
     pub safety_backup: Option<BackupEntry>,
     /// Files that did not exist before the restore (removed again by undo).
     pub created: Vec<PathBuf>,
@@ -208,12 +294,15 @@ pub fn plan(archive: &Path, ctx: &PathContext, overrides: &HashMap<usize, PathBu
         items,
         overwrites,
         has_registry: m.registry.is_some(),
+        extras: Vec::new(),
+        clear_extras: false,
     })
 }
 
-/// Apply a plan. A safety backup of every file that will be replaced is made first
-/// (always, when anything is replaced). Each file is written atomically; the restore
-/// stops at the first failure and reports it in `RestoreOutcome::failed`.
+/// Apply a plan. The backup is read back first, then every file that will be replaced or
+/// removed is kept in a safety backup (always, when there are any). Each file is written
+/// atomically. At the first failure everything is put back as it was, and
+/// `RestoreOutcome::failed` says why.
 /// `progress(done_files, total_files)`.
 pub fn apply(
     plan: &RestorePlan,
@@ -226,11 +315,32 @@ pub fn apply(
         return Err(Error::msg(format!("Choose where to restore {} before continuing.", r.template)));
     }
     let mut reader = ArchiveReader::open(&plan.archive)?;
-    let target = |item: &PlanItem| plan.roots[item.root].target.as_ref().unwrap().join(&item.target_rel);
+    plan.check(&mut reader)?;
 
-    // 1. Safety backup of what will be overwritten.
+    // 1. Safety backup of what will be overwritten or removed.
     let mut safety_backup = None;
-    let replaced: Vec<&PlanItem> = plan.items.iter().filter(|i| i.status.overwrites() && target(i).is_file()).collect();
+    let mut set = SaveSet {
+        roots: plan.roots.iter().map(|r| SaveRoot { template: r.template.clone(), path: r.target.clone().unwrap() }).collect(),
+        ..Default::default()
+    };
+    let keep = |set: &mut SaveSet, root: usize, rel: &str, abs: PathBuf| -> Result<()> {
+        let Ok(meta) = std::fs::metadata(&abs) else { return Ok(()) };
+        if meta.is_file() {
+            let modified = meta.modified().map(DateTime::<Utc>::from).unwrap_or_else(|_| Utc::now());
+            set.files.push(SaveFile { root, rel: rel.to_string(), size: meta.len(), modified, abs });
+        }
+        Ok(())
+    };
+    for i in plan.items.iter().filter(|i| i.status.overwrites()) {
+        keep(&mut set, i.root, &i.target_rel, plan.dest(i))?;
+    }
+    for x in plan.extras.iter().filter(|_| plan.clear_extras) {
+        let root = set.roots.iter().position(|r| norm(&r.path) == norm(&x.folder)).unwrap_or_else(|| {
+            set.roots.push(SaveRoot { template: x.template.clone(), path: x.folder.clone() });
+            set.roots.len() - 1
+        });
+        keep(&mut set, root, &x.rel, x.path())?;
+    }
     let registry_before = if plan.has_registry {
         reader.manifest.registry.as_ref().and_then(|r| r.as_object()).map(|keys| {
             let mut out = serde_json::Map::new();
@@ -245,27 +355,8 @@ pub fn apply(
         None
     };
     let registry_before = registry_before.filter(|v| v.as_object().is_some_and(|o| !o.is_empty()));
-    if (safety || !replaced.is_empty()) && (!replaced.is_empty() || registry_before.is_some()) {
-        let mut set = SaveSet {
-            roots: plan
-                .roots
-                .iter()
-                .map(|r| SaveRoot { template: r.template.clone(), path: r.target.clone().unwrap() })
-                .collect(),
-            ..Default::default()
-        };
-        for i in &replaced {
-            let abs = target(i);
-            let meta = std::fs::metadata(&abs)?;
-            set.files.push(SaveFile {
-                root: i.root,
-                rel: i.target_rel.clone(),
-                size: meta.len(),
-                modified: meta.modified().map(DateTime::<Utc>::from).unwrap_or_else(|_| Utc::now()),
-                abs,
-            });
-        }
-        let label = format!("Before restoring the {} backup", plan.created.format("%Y-%m-%d %H:%M"));
+    if !set.files.is_empty() || (safety && registry_before.is_some()) {
+        let label = format!("Before restoring the {} backup", plan.created.with_timezone(&Local).format("%Y-%m-%d %H:%M"));
         let entry = vault.backup(
             BackupRequest {
                 game: plan.game.clone(),
@@ -285,34 +376,33 @@ pub fn apply(
 
     let mut out = write_files(plan, &mut reader, platform, progress);
     out.safety_backup = safety_backup;
+    if out.failed.is_some() && undo(&out, vault, platform).is_ok() {
+        remove_folders_of(plan, &out.created);
+        out.put_back = true;
+        out.created.clear();
+    }
     Ok(out)
 }
 
-/// Write a plan's files (atomically, one by one, skipping identical ones), then its
-/// registry settings. Stops at the first failure and reports it in `failed`.
-/// Every root must have a target.
+/// Delete the folders that removing these files of `plan` left empty.
+pub(crate) fn remove_folders_of(plan: &RestorePlan, removed: &[PathBuf]) {
+    for root in plan.roots.iter().filter_map(|r| r.target.as_ref()) {
+        removed.iter().for_each(|p| files::remove_empty_folders(p, root));
+    }
+}
+
+/// Write a plan's files (atomically, one by one, skipping identical ones), remove its
+/// extras when it says so, then write its registry settings. Stops at the first failure and
+/// reports it in `failed`. Every root must have a target.
 pub fn write_files(
     plan: &RestorePlan,
     reader: &mut ArchiveReader,
     platform: &dyn Platform,
     progress: &mut dyn FnMut(u64, u64),
 ) -> RestoreOutcome {
-    let mut out = RestoreOutcome { written: 0, skipped: 0, failed: None, safety_backup: None, created: vec![] };
-    let Some(missing) = plan.roots.iter().find(|r| r.target.is_none()) else {
-        return write_all(plan, reader, platform, progress, out);
-    };
-    out.failed = Some(format!("Choose where to restore {} before continuing.", missing.template));
-    out
-}
-
-fn write_all(
-    plan: &RestorePlan,
-    reader: &mut ArchiveReader,
-    platform: &dyn Platform,
-    progress: &mut dyn FnMut(u64, u64),
-    mut out: RestoreOutcome,
-) -> RestoreOutcome {
-    let target = |item: &PlanItem| plan.roots[item.root].target.as_ref().unwrap().join(&item.target_rel);
+    let mut out =
+        RestoreOutcome { game_key: plan.game.key.clone(), written: 0, skipped: 0, removed: 0, failed: None, put_back: false, safety_backup: None, created: vec![] };
+    let files = by_place(reader);
     let total = plan.items.len() as u64;
     for (n, item) in plan.items.iter().enumerate() {
         if item.status == FileStatus::Identical {
@@ -320,16 +410,13 @@ fn write_all(
             progress(n as u64 + 1, total);
             continue;
         }
-        let dest = target(item);
+        let dest = plan.dest(item);
         let existed = dest.exists();
-        let Some(file) = reader.manifest.files.iter().find(|f| f.root == item.root && f.path == item.rel).cloned() else {
-            out.failed = Some(format!(
-                "This backup is incomplete: {} is missing from it. Pick another backup. Details: missing entry",
-                item.rel
-            ));
+        let Some(file) = files.get(&(item.root, item.rel.clone())) else {
+            out.failed = Some(missing(item).to_string());
             return out;
         };
-        if let Err(e) = reader.extract_to(&file, &dest) {
+        if let Err(e) = reader.extract_to(file, &dest) {
             out.failed = Some(format!("Couldn't write {}. {e}", dest.display()));
             return out;
         }
@@ -339,14 +426,26 @@ fn write_all(
         out.written += 1;
         progress(n as u64 + 1, total);
     }
+    // A mix of two saves is worse than either: one file that can't go stops it all.
+    for x in plan.extras.iter().filter(|_| plan.clear_extras) {
+        let path = x.path();
+        match files::remove(&path) {
+            Ok(()) => {
+                out.removed += 1;
+                files::remove_empty_folders(&path, &x.folder);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                out.failed = Some(format!("Couldn't remove {}. {}", path.display(), crate::explain::io(&e)));
+                return out;
+            }
+        }
+    }
 
-    // 3. Registry.
+    // Registry.
     if let Some(reg) = &reader.manifest.registry {
         if let Err(e) = platform.reg_import(reg) {
-            out.failed = Some(format!(
-                "The files were restored, but the game's settings in the Windows registry weren't. The game will \
-                 still run; some settings may be reset. Details: {e}"
-            ));
+            out.failed = Some(format!("Windows didn't let Checkpoint write the game's part in the registry. Details: {e}"));
         }
     }
     out
@@ -355,10 +454,8 @@ fn write_all(
 /// Undo a restore: remove files it created and put the safety backup's files back
 /// exactly where they were.
 pub fn undo(outcome: &RestoreOutcome, vault: &Vault, platform: &dyn Platform) -> Result<()> {
-    for p in &outcome.created {
-        if p.is_file() {
-            std::fs::remove_file(p)?;
-        }
+    for p in outcome.created.iter().filter(|p| p.is_file()) {
+        files::remove(p)?;
     }
     let Some(safety) = &outcome.safety_backup else { return Ok(()) };
     let path = if safety.path.is_file() { safety.path.clone() } else { vault.get(&safety.id)?.path };

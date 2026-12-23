@@ -2,11 +2,11 @@ import type { FileStatus, RestorePlan } from '../../api';
 import { formatBytes, formatDateTime } from '../../lib/format';
 
 const STATUS: Record<FileStatus, { label: string; tone: string; order: number }> = {
-  diskNewer: { label: 'Replaces newer file', tone: 'tag-warning', order: 0 },
-  different: { label: 'Replaces file', tone: 'tag-warning', order: 1 },
-  diskOlder: { label: 'Replaces older file', tone: 'tag', order: 2 },
-  new: { label: 'New', tone: 'tag-success', order: 3 },
-  identical: { label: 'Identical', tone: 'tag', order: 4 },
+  diskNewer: { label: 'Replaces newer', tone: 'tone-warning', order: 0 },
+  different: { label: 'Replaces', tone: '', order: 1 },
+  diskOlder: { label: 'Replaces older', tone: '', order: 2 },
+  new: { label: 'New', tone: 'tone-success', order: 3 },
+  identical: { label: 'Same', tone: 'faint', order: 4 },
 };
 
 export function PlanTable({ plan }: { plan: RestorePlan }) {
@@ -21,14 +21,31 @@ export function PlanTable({ plan }: { plan: RestorePlan }) {
         <span role="columnheader">On this PC</span>
       </div>
       <div className="plan-body">
+        {plan.extras.map((x) => (
+          <div className={`plan-row${plan.clearExtras ? '' : ' is-quiet'}`} role="row" key={`${x.folder}/${x.rel}`}>
+            <span role="cell" className="path truncate selectable" title={`${x.folder}\\${x.rel}`}>
+              {x.rel}
+            </span>
+            <span role="cell" className={plan.clearExtras ? 'tone-warning' : 'faint'}>
+              {plan.clearExtras ? 'Removed' : 'Stays'}
+            </span>
+            <span role="cell" className="faint">
+              —
+            </span>
+            <span role="cell" className="plan-when">
+              <span>{formatDateTime(x.modified)}</span>
+              <span className="faint tabular">{formatBytes(x.size)}</span>
+            </span>
+          </div>
+        ))}
         {items.map((i) => (
           <div className={`plan-row${i.status === 'identical' ? ' is-quiet' : ''}`} role="row" key={`${i.root}/${i.rel}`}>
-            <span role="cell" className="mono truncate selectable" title={`${plan.roots[i.root].target ?? ''}\\${i.targetRel}`}>
+            <span role="cell" className="path truncate selectable" title={`${plan.roots[i.root].target ?? ''}\\${i.targetRel}`}>
               {multiRoot && <span className="faint">{i.root + 1} · </span>}
               {i.targetRel}
             </span>
-            <span role="cell">
-              <span className={`tag ${STATUS[i.status].tone}`}>{STATUS[i.status].label}</span>
+            <span role="cell" className={STATUS[i.status].tone}>
+              {STATUS[i.status].label}
             </span>
             <span role="cell" className="plan-when">
               <span>{formatDateTime(i.archiveModified)}</span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatRelative, statusLine, statusTone, monogram, storeName } from './format';
+import { capital, formatBytes, formatRelative, statusLine, statusTone, monogram, storeName } from './format';
 
 const NOW = new Date('2026-12-18T12:00:00Z').getTime();
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -7,6 +7,7 @@ const ago = (ms: number) => new Date(NOW - ms).toISOString();
 describe('formatRelative', () => {
   it('uses short human phrases', () => {
     expect(formatRelative(ago(20_000), NOW)).toBe('just now');
+    expect(capital(formatRelative(ago(20_000), NOW))).toBe('Just now');
     expect(formatRelative(ago(5 * 60_000), NOW)).toBe('5 min ago');
     expect(formatRelative(ago(2 * 3600_000), NOW)).toBe('2 h ago');
     expect(formatRelative(ago(26 * 3600_000), NOW)).toBe('yesterday');

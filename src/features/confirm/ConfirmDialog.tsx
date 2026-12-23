@@ -1,12 +1,17 @@
+import { useRef } from 'react';
 import { useApp } from '../../app/store';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
 
 export function ConfirmDialog() {
-  const { confirmState: c, closeConfirm } = useApp();
+  const { confirmState, closeConfirm } = useApp();
+  // Its words stay while it fades out.
+  const last = useRef(confirmState);
+  if (confirmState) last.current = confirmState;
+  const c = last.current;
   return (
     <Dialog
-      open={!!c}
+      open={!!confirmState}
       onClose={() => closeConfirm(false)}
       title={c?.title ?? ''}
       width={440}

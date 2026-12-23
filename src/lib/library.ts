@@ -1,10 +1,10 @@
 import type { GameView, Store } from '../api';
 import { storeName } from './format';
 
-/** A sidebar entry: every game, or one launcher. */
+/** What the Library shows: every game, a list, or one launcher. */
 export type Launcher = 'all' | 'installed' | 'favorites' | Store;
 
-/** Sidebar order. "Added by you" and "Not installed" come last. */
+/** The order of the launcher tags. "Added by you" and "Not installed" come last. */
 const ORDER: Store[] = ['steam', 'epic', 'gog', 'ea', 'ubisoft', 'battlenet', 'xbox', 'other', 'manual', 'savesonly'];
 
 export function launcherCounts(games: GameView[]): { value: Launcher; label: string; count: number }[] {
@@ -29,7 +29,6 @@ export function filterGames(games: GameView[], launcher: Launcher, query: string
   return [...list.filter((g) => g.favorite), ...list.filter((g) => !g.favorite)];
 }
 
-/** What the bell lists: games waiting for an answer, a backup, or a restore. */
 /** Games the user cleared from the bell, each with what it needed at the time. */
 export type ClearedNotices = Record<string, string>;
 
@@ -45,6 +44,7 @@ export function clearedNotices(games: GameView[]): ClearedNotices {
   return out;
 }
 
+/** What the bell lists: games waiting for an answer, a backup, or a restore. */
 export function notifications(games: GameView[], cleared: ClearedNotices = {}) {
   const shown = games.filter((g) => cleared[g.key] !== noticeFor(g));
   const review = shown.filter((g) => g.status === 'needsReview');
@@ -81,4 +81,16 @@ const VALUE: Record<SortBy, (g: GameView) => number> = {
 export function sortGames(games: GameView[], by: SortBy): GameView[] {
   const value = VALUE[by];
   return [...games].sort((a, b) => value(b) - value(a) || byName.compare(a.title, b.title));
+}
+
+/**
+ * The new list, with every game that didn't change as the same object it was before: only the
+ * covers of games that did change are drawn again.
+ */
+export function keepUnchanged(before: GameView[], now: GameView[]): GameView[] {
+  const old = new Map(before.map((g) => [g.key, g]));
+  return now.map((g) => {
+    const was = old.get(g.key);
+    return was && JSON.stringify(was) === JSON.stringify(g) ? was : g;
+  });
 }

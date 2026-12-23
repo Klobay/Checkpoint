@@ -177,7 +177,7 @@ impl Manifest {
             serde_json::to_writer(&mut enc, self)?;
             enc.finish()?.flush()?;
         }
-        std::fs::rename(tmp, path)?;
+        crate::files::replace(&tmp, path)?;
         Ok(())
     }
 }

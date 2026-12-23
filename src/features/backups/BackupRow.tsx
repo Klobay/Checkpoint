@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Pin, PinOff, RotateCcw, Share, Trash2 } from 'lucide-react';
-import { useApp } from '../../app/store';
+import { Pencil, Pin, PinOff, RotateCcw, Share, Trash2 } from 'lucide-react';
+import { useApp, type RestoreRequest } from '../../app/store';
 import type { BackupEntry } from '../../api';
-import { formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
+import { capital, formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { Button } from '../../components/Button';
+import { MoreMenu } from '../../components/MoreMenu';
+import type { PopupItem } from '../../components/PopupMenu';
+import { backupKind } from '../../lib/saves';
 import { errorText } from '../../lib/errors';
 
-const KIND: Record<BackupEntry['kind'], string | null> = {
-  manual: null,
-  scheduled: 'Automatic',
-  safety: 'Before restore',
-  imported: 'Imported',
-};
+interface Props {
+  entry: BackupEntry;
+  /** The save it is of, when another one is being played. */
+  from?: RestoreRequest['from'];
+  /** Why it can't be restored now. */
+  blocked?: string;
+}
 
-export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: boolean }) {
+/** One backup in a save's list. */
+export function BackupRow({ entry, from, blocked }: Props) {
   const { api, toast, confirm, openRestore, refresh } = useApp();
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(entry.label ?? '');
@@ -24,7 +29,6 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
   }, [editing]);
 
   const protectedUntil = entry.pinnedUntil && new Date(entry.pinnedUntil) > new Date();
-  const kind = entry.whilePlaying ? 'While playing' : KIND[entry.kind];
 
   const saveLabel = async () => {
     setEditing(false);
@@ -33,6 +37,14 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
       await api.setBackupLabel(entry.id, label.trim() || null);
     } catch (e) {
       toast({ tone: 'danger', title: 'Could not rename backup', detail: errorText(e) });
+    }
+  };
+
+  const togglePinned = async () => {
+    try {
+      await api.setBackupPinned(entry.id, !entry.pinned);
+    } catch (e) {
+      toast({ tone: 'danger', title: "Couldn't change the backup", detail: errorText(e) });
     }
   };
 
@@ -70,13 +82,21 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
     }
   };
 
+  const menu: PopupItem[] = [
+    { label: entry.label ? 'Rename' : 'Add a label', icon: <Pencil size={15} />, run: () => setEditing(true) },
+    {
+      label: entry.pinned ? 'Stop keeping forever' : 'Keep forever',
+      icon: entry.pinned ? <PinOff size={15} /> : <Pin size={15} />,
+      run: togglePinned,
+    },
+    { label: 'Save as a file…', icon: <Share size={15} />, run: doExport },
+    { label: 'Delete…', icon: <Trash2 size={15} />, run: doDelete },
+  ];
+  const kept = entry.pinned ? 'Kept forever' : protectedUntil ? 'Kept for 30 days' : null;
+
   return (
-    <div className={`backup-row${latest ? ' is-latest' : ''}`}>
+    <div className="backup-row">
       <div className="backup-main">
-        <div className="backup-when">
-          <span title={formatDateTime(entry.created)}>{formatRelative(entry.created)}</span>
-          <span className="backup-date tabular faint">{formatDateTime(entry.created)}</span>
-        </div>
         {editing ? (
           <form
             className="backup-label-edit"
@@ -90,54 +110,39 @@ export function BackupRow({ entry, latest }: { entry: BackupEntry; latest?: bool
               className="input input-sm"
               value={label}
               maxLength={80}
-              placeholder="Add a label, e.g. Before final boss"
+              aria-label="Label"
+              placeholder="Before the final boss"
               onChange={(e) => setLabel(e.target.value)}
               onBlur={saveLabel}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  setLabel(entry.label ?? '');
-                  setEditing(false);
-                }
+                if (e.key !== 'Escape') return;
+                e.stopPropagation();
+                setLabel(entry.label ?? '');
+                setEditing(false);
               }}
             />
-            <Button size="sm" variant="ghost" label="Save label" icon={<Check size={14} />} type="submit" />
           </form>
         ) : (
-          <button className="backup-label" onClick={() => setEditing(true)} title="Rename">
-            {entry.label ? <span>{entry.label}</span> : <span className="faint">Add label</span>}
-            <Pencil size={12} />
-          </button>
+          <div className="backup-name truncate">{entry.label ?? capital(formatRelative(entry.created))}</div>
         )}
-      </div>
-      <div className="backup-meta">
-        {(entry.pinned || protectedUntil) && (
-          <span className="tag" title={entry.pinned ? 'Kept forever: never removed automatically' : 'Kept for 30 days'}>
-            <Pin size={11} />
-            {entry.pinned ? 'Kept forever' : 'Kept 30 days'}
-          </span>
-        )}
-        {kind && <span className={`tag${entry.kind === 'safety' ? ' tag-info' : ''}`}>{kind}</span>}
-        <span className="tabular faint backup-size">{formatBytes(entry.size)}</span>
+        <div className="backup-meta">
+          {[formatDateTime(entry.created), formatBytes(entry.size), backupKind(entry), kept].filter(Boolean).map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+        </div>
       </div>
       <div className="backup-actions">
         <Button
           size="sm"
           variant="ghost"
           icon={<RotateCcw size={14} />}
-          onClick={() => openRestore({ archive: entry.path, mode: 'vault', gameKey: entry.gameKey })}
+          disabled={!!blocked}
+          title={blocked}
+          onClick={() => openRestore({ archive: entry.path, mode: 'vault', gameKey: entry.gameKey, from })}
         >
           Restore
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          label={entry.pinned ? 'Stop keeping forever' : 'Keep forever'}
-          icon={entry.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-          onClick={() => api.setBackupPinned(entry.id, !entry.pinned)}
-        />
-        <Button size="sm" variant="ghost" label="Save as a file" icon={<Share size={14} />} onClick={doExport} />
-        <Button size="sm" variant="ghost" label="Delete" icon={<Trash2 size={14} />} onClick={doDelete} className="danger-hover" />
+        <MoreMenu size="sm" items={menu} label={`More actions for the backup of ${formatDateTime(entry.created)}`} />
       </div>
     </div>
   );

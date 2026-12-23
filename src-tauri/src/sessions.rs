@@ -3,7 +3,7 @@
 //! being played ("Playing now").
 //!
 //! Running programs are checked every 5 seconds while a game is being played or Play
-//! was just pressed, otherwise every minute.
+//! was just pressed, otherwise every 15 seconds.
 //!
 //! For the first minutes of a session, the save folder is watched: a cloud (the game's
 //! own, like Xbox, or its launcher's) can put back a save the player switched away from.
@@ -26,7 +26,9 @@ use crate::saves::archive_game;
 use crate::state::AppState;
 
 const FAST_POLL: Duration = Duration::from_secs(5);
-const IDLE_POLL: Duration = Duration::from_secs(60);
+const IDLE_POLL: Duration = Duration::from_secs(15);
+/// How long to wait when a running game was saving just as its backup was due.
+const TRY_AGAIN: Duration = Duration::from_secs(60);
 /// How long Play waits for the game to show up before going back to normal.
 pub const PLAY_WAIT: Duration = Duration::from_secs(180);
 /// How long after a game starts its save folder is watched (see [`CloudWatch`]).
@@ -183,7 +185,7 @@ impl AppState {
                     let _ = app.emit("library-updated", ());
                 }
                 // Not now: look again in a minute.
-                Ok(false) => b.again = Some(Instant::now() + IDLE_POLL),
+                Ok(false) => b.again = Some(Instant::now() + TRY_AGAIN),
                 Err(error) => {
                     (b.last, b.again) = (Some(Utc::now()), None);
                     let first = !std::mem::replace(&mut b.reported, true);

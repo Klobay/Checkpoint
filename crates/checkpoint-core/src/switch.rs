@@ -1,16 +1,17 @@
 //! Switching a game between its saves: store the progress being left, make the save
 //! folder match the chosen save exactly, mark it active. Rolls back on failure.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::archive::{ArchiveGame, ArchiveReader};
 use crate::detect::SaveSet;
+use crate::files;
 use crate::paths::PathContext;
 use crate::platform::Platform;
-use crate::restore::{self, RestorePlan};
+use crate::restore::{self, RestoreOutcome, RestorePlan};
 use crate::vault::{fingerprint, in_step, BackupEntry, BackupKind, BackupRequest, Vault};
 use crate::{Error, Result};
 
@@ -41,7 +42,8 @@ pub struct SwitchOutcome {
     pub saved_progress: Option<BackupEntry>,
 }
 
-fn norm(p: &Path) -> String {
+/// A path for comparing: case and slash direction are ignored.
+pub(crate) fn norm(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
@@ -84,7 +86,12 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
     let target = vault
         .latest_in_slot(&key, &req.to)?
         .ok_or_else(|| Error::msg(format!("{to_name} has no saved files yet.")))?;
-    let plan = resolved_plan(&target.path, req.ctx)?;
+    let mut plan = resolved_plan(&target.path, req.ctx)?;
+    // Files the chosen save doesn't have go too, so two saves never mix.
+    plan.list_extras(req.live);
+    plan.clear_extras = true;
+    let mut reader = ArchiveReader::open(&plan.archive)?;
+    plan.check(&mut reader).map_err(|e| Error::msg(format!("Couldn't switch to {to_name}. {e}")))?;
 
     // 1. Keep the progress that is in the folder now.
     let from_latest = vault.latest_in_slot(&key, &from)?;
@@ -109,19 +116,13 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
     };
     let rollback_to = saved_progress.clone().or(from_latest);
 
-    // 2. Write the chosen save.
-    let mut reader = ArchiveReader::open(&plan.archive)?;
+    // 2. Write the chosen save. Everything removed or replaced is in the backup from step 1.
+    //    Cut off halfway, the next start finishes it (see `finish`).
+    vault.mark_unfinished(&key, Some(&req.to))?;
     let out = restore::write_files(&plan, &mut reader, platform, progress);
-    if let Some(why) = out.failed {
-        for p in &out.created {
-            let _ = std::fs::remove_file(p);
-        }
-        let restored = rollback_to.as_ref().is_some_and(|b| {
-            resolved_plan(&b.path, req.ctx)
-                .and_then(|p| Ok((ArchiveReader::open(&p.archive)?, p)))
-                .map(|(mut r, p)| restore::write_files(&p, &mut r, platform, &mut |_, _| {}).failed.is_none())
-                .unwrap_or(false)
-        });
+    if let Some(why) = &out.failed {
+        let restored = put_back(&plan, &out, rollback_to.as_ref(), platform, req.ctx);
+        vault.mark_unfinished(&key, None)?;
         let tail = if restored {
             format!("{from_name} was put back.")
         } else {
@@ -131,23 +132,43 @@ pub fn switch(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, pr
         return Err(Error::msg(format!("Couldn't switch to {to_name}. {tail} {why}")));
     }
 
-    // 3. Remove save files the chosen save doesn't have. Only files from the live save
-    //    set qualify, and they were backed up in step 1 (or already were).
-    let keep: HashSet<String> = plan
-        .items
-        .iter()
-        .map(|i| norm(&plan.roots[i.root].target.as_ref().unwrap().join(&i.target_rel)))
-        .collect();
-    let mut removed = 0;
-    for f in &req.live.files {
-        if !keep.contains(&norm(&f.abs)) && f.abs.is_file() && std::fs::remove_file(&f.abs).is_ok() {
-            removed += 1;
-        }
-    }
-
-    vault.set_active(&key, &req.to)?;
     vault.mark_switched(&key, &req.to)?;
-    Ok(SwitchOutcome { from, to: req.to, written: out.written, skipped: out.skipped, removed, saved_progress })
+    Ok(SwitchOutcome { from, to: req.to, written: out.written, skipped: out.skipped, removed: out.removed, saved_progress })
+}
+
+/// Undo a switch that stopped: the files it made go, those of the save being left return.
+fn put_back(plan: &RestorePlan, out: &RestoreOutcome, backup: Option<&BackupEntry>, platform: &dyn Platform, ctx: &PathContext) -> bool {
+    for p in &out.created {
+        let _ = files::remove(p);
+    }
+    restore::remove_folders_of(plan, &out.created);
+    let write = |b: &BackupEntry| -> Result<bool> {
+        let p = resolved_plan(&b.path, ctx)?;
+        let mut r = ArchiveReader::open(&p.archive)?;
+        Ok(restore::write_files(&p, &mut r, platform, &mut |_, _| {}).failed.is_none())
+    };
+    backup.is_some_and(|b| write(b).unwrap_or(false))
+}
+
+/// Finish a switch that was cut off (the PC lost power, Checkpoint was ended): make the
+/// folder the chosen save after all. Progress in the save being left was stored before the
+/// switch began; what is in the folder now, a mix of both, is kept in a backup as well.
+/// `None` when there was nothing to finish.
+pub fn finish(vault: &Vault, platform: &dyn Platform, req: SwitchRequest<'_>, progress: &mut dyn FnMut(u64, u64)) -> Result<Option<SwitchOutcome>> {
+    let key = &req.game.key;
+    let state = vault.slots(key)?;
+    let Some(to) = state.unfinished else { return Ok(None) };
+    let target = vault.latest_in_slot(key, &to)?.ok_or_else(|| Error::msg("That save no longer exists."))?;
+    let mut plan = resolved_plan(&target.path, req.ctx)?;
+    plan.game = req.game.clone();
+    plan.list_extras(req.live);
+    plan.clear_extras = true;
+    let out = restore::apply(&plan, vault, platform, true, progress)?;
+    if let Some(why) = out.failed {
+        return Err(Error::msg(why));
+    }
+    vault.mark_switched(key, &to)?;
+    Ok(Some(SwitchOutcome { from: state.active, to, written: out.written, skipped: out.skipped, removed: out.removed, saved_progress: out.safety_backup }))
 }
 
 #[cfg(test)]

@@ -102,8 +102,8 @@ async function createTauriApi(): Promise<Api> {
     pickArchive: async () => {
       const r = await dialog.open({
         multiple: false,
-        title: 'Choose a Checkpoint archive',
-        filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
+        title: 'Choose a Checkpoint file',
+        filters: [{ name: 'Checkpoint file', extensions: ['checkpoint'] }],
       });
       return typeof r === 'string' ? r : null;
     },
@@ -111,7 +111,7 @@ async function createTauriApi(): Promise<Api> {
       (await dialog.save({
         title: title ?? 'Export backup',
         defaultPath: defaultName,
-        filters: [{ name: 'Checkpoint archive', extensions: ['checkpoint'] }],
+        filters: [{ name: 'Checkpoint file', extensions: ['checkpoint'] }],
       })) ?? null,
     checkUpdate: () => invoke('check_update'),
     pendingUpdate: () => invoke('pending_update'),
@@ -119,6 +119,8 @@ async function createTauriApi(): Promise<Api> {
     openReleasesPage: () => invoke('open_releases_page'),
     storageReport: () => invoke('storage_report'),
     freeUpSpace: () => invoke('free_up_space'),
+    checkBackups: () => invoke('check_backups'),
+    moveBackups: (dir) => invoke('move_backups', { picked: dir }),
     onUpdateAvailable: (cb) => sub('update-available', cb),
     onUpdateProgress: (cb) => sub('update-progress', cb),
     onProgress: (cb) => sub('progress', cb),
@@ -169,6 +171,8 @@ async function createTauriApi(): Promise<Api> {
     openUninstaller: () => invoke('open_uninstaller'),
     setGamePause: (gameKey, pause) => invoke('set_game_pause', { gameKey, pause }),
     setConsoleMode: (on) => void invoke('set_console_mode', { on }),
+    power: (action) => invoke('power', { action }),
+    controllerBattery: () => invoke('controller_battery'),
     listScreenshots: (gameKey) => invoke('list_screenshots', { gameKey }),
     screenshotsFolder: (gameKey) => invoke('screenshots_folder', { gameKey }),
     screenshotUrl: (gameKey, name, thumb = false) => `${convertFileSrc(gameKey ?? 'desktop', 'art')}?shot=${encodeURIComponent(name)}${thumb ? '&thumb' : ''}`,

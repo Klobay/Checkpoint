@@ -371,6 +371,7 @@ let settings: Settings = {
   consoleVolume: 70,
   consoleVibration: true,
   consoleClock: true,
+  consoleDim: true,
   overlayEnabled: true,
   overlayShortcut: 'Shift+F1',
   overlayPad: 'view+menu',
@@ -396,7 +397,7 @@ let activity: ActivityEntry[] = [
   },
   { id: 'a5', at: iso(11 * HOUR), kind: 'backup', title: 'Dead Cells backed up', detail: '5 files · 268.8 KB', ok: true },
   { id: 'a6', at: iso(30 * HOUR), kind: 'restore', title: 'Celeste restored', detail: '4 files written, 0 unchanged', ok: true },
-  { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste archive imported', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
+  { id: 'a7', at: iso(31 * HOUR), kind: 'import', title: 'Celeste backup added', detail: 'E:\\USB\\celeste-20261201.checkpoint', ok: true },
 ];
 
 const progressSubs = new Set<(p: Progress) => void>();
@@ -466,9 +467,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export function mockLogo(title: string): string {
   const hue = hash(title) % 360;
   const words = title.toUpperCase();
-  const size = Math.max(56, Math.min(120, 1400 / Math.max(6, words.length)));
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 220'>
-<text x='0' y='150' font-family='Georgia, serif' font-weight='700' font-size='${size}' letter-spacing='4' fill='hsl(${hue} 70% 82%)' stroke='hsl(${hue} 50% 20%)' stroke-width='3' paint-order='stroke'>${esc(words)}</text></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${words.length * 88} 150'>
+<text x='0' y='115' font-family='Georgia, serif' font-weight='700' font-size='110' letter-spacing='4' fill='hsl(${hue} 70% 82%)' stroke='hsl(${hue} 50% 20%)' stroke-width='3' paint-order='stroke'>${esc(words)}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
@@ -765,7 +765,7 @@ export function createMockApi(): Api {
     },
     async inspectArchive(path) {
       await wait(500);
-      if (!path.endsWith('.checkpoint')) throw new Error(`${path} is not a valid Checkpoint archive (not a zip file).`);
+      if (!path.endsWith('.checkpoint')) throw new Error(`${path} is not a Checkpoint file.`);
       const fromVault = backups.find((b) => b.path === path);
       const g = games.find((x) => x.key === (fromVault?.gameKey ?? 'Hollow Knight'))!;
       const p: ImportPreview = {
@@ -839,7 +839,7 @@ export function createMockApi(): Api {
         game: { key: g.key, title: g.title, steam: g.steamId },
         label: fromVault?.label ?? 'Before the final boss',
         created: fromVault?.created ?? iso(400 * HOUR),
-        sourceMachine: 'OLD-LAPTOP',
+        sourceMachine: fromVault?.machine ?? 'OLD-LAPTOP',
         roots: [
           {
             template: g.roots[0]?.template ?? '<winDocuments>/My Games/Skyrim Special Edition',
@@ -851,6 +851,8 @@ export function createMockApi(): Api {
         items,
         overwrites: items.filter((i) => ['diskNewer', 'diskOlder', 'different'].includes(i.status)).length,
         hasRegistry: false,
+        extras: target ? [{ template: g.roots[0]?.template ?? target, folder: target, rel: 'user5.dat', size: 41_200, modified: iso(3 * HOUR) }] : [],
+        clearExtras: !!fromVault,
       };
     },
     async applyRestore(plan, safety) {
@@ -878,7 +880,8 @@ export function createMockApi(): Api {
           : null;
       if (safetyBackup) backups = [safetyBackup, ...backups];
       libraryChanged();
-      return { written, skipped: plan.items.length - written, failed: null, safetyBackup, created: [] };
+      const removed = plan.clearExtras ? plan.extras.length : 0;
+      return { gameKey: plan.game.key, written, skipped: plan.items.length - written, removed, failed: null, putBack: false, safetyBackup, created: [] };
     },
     async undoRestore() {
       await wait(500);
@@ -1005,7 +1008,7 @@ export function createMockApi(): Api {
     },
     async appInfo() {
       return {
-        version: '0.9.0',
+        version: '1.0.0',
         manifestGames: 21383,
         manifestSource: 'bundled',
         manifestChecked: settings.manifestChecked,
@@ -1252,6 +1255,23 @@ export function createMockApi(): Api {
       libraryChanged();
       return freed;
     },
+    async checkBackups() {
+      for (let i = 0; i <= backups.length; i++) {
+        emit({ op: 'check', done: i, total: backups.length, label: '' });
+        await wait(60);
+      }
+      return { checked: backups.length, mended: 0, damaged: [] };
+    },
+    async moveBackups(dir) {
+      for (let i = 0; i <= backups.length; i++) {
+        emit({ op: 'move', done: i, total: backups.length, label: '' });
+        await wait(60);
+      }
+      const oldDir = settings.vaultDir ?? `${U}\\Documents\\Checkpoint\\Vault`;
+      settings = { ...settings, vaultDir: dir };
+      libraryChanged();
+      return { settings, copied: backups.length, failed: 0, oldDir };
+    },
     async installUpdate() {
       const total = 9_400_000;
       for (let done = 0; done <= total; done += 940_000) {
@@ -1375,6 +1395,10 @@ export function createMockApi(): Api {
       libraryChanged();
     },
     setConsoleMode() {},
+    async power() {},
+    async controllerBattery() {
+      return 2;
+    },
     async setFavorite(key, favorite) {
       const g = games.find((x) => x.key === key);
       if (g) g.favorite = favorite;

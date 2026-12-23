@@ -197,7 +197,7 @@ fn copy_settings(first: &Vault, there: &Vault) -> Result<()> {
             std::fs::create_dir_all(&to)?;
             let tmp = dest.with_extension("json.partial");
             std::fs::copy(first.root.join(app_backup::DIR).join(name), &tmp)?;
-            std::fs::rename(tmp, dest)?;
+            crate::files::replace(&tmp, &dest)?;
         }
     }
     Ok(())

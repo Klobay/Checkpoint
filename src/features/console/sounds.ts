@@ -24,6 +24,7 @@ const n = (freq: number, at: number, length: number, type: OscillatorType, gain:
 
 // D major, for the musical sounds.
 const D3 = 146.83,
+  B3 = 246.94,
   D4 = 293.66,
   Fs4 = 369.99,
   G4 = 392.0,
@@ -38,20 +39,20 @@ const D3 = 146.83,
 export const SOUNDS: Record<Sound, Note[]> = {
   // Console mode opens: a rising arpeggio with a shimmer on top.
   open: [
-    n(D4, 0, 0.3, 'triangle', 0.5),
-    n(Fs4, 0.07, 0.3, 'triangle', 0.45),
-    n(A4, 0.14, 0.32, 'triangle', 0.45),
-    n(D5, 0.21, 0.45, 'triangle', 0.5),
-    n(D6, 0.21, 0.45, 'sine', 0.12),
+    n(D4, 0, 0.3, 'triangle', 0.38),
+    n(Fs4, 0.07, 0.3, 'triangle', 0.34),
+    n(A4, 0.14, 0.32, 'triangle', 0.34),
+    n(D5, 0.21, 0.45, 'triangle', 0.38),
+    n(D6, 0.21, 0.45, 'sine', 0.08),
   ],
   // And closes: the same notes, falling, softer.
   close: [n(D5, 0, 0.26, 'triangle', 0.4), n(A4, 0.07, 0.26, 'triangle', 0.38), n(Fs4, 0.14, 0.26, 'triangle', 0.36), n(D4, 0.21, 0.4, 'triangle', 0.4)],
   // Moving from one game to the next: a short, high tick.
-  move: [n(1320, 0, 0.045, 'sine', 0.35)],
+  move: [n(1180, 0, 0.04, 'sine', 0.2)],
   // Nowhere further to go: a dull bump.
-  edge: [n(120, 0, 0.11, 'sine', 0.8, 70)],
+  edge: [n(120, 0, 0.1, 'sine', 0.5, 80)],
   // Another tab: a quick upward swish.
-  tab: [n(620, 0, 0.08, 'triangle', 0.35, 940), n(1240, 0.01, 0.06, 'sine', 0.1, 1880)],
+  tab: [n(620, 0, 0.08, 'triangle', 0.25, 880)],
   // Opening a game: a round pop, rising.
   select: [n(B4, 0, 0.09, 'sine', 0.55, E5 * 1.2), n(E5 * 2, 0.02, 0.07, 'sine', 0.12)],
   // Going back: the pop, falling.
@@ -62,20 +63,20 @@ export const SOUNDS: Record<Sound, Note[]> = {
   menuClose: [n(E5, 0, 0.1, 'sine', 0.4), n(A4, 0.05, 0.14, 'sine', 0.4)],
   // Play: a low thump and a bright chord that rings.
   play: [
-    n(D3, 0, 0.25, 'sine', 0.7, D3 * 0.8),
-    n(D5, 0.04, 0.6, 'triangle', 0.35),
-    n(Fs5, 0.08, 0.58, 'triangle', 0.3),
-    n(A5, 0.12, 0.56, 'triangle', 0.3),
-    n(D6, 0.16, 0.5, 'sine', 0.12),
+    n(D3, 0, 0.25, 'sine', 0.5, D3 * 0.8),
+    n(D5, 0.04, 0.6, 'triangle', 0.32),
+    n(Fs5, 0.08, 0.58, 'triangle', 0.28),
+    n(A5, 0.12, 0.56, 'triangle', 0.28),
+    n(D6, 0.16, 0.5, 'sine', 0.1),
   ],
   // Stop: falling thirds, short.
   stop: [n(A4, 0, 0.14, 'triangle', 0.45), n(Fs4, 0.09, 0.14, 'triangle', 0.45), n(D4, 0.18, 0.28, 'triangle', 0.5)],
   // Now playing another save: two clear tones and a sparkle.
   switch: [n(G4, 0, 0.16, 'sine', 0.5), n(D5, 0.1, 0.3, 'sine', 0.5), n(A5 * 2, 0.16, 0.2, 'sine', 0.08), n(Fs5 * 2, 0.22, 0.18, 'sine', 0.06)],
   // A setting changes: a tiny click.
-  toggle: [n(1800, 0, 0.025, 'square', 0.12), n(900, 0.012, 0.03, 'sine', 0.2)],
-  // Something didn't work: two low buzzes.
-  error: [n(180, 0, 0.11, 'sawtooth', 0.22, 160), n(180, 0.14, 0.16, 'sawtooth', 0.22, 140)],
+  toggle: [n(D5, 0, 0.04, 'sine', 0.3), n(A5, 0.025, 0.05, 'sine', 0.22)],
+  // Something didn't work: two low notes, falling.
+  error: [n(D4, 0, 0.12, 'triangle', 0.4), n(B3, 0.11, 0.2, 'triangle', 0.4)],
 };
 
 export const SOUND_NAMES = Object.keys(SOUNDS) as Sound[];
@@ -88,15 +89,29 @@ export function gainFor(volume: number): number {
 
 let audio: AudioContext | null = null;
 
+/** A sound this late (ms) belongs to a moment that is over: it is dropped. */
+const TOO_LATE = 150;
+
 /** Play a sound now, at the user's volume. Does nothing (and opens no audio) when sounds are off. */
 export function playSound(sound: Sound, opts: { enabled: boolean; volume: number }) {
   const level = gainFor(opts.volume);
   if (!opts.enabled || level <= 0 || typeof AudioContext === 'undefined') return;
   try {
-    audio ??= new AudioContext();
-    // Audio may wait for the first key or button press; it starts with the next sound.
-    if (audio.state === 'suspended') void audio.resume();
-    const ctx = audio;
+    const ctx = (audio ??= new AudioContext());
+    if (ctx.state !== 'suspended') return schedule(ctx, sound, level);
+    // The browser may keep audio asleep until the first press.
+    const asked = performance.now();
+    ctx.resume().then(
+      () => performance.now() - asked < TOO_LATE && schedule(ctx, sound, level),
+      () => {},
+    );
+  } catch {
+    // No audio device: stay quiet.
+  }
+}
+
+function schedule(ctx: AudioContext, sound: Sound, level: number) {
+  try {
     const out = ctx.createGain();
     out.gain.value = level;
     out.connect(ctx.destination);

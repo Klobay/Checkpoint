@@ -8,10 +8,22 @@ use checkpoint_core::find::suggestions::{summarize, wanted_for, Reason};
 use checkpoint_core::library::{self, ActivityKind, AppStore, CustomGame, GameStatus, GameView, ScannedGame, Settings};
 use checkpoint_core::manifest::{Manifest, ManifestIndex};
 use checkpoint_core::platform::{self, Platform};
-use checkpoint_core::vault::{BackupEntry, BackupKind, BackupRequest, Vault};
+use checkpoint_core::vault::{BackupEntry, BackupKind, BackupRequest, Calm, Vault};
 use serde::Serialize;
 use crate::saves::archive_game;
 use tauri::{AppHandle, Emitter};
+
+/// A game or its launcher can still be writing when a backup starts: try for about 5 seconds.
+const CALM: Calm = Calm { tries: 4, pause: std::time::Duration::from_millis(1500) };
+/// The size of the backups folder is worked out again after this long.
+const SIZE_FOR: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The size of the backups folder, for the version of its index it was worked out from.
+pub struct VaultSize {
+    index: std::time::SystemTime,
+    at: std::time::Instant,
+    bytes: u64,
+}
 
 pub struct ManifestData {
     pub manifest: Manifest,
@@ -41,6 +53,7 @@ pub struct AppState {
     pub play_backups: Mutex<std::collections::HashMap<String, crate::sessions::PlayBackup>>,
     /// Games that just started, watched for a cloud putting back another save.
     pub cloud_watch: Mutex<std::collections::HashMap<String, crate::sessions::CloudWatch>>,
+    pub vault_size: Mutex<Option<VaultSize>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -94,6 +107,7 @@ impl AppState {
             play_pending: Mutex::new(None),
             play_backups: Mutex::default(),
             cloud_watch: Mutex::new(Default::default()),
+            vault_size: Mutex::new(None),
             startup_archive: Mutex::new(crate::args::archive_arg(&crate::args::own())),
         }
     }
@@ -135,13 +149,24 @@ impl AppState {
         let _ = self.store.push_activity(kind, title, detail, ok);
     }
 
+    /// Bytes the backups take. Adding them up reads the whole folder, so it is done again
+    /// only when the backups changed.
+    fn size_of(&self, vault: &Vault) -> u64 {
+        let index = std::fs::metadata(vault.root.join("index.json")).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+        let known = self.vault_size.lock().unwrap().as_ref().filter(|s| s.index == index && s.at.elapsed() < SIZE_FOR).map(|s| s.bytes);
+        known.unwrap_or_else(|| {
+            let bytes = vault.usage().unwrap_or(0);
+            *self.vault_size.lock().unwrap() = Some(VaultSize { index, at: std::time::Instant::now(), bytes });
+            bytes
+        })
+    }
+
     pub fn library(&self) -> LibraryPayload {
         let scanned = self.scanned.lock().unwrap().clone();
         let (backups, slots, vault_error, vault_bytes) = match self.vault() {
             Ok(v) => match v.list() {
                 Ok(list) => {
-                    let archives: u64 = list.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
-                    let bytes = archives + v.objects().size();
+                    let bytes = self.size_of(&v);
                     let slots = v.all_slots(&list);
                     (list, slots, None, bytes)
                 }
@@ -304,20 +329,21 @@ impl AppState {
         if into_active && self.reconcile(&vault, &game, &saves) == crate::autocheck::Reconciled::Review {
             return Err(crate::autocheck::review_message(&title));
         }
-        let registry = self.export_registry(&saves.registry_keys);
-        let entry = vault
-            .backup(
-                BackupRequest {
+        let (entry, saves) = vault
+            .backup_calm(
+                &|saves| BackupRequest {
                     game: archive_game(&game),
-                    saves: &saves,
-                    label,
+                    saves,
+                    label: label.clone(),
                     kind,
                     machine: self.platform.machine_name(),
                     store: game.info.store.as_str().into(),
-                    registry,
-                    slot,
+                    registry: self.export_registry(&saves.registry_keys),
+                    slot: slot.clone(),
                     while_playing: false,
                 },
+                &|| self.fresh_saves(&game),
+                CALM,
                 &mut |done, total| emit_progress(app, "backup", done, total.max(1), &title),
             )
             .map_err(|e| {
@@ -417,7 +443,7 @@ impl AppState {
         }
     }
 
-    /// Thin a game's history; a failed check is reported and keeps every version.
+    /// Thin a game's backups; a failed check is reported and keeps every one.
     pub fn thin(&self, vault: &checkpoint_core::vault::Vault, key: &str, title: &str) {
         if let Err(e) = vault.apply_retention(key, self.settings().retention) {
             self.activity(ActivityKind::Error, &format!("Old backups of {title} were kept"), &e.to_string(), false);
@@ -430,6 +456,9 @@ impl AppState {
         let (Some(game), Ok(vault)) = (self.find_scanned(key), self.vault()) else { return };
         let saves = self.fresh_saves(&game);
         let _ = checkpoint_core::autosave::settle(&vault, key, &saves);
+        if let Some(g) = self.scanned.lock().unwrap().iter_mut().find(|g| g.info.key == key) {
+            g.saves = saves;
+        }
     }
 
     /// Name of the game's program if it is running.
@@ -458,6 +487,7 @@ impl AppState {
             *last = Some(std::time::Instant::now());
         }
         self.scan(app);
+        self.finish_switches(app);
         if self.settings().schedule_hours.is_some() {
             self.backup_changed(app, BackupKind::Scheduled);
         } else {

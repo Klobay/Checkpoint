@@ -43,7 +43,8 @@ This is the part Checkpoint is built around.
 | **Backed up by itself** | When a game closes, every 15 minutes while you play, and every few hours. |
 | **Safe from the wrong cloud save** | If a cloud puts another save back, Checkpoint notices, asks, and overwrites nothing while it waits. |
 | **A second copy elsewhere** | Pick another drive and every backup is copied there too. If it's unplugged, the copies catch up later. |
-| **Restores you can undo** | Every file is checked before it's written, and what it replaces is backed up first. |
+| **Restores you can undo** | Every file is checked first, what it replaces is backed up, and if anything goes wrong your files are put back. |
+| **Checks itself** | **Check backups** reads every backup back, and mends a damaged one from the second copy. |
 | **Moves to a new PC** | Take one game or all of them in a single `.checkpoint` file, with settings, playtime and favorites. |
 | **Knows where saves are** | Save locations for about 21,000 games, from the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest). |
 
@@ -55,7 +56,7 @@ This is the part Checkpoint is built around.
 
 ### Console mode
 
-Press `F11` or the gamepad button, lean back and use a controller. It has its own menus, sounds and vibration, and works with Xbox and PlayStation controllers, a keyboard or a mouse.
+Press `F11` or the gamepad button, lean back and use a controller. Play, switch saves, restore a backup, search with an on-screen keyboard, or put the PC to sleep, all from the sofa. It works with Xbox and PlayStation controllers, a keyboard or a mouse, and fits any screen up to 4K.
 
 <table>
   <tr>

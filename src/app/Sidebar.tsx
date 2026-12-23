@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { BarChart3, Gamepad2, Settings as SettingsIcon, Star } from 'lucide-react';
 import { CountUp } from '../components/CountUp';
-import { useApp } from './store';
-import { formatBytes, formatRelative, plural } from '../lib/format';
+import { useApp, useProgress } from './store';
+import { formatBytes, formatRelative } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
 import { FlagMark } from '../components/FlagMark';
@@ -11,10 +11,11 @@ import { UpdateDot } from '../components/UpdateDot';
 
 type Place = 'library' | 'favorites' | 'stats' | 'settings';
 
-const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
+const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching', check: 'Checking backups', move: 'Moving backups' };
 
 export function Sidebar() {
-  const { route, navigate, launcher, showLauncher, lib, progress, update } = useApp();
+  const { route, navigate, launcher, showLauncher, lib, update } = useApp();
+  const progress = useProgress();
   const inLibrary = route === 'library' || route === 'game';
   const current: Place = inLibrary ? (launcher === 'favorites' ? 'favorites' : 'library') : route === 'stats' ? 'stats' : 'settings';
   const go: Record<Place, () => void> = {
@@ -51,26 +52,20 @@ export function Sidebar() {
           <div className="op-status" role="status">
             <div className="op-line">
               <span>{OP_LABEL[progress.op] ?? 'Working'}</span>
-              <span className="faint truncate">{progress.label}</span>
+              {progress.label && <span className="faint truncate">{progress.label}</span>}
             </div>
             <ProgressBar value={progress.op === 'scan' ? null : progress.done / progress.total} label={OP_LABEL[progress.op]} />
           </div>
         ) : (
           lib && (
-            <div className="vault-status">
-              <div className="vault-line">
-                <span className={`dot ${lib.vaultError ? 'dot-danger' : 'dot-success'}`} />
+            <div className={`vault-status${lib.vaultError ? ' tone-danger' : ''}`} title={lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : undefined}>
+              {lib.vaultError ? (
+                'Backups unavailable'
+              ) : (
                 <span>
-                  {lib.vaultError ? (
-                    'Backups unavailable'
-                  ) : (
-                    <>
-                      Backups <CountUp value={lib.vaultBytes} format={formatBytes} />
-                    </>
-                  )}
+                  <CountUp value={lib.vaultBytes} format={formatBytes} /> in backups
                 </span>
-              </div>
-              <div className="faint">{lib.scannedAt ? `Scanned ${formatRelative(lib.scannedAt)}` : plural(lib.games.length, 'game')}</div>
+              )}
             </div>
           )
         )}

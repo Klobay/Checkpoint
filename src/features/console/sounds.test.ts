@@ -29,6 +29,48 @@ describe('console sounds', () => {
     expect(gainFor(250)).toBe(gainFor(100));
   });
 
+  it('uses soft tones only, and never many at full strength at once', () => {
+    for (const s of SOUND_NAMES) {
+      for (const n of SOUNDS[s]) expect(['sine', 'triangle']).toContain(n.type);
+      for (const at of SOUNDS[s]) {
+        const together = SOUNDS[s].filter((n) => n.at <= at.at && n.at + n.length > at.at).reduce((sum, n) => sum + n.gain, 0);
+        expect(together).toBeLessThanOrEqual(1.6);
+      }
+    }
+  });
+
+  it('drops a sound when audio wakes up too late for it', async () => {
+    vi.resetModules();
+    const played = vi.fn();
+    let wake = () => {};
+    const node = () => ({ connect: (to: unknown) => to, disconnect() {}, start: played, stop() {}, gain: param(), frequency: param(), type: '' });
+    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+    class Ctx {
+      state = 'suspended';
+      currentTime = 0;
+      destination = {};
+      createGain = node;
+      createOscillator = node;
+      resume = () => new Promise<void>((r) => (wake = r));
+    }
+    vi.stubGlobal('AudioContext', Ctx);
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const fresh = await import('./sounds');
+    fresh.playSound('select', { enabled: true, volume: 70 });
+    now.mockReturnValue(2000);
+    wake();
+    await Promise.resolve();
+    expect(played).not.toHaveBeenCalled();
+    now.mockReturnValue(3000);
+    fresh.playSound('select', { enabled: true, volume: 70 });
+    now.mockReturnValue(3020);
+    wake();
+    await Promise.resolve();
+    expect(played).toHaveBeenCalled();
+    now.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('makes no sound, and opens no audio, when sounds are off or silent', () => {
     const ctx = vi.fn();
     vi.stubGlobal('AudioContext', ctx);

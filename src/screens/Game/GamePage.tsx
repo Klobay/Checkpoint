@@ -1,26 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PlayButton, useChangeProgram } from '../../features/play/PlayButton';
+import { useGamePause } from '../../features/play/useGamePause';
 import { CLOSE_FIRST } from '../../features/play/play';
 import { animate, motion } from 'motion/react';
-import { AppWindow, ArrowLeft, FolderPlus, Info, MoreHorizontal, Pause, RotateCcw, Save, Wifi } from 'lucide-react';
-import { errorText } from '../../lib/errors';
+import { AppWindow, ArrowLeft, FolderPlus, Info, Pause, RotateCcw, Save, Wifi } from 'lucide-react';
 import { FavoriteButton } from '../../features/favorites/FavoriteButton';
 import { ScreenshotsPanel } from '../../features/screenshots/ScreenshotsPanel';
 import { formatPlaytime } from '../../lib/stats';
-import { useApp } from '../../app/store';
+import { useApp, useProgress } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
 import { Button } from '../../components/Button';
 import { ProgressButton, useDoneFlash } from '../../components/ProgressButton';
-import { PopupMenu, type PopupItem } from '../../components/PopupMenu';
-import { Spinner } from '../../components/Spinner';
-import { gameActions, pauseChoice } from '../../lib/gameActions';
+import { MoreMenu } from '../../components/MoreMenu';
+import type { PopupItem } from '../../components/PopupMenu';
+import { gameActions } from '../../lib/gameActions';
 import { StatusText } from '../../components/StatusDot';
 import { formatBytes, formatRelative, plural, statusLine, statusTone, storeName } from '../../lib/format';
 import { Cover } from '../../components/Cover';
 import { Banner } from '../../components/Banner';
 import { GameLogo } from '../../components/GameLogo';
 import { useImageMenu } from '../../features/art/ImageMenu';
+import { useSaves } from '../../features/saves/useSaves';
+import { backupToRestore } from '../../lib/saves';
 import { useBackups } from '../../features/backups/useBackups';
 import { SavesPanel } from '../../features/saves/SavesPanel';
 import { RemoveGame } from './RemoveGame';
@@ -62,10 +64,16 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { api, toast, backup, backingUp, openRestore, openAddGame, navigate, launcher, lib, progress } = useApp();
+  const { backup, backingUp, openRestore, openAddGame, navigate, launcher, lib } = useApp();
+  const progress = useProgress();
   const [flash, showFlash] = useDoneFlash();
-  const images = useImageMenu(game);
-  const backTo = launcher === 'all' ? 'All games' : launcher === 'favorites' ? 'Favorites' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
+  const images = useImageMenu();
+  const backTo =
+    launcher === 'all'
+      ? 'All games'
+      : launcher === 'favorites'
+        ? 'Favorites'
+        : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');
 
   // Escape or Backspace (outside text fields and dialogs) goes back to the list.
   useEffect(() => {
@@ -83,32 +91,15 @@ function GameBody({ game }: { game: GameView }) {
   }, [navigate]);
   const { list } = useBackups(game.key);
   const busy = backingUp.has(game.key);
-  const latest = list?.[0];
+  const { saves } = useSaves(game.key);
   const hasSaves = game.fileCount > 0;
+  const latest = backupToRestore(list, saves, hasSaves);
 
   const restoreLatest = () => latest && openRestore({ archive: latest.path, mode: 'vault', gameKey: game.key });
   const addFolder = () => openAddGame({ key: game.key, title: game.title });
   const changeProgram = useChangeProgram(game);
-  const [pauseGames, setPauseGames] = useState<boolean | null>(null);
-  useEffect(() => {
-    api.getSettings().then(
-      (s) => setPauseGames(s.pauseGames),
-      () => {},
-    );
-  }, [api]);
-  const actions = gameActions(game, pauseGames);
-  const setPause = async (action: 'pause' | 'dontPause') => {
-    try {
-      await api.setGamePause(game.key, pauseChoice(action, pauseGames === true));
-      toast({
-        tone: 'success',
-        title: action === 'pause' ? `${game.title} pauses behind Checkpoint` : `${game.title} keeps running behind Checkpoint`,
-        detail: action === 'pause' ? undefined : 'It can still react to your controller while the overlay or console mode is open.',
-      });
-    } catch (e) {
-      toast({ tone: 'danger', title: 'Choice not saved', detail: errorText(e) });
-    }
-  };
+  const pause = useGamePause(game);
+  const actions = gameActions(game, pause.setting);
   const runBackup = async () => {
     const r = await backup(game);
     if (r !== 'unchanged') showFlash(r === 'saved' ? 'success' : 'error');
@@ -149,9 +140,9 @@ function GameBody({ game }: { game: GameView }) {
       case 'changeProgram':
         return { label: 'Change program…', icon: <AppWindow size={15} />, run: changeProgram.open };
       case 'pause':
-        return { label: 'Pause behind Checkpoint', icon: <Pause size={15} />, run: () => setPause('pause') };
+        return { label: 'Pause behind Checkpoint', icon: <Pause size={15} />, run: () => pause.change('pause') };
       case 'dontPause':
-        return { label: "Don't pause (online game)", icon: <Wifi size={15} />, run: () => setPause('dontPause') };
+        return { label: "Don't pause (online game)", icon: <Wifi size={15} />, run: () => pause.change('dontPause') };
     }
   });
 
@@ -167,15 +158,15 @@ function GameBody({ game }: { game: GameView }) {
         {backTo}
       </button>
       {/* The banner shows through here, with the game's logo on it, like a launcher's library page. */}
-      <div className="game-stage" onContextMenu={images.open('banner')}>
+      <div className="game-stage" onContextMenu={(e) => images.open(e, game, 'banner')}>
         <GameLogo game={game} />
       </div>
-      <header className="game-hero" onContextMenu={images.open('banner')}>
-        <HeroCover game={game} onContextMenu={images.open('cover')} />
+      <header className="game-hero" onContextMenu={(e) => images.open(e, game, 'banner')}>
+        <HeroCover game={game} onContextMenu={(e) => images.open(e, game, 'cover')} />
         <div className="game-hero-info">
           <div className="detail-source">
-            <span>{storeName(game.store)}</span>
-            {game.installed && game.store !== 'manual' && <span className="faint">· Installed</span>}
+            {storeName(game.store)}
+            {game.installed && game.store !== 'manual' && ' · Installed'}
           </div>
           <h1 className="detail-title">{game.title}</h1>
           {game.saveCount > 1 && (
@@ -191,8 +182,8 @@ function GameBody({ game }: { game: GameView }) {
             {main}
             {main && <PlayButton game={game} />}
             <FavoriteButton game={game} />
+            <MoreMenu items={more} busy={busy} label={`More actions for ${game.title}`} />
             <RemoveGame game={game} disabled={game.running} />
-            <MoreMenu game={game} items={more} busy={busy} />
           </div>
         </div>
       </header>
@@ -241,47 +232,6 @@ function GameBody({ game }: { game: GameView }) {
       {images.menu}
       {changeProgram.picker}
     </div>
-  );
-}
-
-const MORE_WIDTH = 220;
-
-/** The "⋯" button at the end of the actions, with the game's less used actions. */
-function MoreMenu({ game, items, busy }: { game: GameView; items: PopupItem[]; busy: boolean }) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  if (items.length === 0) return null;
-  const toggle = () => {
-    if (at) return setAt(null);
-    const r = button.current!.getBoundingClientRect();
-    setAt({ x: Math.max(8, r.right - MORE_WIDTH), y: r.bottom + 6 });
-  };
-  return (
-    <>
-      <button
-        ref={button}
-        className={`btn btn-ghost more-btn${at ? ' is-open' : ''}`}
-        aria-label={busy ? `More actions for ${game.title} (backing up)` : `More actions for ${game.title}`}
-        title="More"
-        aria-haspopup="menu"
-        aria-expanded={at !== null}
-        onClick={toggle}
-      >
-        {busy ? <Spinner size={16} /> : <MoreHorizontal size={18} />}
-      </button>
-      <PopupMenu
-        at={at}
-        items={items}
-        label={`More actions for ${game.title}`}
-        width={MORE_WIDTH}
-        origin="right top"
-        anchor={button}
-        onClose={() => {
-          setAt(null);
-          button.current?.focus();
-        }}
-      />
-    </>
   );
 }
 

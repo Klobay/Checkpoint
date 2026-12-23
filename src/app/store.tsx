@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api, GameView, LibraryPayload, Progress, UpdateInfo } from '../api';
+import { coalesce } from '../lib/coalesce';
 import { errorText } from '../lib/errors';
-import type { Launcher } from '../lib/library';
+import { keepUnchanged, type Launcher } from '../lib/library';
 
 export type Route = 'library' | 'game' | 'stats' | 'backup' | 'import' | 'activity' | 'settings';
 
@@ -19,9 +20,11 @@ export interface Toast extends ToastInput {
 
 export interface RestoreRequest {
   archive: string;
-  /** Start at identification (imports) or go straight to the destination (vault). */
+  /** Start with what the file is (imports), or go straight to where it goes (a backup Checkpoint made). */
   mode: 'import' | 'vault';
   gameKey?: string | null;
+  /** The save the backup is of, when another one is being played. */
+  from?: { save: string; playing: string };
 }
 
 export interface AddGamePrefill {
@@ -47,13 +50,12 @@ interface Ctx {
   select(key: string | null): void;
   /** Open a game's own page. */
   openGame(key: string): void;
-  /** Launcher picked in the sidebar; the Library shows its games. */
+  /** The tag picked above the grid; the Library shows its games. */
   launcher: Launcher;
   showLauncher(l: Launcher): void;
   refresh(): Promise<void>;
   scan(): Promise<void>;
   scanning: boolean;
-  progress: Progress | null;
   /** 'unchanged': nothing new since the newest backup, so none was made. */
   backup(game: GameView, label?: string | null): Promise<'saved' | 'unchanged' | 'failed'>;
   backingUp: Set<string>;
@@ -73,7 +75,7 @@ interface Ctx {
   addGame: AddGamePrefill | null;
   openAddGame(p: AddGamePrefill | null): void;
   confirm(o: ConfirmOptions): Promise<boolean>;
-  confirmState: (ConfirmOptions & { resolve(v: boolean): void }) | null;
+  confirmState: ConfirmOptions | null;
   closeConfirm(v: boolean): void;
   /** Bumped whenever backups change, so version lists can reload. */
   backupsVersion: number;
@@ -86,6 +88,20 @@ interface Ctx {
 }
 
 const AppContext = createContext<Ctx | null>(null);
+/** Apart from the rest: it changes many times a second while something runs. */
+const ProgressContext = createContext<Progress | null>(null);
+
+/** Where covers, banners and logos come from: apart from the rest, so a toast doesn't draw every cover again. */
+const ArtContext = createContext<Pick<Ctx, 'api' | 'coverVersions'> | null>(null);
+
+export function useArt() {
+  const c = useContext(ArtContext);
+  if (!c) throw new Error('useArt outside provider');
+  return c;
+}
+
+/** What Checkpoint is busy with, or null. */
+export const useProgress = () => useContext(ProgressContext);
 
 export function useApp(): Ctx {
   const c = useContext(AppContext);
@@ -94,7 +110,8 @@ export function useApp(): Ctx {
 }
 
 export function AppProvider({ api, children, surface = 'main' }: { api: Api; children: ReactNode; surface?: 'main' | 'overlay' }) {
-  const [lib, setLib] = useState<LibraryPayload | null>(null);
+  const [lib, setLibrary] = useState<LibraryPayload | null>(null);
+  const setLib = useCallback((next: LibraryPayload) => setLibrary((l) => ({ ...next, games: keepUnchanged(l?.games ?? [], next.games) })), []);
   const [nav, setNav] = useState<{ route: Route; prev: Route | null }>({ route: 'library', prev: null });
   const route = nav.route;
   const setRoute = useCallback((r: Route) => setNav((n) => (n.route === r ? n : { route: r, prev: n.route })), []);
@@ -136,14 +153,18 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
 
-  const refresh = useCallback(async () => {
-    try {
-      setLib(await api.getLibrary());
-      setBackupsVersion((v) => v + 1);
-    } catch (e) {
-      toast({ tone: 'danger', title: 'Could not load your library', detail: errorText(e) });
-    }
-  }, [api, toast]);
+  const refresh = useMemo(
+    () =>
+      coalesce(async () => {
+        try {
+          setLib(await api.getLibrary());
+          setBackupsVersion((v) => v + 1);
+        } catch (e) {
+          toast({ tone: 'danger', title: 'Could not load your library', detail: errorText(e) });
+        }
+      }),
+    [api, setLib, toast],
+  );
 
   const scan = useCallback(async () => {
     if (scanning) return;
@@ -157,7 +178,7 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
     } finally {
       setScanning(false);
     }
-  }, [api, scanning, toast]);
+  }, [api, scanning, setLib, toast]);
 
   const backup = useCallback(
     async (game: GameView, label: string | null = null) => {
@@ -185,13 +206,21 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
     [api, refresh, toast],
   );
 
-  const confirm = useCallback((o: ConfirmOptions) => new Promise<boolean>((resolve) => setConfirmState({ ...o, resolve })), []);
-  const closeConfirm = useCallback(
-    (v: boolean) => {
-      confirmState?.resolve(v);
-      setConfirmState(null);
-    },
-    [confirmState],
+  const answer = useRef<((v: boolean) => void) | null>(null);
+  const closeConfirm = useCallback((v: boolean) => {
+    answer.current?.(v);
+    answer.current = null;
+    setConfirmState(null);
+  }, []);
+  const confirm = useCallback(
+    (o: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        // A question that takes the place of another answers it with no.
+        answer.current?.(false);
+        answer.current = resolve;
+        setConfirmState(o);
+      }),
+    [],
   );
 
   const openFile = useCallback(
@@ -283,7 +312,6 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       refresh,
       scan,
       scanning,
-      progress,
       backup,
       backingUp,
       toasts,
@@ -320,7 +348,6 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       refresh,
       scan,
       scanning,
-      progress,
       backup,
       backingUp,
       toasts,
@@ -340,5 +367,12 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       consoleMode,
     ],
   );
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const art = useMemo(() => ({ api, coverVersions }), [api, coverVersions]);
+  return (
+    <AppContext.Provider value={value}>
+      <ArtContext.Provider value={art}>
+        <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
+      </ArtContext.Provider>
+    </AppContext.Provider>
+  );
 }

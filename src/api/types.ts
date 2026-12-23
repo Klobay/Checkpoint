@@ -84,7 +84,7 @@ export interface SessionFailed {
   error: string;
 }
 
-/** Checkpoint found where a game saves after it closed. */
+/** The game's own cloud put another save back in its folder. */
 export interface CloudReplaced {
   title: string;
   /** The save being played. */
@@ -93,6 +93,7 @@ export interface CloudReplaced {
   other: string;
 }
 
+/** Checkpoint found where a game saves after it closed. */
 export interface SavesSuggested {
   title: string;
 }
@@ -205,6 +206,15 @@ export interface PlanItem {
   diskModified: string | null;
 }
 
+/** A save file on this PC that the backup doesn't have. */
+export interface PlanExtra {
+  template: string;
+  folder: string;
+  rel: string;
+  size: number;
+  modified: string;
+}
+
 export interface RestorePlan {
   archive: string;
   game: { key: string; title: string; steam?: number | null; gog?: number | null };
@@ -215,14 +225,39 @@ export interface RestorePlan {
   items: PlanItem[];
   overwrites: number;
   hasRegistry: boolean;
+  extras: PlanExtra[];
+  /** Remove the extras, so the save folder is exactly what was backed up. */
+  clearExtras: boolean;
 }
 
 export interface RestoreOutcome {
+  gameKey: string;
   written: number;
   skipped: number;
+  /** Files removed because the backup doesn't have them. */
+  removed: number;
   failed: string | null;
+  /** It stopped, and the files that were there before are back. */
+  putBack: boolean;
   safetyBackup: BackupEntry | null;
   created: string[];
+}
+
+/** Every backup read back. */
+export interface CheckReport {
+  checked: number;
+  /** Damaged backups made whole again from the second place. */
+  mended: number;
+  /** Backups that can't be restored completely. */
+  damaged: BackupEntry[];
+}
+
+export interface MovedBackups {
+  settings: Settings;
+  copied: number;
+  /** Damaged backups, which stay in the old folder only. */
+  failed: number;
+  oldDir: string;
 }
 
 /** A newer version of Checkpoint, ready to install. */
@@ -268,6 +303,8 @@ export interface Settings {
   consoleVolume: number;
   consoleVibration: boolean;
   consoleClock: boolean;
+  /** Console mode: darken the screen when nothing was pressed for a while. */
+  consoleDim: boolean;
   overlayEnabled: boolean;
   /** Keyboard shortcut that opens the overlay, like "Shift+F1". */
   overlayShortcut: string;
@@ -310,7 +347,7 @@ export interface Progress {
   label: string;
 }
 
-/** A backup of Checkpoint's own settings and hand-added games, stored in the history folder. */
+/** A backup of Checkpoint's own settings and hand-added games, stored in the backups folder. */
 export interface AppBackupInfo {
   path: string;
   created: string;
@@ -378,8 +415,7 @@ export interface Api {
   /** The program Play starts, when the user picked one. */
   chosenProgram(key: string): Promise<string | null>;
   setProgram(key: string, program: string): Promise<void>;
-  /** Back up the chosen games one after another; one failure doesn't stop the rest. */
-  /** Back up games into History, then (with `dest`) pack them into one backup file. */
+  /** Back up games one after another, then (with `dest`) pack them into one backup file. One failure doesn't stop the rest. */
   backupGames(keys: string[], includeSettings: boolean, dest: string | null): Promise<BatchResult>;
   defaultBackupFile(): Promise<string>;
   /** The games in a multi-game backup file; null for a single game's archive. */
@@ -427,10 +463,14 @@ export interface Api {
   installUpdate(): Promise<void>;
   /** Open the latest release on GitHub, for portable copies. */
   openReleasesPage(): Promise<void>;
-  /** What the history takes on disk, per game (biggest first). */
+  /** What the backups take on disk, per game (biggest first). */
   storageReport(): Promise<StorageReport>;
-  /** Thin old versions of every game and remove files no version uses. Returns bytes freed. */
+  /** Thin old backups of every game and remove files no backup uses. Returns bytes freed. */
   freeUpSpace(): Promise<number>;
+  /** Read every backup back, and mend damaged ones from the second place. */
+  checkBackups(): Promise<CheckReport>;
+  /** Use another backups folder (null: the default one) and copy every backup into it. */
+  moveBackups(dir: string | null): Promise<MovedBackups>;
   onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
@@ -455,7 +495,6 @@ export interface Api {
   bannerUrl(key: string, version?: number): string;
   /** The game's logo (its name as artwork, transparent), shown over the banner. */
   logoUrl(key: string, version?: number): string;
-  /** Use an image file as the game's cover. */
   /** Use the image at `path` as the game's cover, or its banner when `banner`. */
   setCover(key: string, path: string, banner?: boolean): Promise<LibraryPayload>;
   /** Forget the picked cover and look the game up online again. */
@@ -478,7 +517,6 @@ export interface Api {
   overlay: OverlayApi;
   getPlaytime(): Promise<Playtime>;
   setFavorite(gameKey: string, favorite: boolean): Promise<void>;
-  /** Pause this game behind Checkpoint or not; null follows the setting. */
   /** How the second backup place is doing; null when there is none. */
   secondPlaceStatus(): Promise<SecondPlaceStatus | null>;
   /** Use a folder in `picked`, or stop using the second place. Deletes nothing. */
@@ -487,14 +525,21 @@ export interface Api {
   onSecondPlace(cb: () => void): () => void;
   /** Open Checkpoint's uninstall window. */
   openUninstaller(): Promise<void>;
+  /** Pause this game behind Checkpoint or not; null follows the setting. */
   setGamePause(gameKey: string, pause: boolean | null): Promise<void>;
   /** Console mode opened or closed: games are only paused behind it while it's on. */
   setConsoleMode(on: boolean): void;
+  /** Sleep, restart or shut down the PC, or quit Checkpoint. Work going on is finished first. */
+  power(action: PowerAction): Promise<void>;
+  /** The wireless controller's battery, 0 (empty) to 3 (full); null when unknown or wired. */
+  controllerBattery(): Promise<number | null>;
   listScreenshots(gameKey: string | null): Promise<Screenshot[]>;
   screenshotsFolder(gameKey: string | null): Promise<string>;
   screenshotUrl(gameKey: string | null, name: string, thumb?: boolean): string;
   onScreenshotSaved(cb: () => void): () => void;
 }
+
+export type PowerAction = 'sleep' | 'restart' | 'shutDown' | 'quit';
 
 export type PadCombo = 'view+menu' | 'view+lb' | 'view+rb' | 'lb+rb' | 'off';
 
