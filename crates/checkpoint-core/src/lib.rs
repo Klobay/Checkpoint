@@ -36,6 +36,7 @@ pub mod switch;
 pub mod import_files;
 pub mod autosave;
 pub mod explain;
+pub mod files;
 pub mod app_backup;
 pub mod bundle;
 pub mod sessions;

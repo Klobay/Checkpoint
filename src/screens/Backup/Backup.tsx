@@ -3,7 +3,7 @@ import { BackToSettings } from '../Settings/BackToSettings';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, ChevronRight, DatabaseBackup, FolderOpen, Search, X } from 'lucide-react';
 import { CountUp } from '../../components/CountUp';
-import { useApp } from '../../app/store';
+import { useApp, useProgress } from '../../app/store';
 import type { AppBackupInfo, GameView } from '../../api';
 import { Button } from '../../components/Button';
 import { Cover } from '../../components/Cover';
@@ -27,7 +27,8 @@ function blockedReason(g: GameView): string {
 
 /** Back up a chosen set of games, plus Checkpoint's own settings. */
 export function Backup() {
-  const { lib, api, openGame, refresh, toast, confirm, progress } = useApp();
+  const { lib, api, openGame, refresh, toast, confirm } = useApp();
+  const progress = useProgress();
   const [flash, showFlash] = useDoneFlash();
   const run = useBackupRun();
   const games = useMemo(() => lib?.games ?? [], [lib]);

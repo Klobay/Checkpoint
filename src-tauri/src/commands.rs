@@ -149,21 +149,8 @@ pub async fn inspect_archive(state: S<'_>, path: PathBuf) -> R<ImportPreview> {
         let mut reader = ArchiveReader::open(&path).map_err(|e| e.to_string())?;
         reader.verify().map_err(|e| e.to_string())?;
         let m = reader.manifest;
-        let md = st.manifest();
-        let (key, by) = if md.manifest.games.contains_key(&m.game.key) {
-            (Some(m.game.key.clone()), Some("key"))
-        } else if let Some(k) = m.game.steam.and_then(|id| md.index.by_steam(id)) {
-            (Some(k.to_string()), Some("steam"))
-        } else if let Some(k) = m.game.gog.and_then(|id| md.index.by_gog(id)) {
-            (Some(k.to_string()), Some("gog"))
-        } else if let Some(k) = md.index.by_title(&m.game.title) {
-            (Some(k.to_string()), Some("title"))
-        } else {
-            // Custom or unknown game: identified by its own key if it's in the library.
-            let known = st.scanned.lock().unwrap().iter().any(|g| g.info.key == m.game.key);
-            (known.then(|| m.game.key.clone()), known.then_some("key"))
-        };
-        let scanned = key.as_ref().and_then(|k| st.scanned.lock().unwrap().iter().find(|g| &g.info.key == k).cloned());
+        let (key, by) = st.identify(&m.game).unzip();
+        let scanned = key.as_ref().and_then(|k| st.find_scanned(k));
         let installed = scanned.as_ref().is_some_and(|g| !g.info.install_dir.as_os_str().is_empty());
         let vault_dir = st.vault_dir();
         Ok(ImportPreview {
@@ -194,7 +181,10 @@ pub async fn import_archive(app: AppHandle, state: S<'_>, path: PathBuf) -> R<Ba
     let st = state.inner().clone();
     let r = blocking(move || {
         let _w = st.working();
-        let e = st.vault()?.import(&path).map_err(|e| e.to_string())?;
+        let from = ArchiveReader::open(&path).map_err(|e| e.to_string())?.manifest.game;
+        // Filed under this PC's game, also when the other PC knew it by another name.
+        let here = st.identify(&from).filter(|(key, _)| *key != from.key).map(|(key, _)| st.game_here(&key));
+        let e = st.vault()?.import(&path, here.as_ref()).map_err(|e| e.to_string())?;
         st.activity(ActivityKind::Import, &format!("{} archive imported", e.title), &path.to_string_lossy(), true);
         Ok(e)
     })
@@ -212,7 +202,16 @@ pub async fn plan_restore(state: S<'_>, archive: PathBuf, game_key: Option<Strin
             None => ArchiveReader::open(&archive).map_err(|e| e.to_string())?.manifest.game.key,
         };
         let ctx = st.restore_context(&key);
-        restore::plan(&archive, &ctx, &overrides).map_err(|e| e.to_string())
+        let mut plan = restore::plan(&archive, &ctx, &overrides).map_err(|e| e.to_string())?;
+        if plan.game.key != key {
+            plan.game = st.game_here(&key);
+        }
+        if let Some(game) = st.find_scanned(&key) {
+            plan.find_extras(&st.fresh_saves(&game));
+        }
+        // Going back to a backup made here means the folder as it was then.
+        plan.clear_extras = archive.starts_with(st.vault_dir()) && plan.source_machine == st.platform.machine_name();
+        Ok(plan)
     })
     .await
 }
@@ -236,10 +235,13 @@ pub async fn apply_restore(app: AppHandle, state: S<'_>, plan: RestorePlan, safe
             None => st.activity(
                 ActivityKind::Restore,
                 &format!("{title} restored"),
-                &format!("{} files written, {} unchanged", out.written, out.skipped),
+                &format!("{} files written, {} unchanged, {} removed", out.written, out.skipped, out.removed),
                 true,
             ),
-            Some(err) => st.activity(ActivityKind::Error, &format!("Restore of {title} stopped"), err, false),
+            Some(err) => {
+                let then = if out.put_back { "Your files were put back as they were." } else { "Undo it to get your files back." };
+                st.activity(ActivityKind::Error, &format!("Restore of {title} stopped"), &format!("{then} {err}"), false)
+            }
         }
         st.scan(&a);
         Ok(out)
@@ -255,15 +257,10 @@ pub async fn undo_restore(app: AppHandle, state: S<'_>, outcome: RestoreOutcome)
     let a = app.clone();
     let r = blocking(move || {
         let vault = st.vault()?;
-        let key = outcome.safety_backup.as_ref().map(|b| b.game_key.clone());
-        if let Some(key) = &key {
-            st.not_while_running(key, "undo the restore")?;
-        }
+        st.not_while_running(&outcome.game_key, "undo the restore")?;
         let w = st.working();
         restore::undo(&outcome, &vault, st.platform.as_ref()).map_err(|e| e.to_string())?;
-        if let Some(key) = &key {
-            st.settle(key);
-        }
+        st.settle(&outcome.game_key);
         drop(w);
         st.activity(ActivityKind::Restore, "Restore undone", "Your previous saves are back.", true);
         st.scan(&a);

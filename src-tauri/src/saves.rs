@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use checkpoint_core::archive::{ArchiveGame, ArchiveReader};
+use checkpoint_core::detect::SaveSet;
 use checkpoint_core::library::{self, ActivityKind};
+use checkpoint_core::paths::PathContext;
 use checkpoint_core::switch::{self, SwitchOutcome, SwitchRequest};
 use checkpoint_core::vault::{BackupKind, BackupRequest, Slot};
 use chrono::{DateTime, Utc};
@@ -90,6 +92,28 @@ impl AppState {
         Ok(out)
     }
 
+    /// The game of this PC a backup file is of, and how it was recognised.
+    pub fn identify(&self, game: &ArchiveGame) -> Option<(String, &'static str)> {
+        let md = self.manifest();
+        let by = |key: Option<&str>, how: &'static str| key.map(|k| (k.to_string(), how));
+        // A custom or unknown game is known by its own key if it's in the library.
+        by(md.manifest.games.contains_key(&game.key).then_some(game.key.as_str()), "key")
+            .or_else(|| by(game.steam.and_then(|id| md.index.by_steam(id)), "steam"))
+            .or_else(|| by(game.gog.and_then(|id| md.index.by_gog(id)), "gog"))
+            .or_else(|| by(md.index.by_title(&game.title), "title"))
+            .or_else(|| self.find_scanned(&game.key).map(|g| (g.info.key, "key")))
+    }
+
+    /// How game `key` is written down in a backup made on this PC.
+    pub fn game_here(&self, key: &str) -> ArchiveGame {
+        self.find_scanned(key).map(|g| archive_game(&g)).unwrap_or_else(|| ArchiveGame {
+            key: key.into(),
+            title: self.title_for(key).unwrap_or_else(|| key.to_string()),
+            steam: self.steam_id(key),
+            gog: None,
+        })
+    }
+
     pub fn create_save(&self, app: &AppHandle, key: &str, name: &str, source: SaveSource) -> R<Slot> {
         let vault = self.vault()?;
         // Check the source before creating anything.
@@ -108,8 +132,8 @@ impl AppState {
             }
             SaveSource::Archive { path } => {
                 let m = ArchiveReader::open(&path).map_err(e2s)?.manifest;
-                if m.game.key != key {
-                    return Err(format!("This archive holds saves for {}, not this game.", m.game.title));
+                if m.game.key != key && self.identify(&m.game).is_none_or(|(k, _)| k != key) {
+                    return Err(format!("This file holds saves of {}, not this game.", m.game.title));
                 }
                 Plan::Archive(path)
             }
@@ -139,7 +163,7 @@ impl AppState {
             }
             Plan::Archive(path) => {
                 let _w = self.working();
-                vault.import(&path).and_then(|e| vault.assign_slot(&e.id, &slot.id)).map(|_| ()).map_err(e2s)
+                vault.import_as(&path, &self.game_here(key), &slot.id).map(|_| ()).map_err(e2s)
             }
         };
         if let Err(e) = result {
@@ -170,40 +194,17 @@ impl AppState {
                 return Err(crate::autocheck::review_message(&title));
             }
         }
-        let registry = self.export_registry(&live.registry_keys);
         let ctx = self.restore_context(key);
-        let game = match &scanned {
-            Some(g) => archive_game(g),
-            None => ArchiveGame { key: key.into(), title: title.clone(), steam: self.steam_id(key), gog: None },
-        };
-        let result = switch::switch(
-            &vault,
-            self.platform.as_ref(),
-            SwitchRequest {
-                game,
-                live: &live,
-                ctx: &ctx,
-                store: scanned.as_ref().map(|g| g.info.store.as_str().to_string()).unwrap_or_else(|| "local".into()),
-                machine: self.platform.machine_name(),
-                registry,
-                to: to.into(),
-            },
-            &mut |done, total| emit_progress(app, "switch", done, total.max(1), &title),
-        );
+        let request = self.switch_request(key, to, &live, &ctx);
+        let progress = &mut |done, total: u64| emit_progress(app, "switch", done, total.max(1), &title);
+        let result = switch::switch(&vault, self.platform.as_ref(), request, progress);
         drop(_w);
         let names = vault.slots(key).map(|s| s.slots).unwrap_or_default();
         let name = |id: &str| names.iter().find(|s| s.id == id).map(|s| s.name.clone()).unwrap_or_default();
         match &result {
             Ok(out) => {
                 self.thin(&vault, key, &title);
-                if let Some(g) = &scanned {
-                    let fresh = self.fresh_saves(g);
-                    // The written files carry today's date: don't count them as new progress.
-                    let _ = checkpoint_core::autosave::settle(&vault, key, &fresh);
-                    if let Some(c) = self.scanned.lock().unwrap().iter_mut().find(|x| x.info.key == key) {
-                        c.saves = fresh;
-                    }
-                }
+                self.settle(key);
                 self.activity(
                     ActivityKind::Restore,
                     &format!("{title} switched to {}", name(&out.to)),
@@ -214,6 +215,46 @@ impl AppState {
             Err(e) => self.activity(ActivityKind::Error, &format!("Switching {title} failed"), &e.to_string(), false),
         }
         result.map_err(e2s)
+    }
+
+    fn switch_request<'a>(&self, key: &str, to: &str, live: &'a SaveSet, ctx: &'a PathContext) -> SwitchRequest<'a> {
+        SwitchRequest {
+            game: self.game_here(key),
+            live,
+            ctx,
+            store: self.find_scanned(key).map_or("local", |g| g.info.store.as_str()).to_string(),
+            machine: self.platform.machine_name(),
+            registry: self.export_registry(&live.registry_keys),
+            to: to.into(),
+        }
+    }
+
+    /// Finish switches that were cut off by a power cut or a crash. One that can't be
+    /// finished is shown to the user as files to look at.
+    pub fn finish_switches(&self, app: &AppHandle) {
+        let Ok(vault) = self.vault() else { return };
+        for key in vault.unfinished().unwrap_or_default() {
+            if self.not_while_running(&key, "try again").is_err() {
+                continue;
+            }
+            let _w = self.working();
+            let live = self.find_scanned(&key).map(|g| self.fresh_saves(&g)).unwrap_or_default();
+            let ctx = self.restore_context(&key);
+            let title = self.title_for(&key).unwrap_or_else(|| key.clone());
+            let progress = &mut |done, total: u64| emit_progress(app, "switch", done, total.max(1), &title);
+            match switch::finish(&vault, self.platform.as_ref(), self.switch_request(&key, "", &live, &ctx), progress) {
+                Ok(None) => {}
+                Ok(Some(_)) => {
+                    self.settle(&key);
+                    self.activity(ActivityKind::Restore, &format!("{title}: switch finished"), "It was cut off the last time Checkpoint ran.", true);
+                }
+                Err(e) => {
+                    let _ = vault.mark_unfinished(&key, None);
+                    let _ = vault.set_review(&key, true);
+                    self.activity(ActivityKind::Error, &format!("Switching {title} was cut off"), &e.to_string(), false);
+                }
+            }
+        }
     }
 }
 

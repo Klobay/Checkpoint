@@ -173,6 +173,8 @@ pub fn run() {
             commands::export_backup,
             storage::storage_report,
             storage::free_up_space,
+            storage::check_backups,
+            storage::move_backups,
             second_place::second_place_status,
             second_place::set_second_place,
             second_place::copy_to_second_place,

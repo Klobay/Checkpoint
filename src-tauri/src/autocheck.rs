@@ -53,7 +53,8 @@ impl AppState {
         let key = &game.info.key;
         let title = &game.info.title;
         let Ok(state) = vault.slots(key) else { return Reconciled::Ready };
-        if state.review {
+        // Cut off halfway through a switch, the folder is a mix of two saves until it is finished.
+        if state.review || state.unfinished.is_some() {
             return Reconciled::Review;
         }
         let played = state.switched.as_ref().is_some_and(|m| self.played_since(game, m));

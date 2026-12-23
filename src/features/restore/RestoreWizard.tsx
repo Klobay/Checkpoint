@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, FolderInput, HardDrive, Info, Monitor, XCircle } from 'lucide-react';
-import { useApp } from '../../app/store';
+import { useApp, useProgress } from '../../app/store';
 import type { ImportPreview, RestoreOutcome, RestorePlan } from '../../api';
 import { Dialog } from '../../components/Dialog';
 import { Button } from '../../components/Button';
@@ -11,14 +11,14 @@ import { ProgressBar } from '../../components/ProgressBar';
 import { Cover } from '../../components/Cover';
 import { formatBytes, formatDateTime, formatRelative, plural } from '../../lib/format';
 import { dur, ease } from '../../lib/motion';
+import { planCounts } from '../../lib/restorePlan';
 import { PlanTable } from './PlanTable';
 import { errorText } from '../../lib/errors';
 
-type Step = 'identify' | 'destination' | 'review' | 'running' | 'done';
+type Step = 'identify' | 'review' | 'running' | 'done';
 
 const STEPS: { id: Step; label: string }[] = [
   { id: 'identify', label: 'Identify' },
-  { id: 'destination', label: 'Destination' },
   { id: 'review', label: 'Check changes' },
   { id: 'done', label: 'Restore' },
 ];
@@ -30,19 +30,18 @@ const MATCH_TEXT: Record<string, string> = {
   title: 'Matched by name',
 };
 
-function Stepper({ step, skipIdentify }: { step: Step; skipIdentify: boolean }) {
-  const steps = skipIdentify ? STEPS.slice(1) : STEPS;
+function Stepper({ step }: { step: Step }) {
   const current = step === 'running' ? 'done' : step;
-  const at = steps.findIndex((s) => s.id === current);
+  const at = STEPS.findIndex((s) => s.id === current);
   return (
     <ol className="stepper" aria-label="Restore steps">
-      {steps.map((s, i) => {
+      {STEPS.map((s, i) => {
         const state = i < at || (step === 'done' && i === at) ? 'done' : i === at ? 'current' : 'todo';
         return (
           <li key={s.id} className={`step is-${state}`} aria-current={state === 'current' ? 'step' : undefined}>
             <span className="step-num">{state === 'done' ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
             <span>{s.label}</span>
-            {i < steps.length - 1 && <span className="step-line" />}
+            {i < STEPS.length - 1 && <span className="step-line" />}
           </li>
         );
       })}
@@ -78,7 +77,8 @@ function SuccessMark() {
 }
 
 export function RestoreWizard() {
-  const { restore, openRestore, api, progress, toast, refresh, select, navigate } = useApp();
+  const { restore, openRestore, api, toast, refresh, openGame } = useApp();
+  const progress = useProgress();
   const [step, setStep] = useState<Step>('identify');
   const [flash, showFlash] = useDoneFlash(750);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -92,22 +92,23 @@ export function RestoreWizard() {
   const [undoing, setUndoing] = useState(false);
 
   const open = !!restore;
-  const skipIdentify = restore?.mode === 'vault';
+  const importing = restore?.mode === 'import';
   const gameKey = preview?.matchedKey ?? restore?.gameKey ?? null;
 
+  // Answers for a restore that was closed meanwhile are dropped.
+  const asked = useRef(0);
   const loadPlan = useCallback(
     async (archive: string, key: string | null, ov: Record<number, string>) => {
+      const mine = ++asked.current;
       setLoading(true);
       setError(null);
       try {
         const p = await api.planRestore(archive, key, ov);
-        setPlan(p);
-        return p;
+        if (mine === asked.current) setPlan(p);
       } catch (e) {
-        setError(errorText(e));
-        return null;
+        if (mine === asked.current) setError(errorText(e));
       } finally {
-        setLoading(false);
+        if (mine === asked.current) setLoading(false);
       }
     },
     [api],
@@ -123,18 +124,20 @@ export function RestoreWizard() {
     setError(null);
     setSafety(true);
     setKeepCopy(true);
-    if (restore.mode === 'import') {
-      setStep('identify');
-      setLoading(true);
-      api
-        .inspectArchive(restore.archive)
-        .then(setPreview)
-        .catch((e) => setError(errorText(e)))
-        .finally(() => setLoading(false));
-    } else {
-      setStep('destination');
+    if (restore.mode === 'vault') {
+      setStep('review');
       loadPlan(restore.archive, restore.gameKey ?? null, {});
+      return;
     }
+    const mine = ++asked.current;
+    const now = () => mine === asked.current;
+    setStep('identify');
+    setLoading(true);
+    api
+      .inspectArchive(restore.archive)
+      .then((p) => now() && setPreview(p))
+      .catch((e) => now() && setError(errorText(e)))
+      .finally(() => now() && setLoading(false));
   }, [restore, api, loadPlan]);
 
   const close = () => {
@@ -151,8 +154,8 @@ export function RestoreWizard() {
         toast({ tone: 'danger', title: 'Could not keep a copy of the file', detail: errorText(e) });
       }
     }
-    const p = await loadPlan(restore.archive, preview.matchedKey, {});
-    if (p) setStep('destination');
+    setStep('review');
+    loadPlan(restore.archive, preview.matchedKey, {});
   };
 
   const chooseFolder = async (i: number) => {
@@ -164,26 +167,17 @@ export function RestoreWizard() {
     await loadPlan(restore.archive, gameKey, ov);
   };
 
-  const counts = useMemo(() => {
-    const c = { new: 0, replace: 0, newer: 0, same: 0 };
-    for (const i of plan?.items ?? []) {
-      if (i.status === 'new') c.new++;
-      else if (i.status === 'identical') c.same++;
-      else {
-        c.replace++;
-        if (i.status === 'diskNewer') c.newer++;
-      }
-    }
-    return c;
-  }, [plan]);
-  const toWrite = counts.new + counts.replace;
+  const counts = plan && planCounts(plan);
+  const missing = !!plan?.roots.some((r) => !r.target);
+  /** Files are replaced or removed, so they are backed up first. */
+  const mustKeep = !!counts && counts.replace + counts.remove > 0;
 
   const run = async () => {
     if (!plan) return;
     setStep('running');
     setError(null);
     try {
-      const out = await api.applyRestore(plan, safety || plan.overwrites > 0);
+      const out = await api.applyRestore(plan, safety || mustKeep);
       setOutcome(out);
       // Let the button draw its check before the summary replaces the step.
       showFlash(out.failed ? 'error' : 'success');
@@ -214,10 +208,7 @@ export function RestoreWizard() {
   };
 
   const finish = () => {
-    if (plan) {
-      select(plan.game.key);
-      navigate('library');
-    }
+    if (importing && preview?.matchedKey) openGame(preview.matchedKey);
     openRestore(null);
   };
 
@@ -237,42 +228,30 @@ export function RestoreWizard() {
         </Button>
       </>
     );
-  } else if (step === 'destination') {
-    footer = (
-      <>
-        <Button variant="ghost" onClick={close}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => setStep('review')}
-          disabled={!plan || loading || plan.roots.some((r) => !r.target)}
-          icon={<ArrowRight size={16} />}
-        >
-          Check changes
-        </Button>
-      </>
-    );
   } else if (step === 'review' || step === 'running') {
     footer = (
       <>
-        <Button variant="ghost" onClick={() => setStep('destination')} disabled={step === 'running'}>
-          Back
+        <Button variant="ghost" onClick={importing ? () => setStep('identify') : close} disabled={step === 'running'}>
+          {importing ? 'Back' : 'Cancel'}
         </Button>
         <ProgressButton
           phase={flash ?? (step === 'running' ? 'running' : 'idle')}
           progress={restorePct}
           onClick={run}
-          disabled={!plan || toWrite === 0}
+          disabled={!counts || counts.nothing || missing || loading}
           runningLabel={`Restoring ${plan?.game.title ?? 'saves'}`}
-          doneLabel="Restore finished"
+          doneLabel={outcome?.failed ? 'Restore stopped' : 'Restore finished'}
         >
-          {toWrite === 0 ? 'Nothing to restore' : `Restore ${plural(toWrite, 'file')}`}
+          Restore this backup
         </ProgressButton>
       </>
     );
   } else if (step === 'done') {
-    footer = outcome?.failed ? (
+    footer = outcome?.putBack ? (
+      <Button variant="primary" onClick={close} data-autofocus>
+        Close
+      </Button>
+    ) : outcome?.failed ? (
       <>
         <Button onClick={close}>Keep as is</Button>
         <Button variant="primary" onClick={undo} loading={undoing} disabled={!outcome.safetyBackup && outcome.created.length === 0}>
@@ -293,7 +272,7 @@ export function RestoreWizard() {
 
   return (
     <Dialog open={open} onClose={close} title={title} marker="Restore" width={780} footer={footer} locked={step === 'running'}>
-      <Stepper step={step} skipIdentify={skipIdentify} />
+      {importing && <Stepper step={step} />}
 
       {error && (
         <div className="callout callout-danger wizard-error" role="alert">
@@ -375,84 +354,78 @@ export function RestoreWizard() {
               )
             ))}
 
-          {step === 'destination' &&
-            (!plan ? (
-              <div className="wizard-loading">
-                <ProgressBar value={null} label="Finding save folders" />
-                <span className="faint">Finding where the saves belong on this PC…</span>
-              </div>
+          {step === 'review' &&
+            (!plan || !counts ? (
+              !error && (
+                <div className="wizard-loading">
+                  <ProgressBar value={null} label="Comparing files" />
+                  <span className="faint">Comparing the backup with the files on this PC…</span>
+                </div>
+              )
             ) : (
-              <div className="destination">
+              <div className="review">
                 <p className="muted">
-                  {plan.label ? `“${plan.label}” · ` : ''}Backup from {formatRelative(plan.created)} on {plan.sourceMachine}. Files go here:
+                  {plan.label ? `“${plan.label}” · ` : ''}Backup from {formatRelative(plan.created)} on {plan.sourceMachine}.
                 </p>
-                {plan.roots.map((r, i) => (
-                  <div key={i} className={`dest-row${r.target ? '' : ' is-missing'}`}>
-                    <div className="dest-icon">{r.target ? <FolderInput size={18} /> : <AlertTriangle size={18} />}</div>
-                    <div className="dest-paths">
-                      <div className="mono dest-target selectable">{r.target ?? 'Choose a folder for these saves'}</div>
-                      <div className="mono faint dest-template" title={r.original}>
-                        {r.overridden ? 'Chosen by you' : r.template}
+                <div className="destination">
+                  {plan.roots.map((r, i) => (
+                    <div key={i} className={`dest-row${r.target ? '' : ' is-missing'}`}>
+                      <div className="dest-icon">{r.target ? <FolderInput size={18} /> : <AlertTriangle size={18} />}</div>
+                      <div className="dest-paths">
+                        <div className="mono dest-target selectable">{r.target ?? 'Choose a folder for these saves'}</div>
+                        {!r.target && (
+                          <div className="mono faint dest-template" title={r.original}>
+                            {r.template}
+                          </div>
+                        )}
                       </div>
+                      <Button size="sm" variant={r.target ? 'ghost' : 'secondary'} onClick={() => chooseFolder(i)} loading={loading}>
+                        {r.target ? 'Change…' : 'Choose folder…'}
+                      </Button>
                     </div>
-                    <Button size="sm" onClick={() => chooseFolder(i)} loading={loading}>
-                      {r.target ? 'Change…' : 'Choose folder…'}
-                    </Button>
-                  </div>
-                ))}
+                  ))}
+                </div>
                 {plan.items.some((i) => i.targetRel !== i.rel) && (
                   <div className="callout callout-info">
                     <Monitor size={16} />
                     <span>Steam saves from another account will be placed under this PC's Steam account.</span>
                   </div>
                 )}
+                {counts.newer > 0 && (
+                  <div className="callout callout-warning">
+                    <AlertTriangle size={16} />
+                    <span>
+                      {plural(counts.newer, 'file')} on this PC {counts.newer === 1 ? 'is' : 'are'} newer than the backup. Restoring takes you back to the older
+                      progress.
+                    </span>
+                  </div>
+                )}
+                {!missing && <PlanTable plan={plan} />}
+                {counts.nothing && !missing && <p className="muted">Your save is already exactly like this backup.</p>}
+                <div className="review-options">
+                  {plan.extras.length > 0 && (
+                    <Switch
+                      id="clear-extras"
+                      checked={plan.clearExtras}
+                      onChange={(clearExtras) => setPlan({ ...plan, clearExtras })}
+                      label={`Remove ${plural(plan.extras.length, 'newer file')} the backup doesn't have`}
+                      hint="So your save is exactly as it was then. Off keeps them next to the restored files, which some games mix up."
+                    />
+                  )}
+                  {mustKeep ? (
+                    <p className="settings-note">Your current files are backed up first and kept for 30 days, so you can undo this.</p>
+                  ) : (
+                    <Switch
+                      id="safety"
+                      checked={safety}
+                      onChange={setSafety}
+                      label="Back up the current files first"
+                      hint="Nothing will be replaced, so this is optional."
+                    />
+                  )}
+                </div>
               </div>
             ))}
-
-          {step === 'review' && plan && (
-            <div className="review">
-              <div className="review-summary">
-                <div className="sum">
-                  <span className="sum-num">{counts.new}</span>
-                  <span className="sum-label">new</span>
-                </div>
-                <div className={`sum${counts.replace ? ' is-warning' : ''}`}>
-                  <span className="sum-num">{counts.replace}</span>
-                  <span className="sum-label">replaced</span>
-                </div>
-                <div className="sum">
-                  <span className="sum-num">{counts.same}</span>
-                  <span className="sum-label">already identical</span>
-                </div>
-              </div>
-              {counts.newer > 0 && (
-                <div className="callout callout-warning">
-                  <AlertTriangle size={16} />
-                  <span>
-                    <strong>
-                      {plural(counts.newer, 'file')} on this PC {counts.newer === 1 ? 'is' : 'are'} newer than the backup.
-                    </strong>{' '}
-                    Restoring replaces {counts.newer === 1 ? 'it' : 'them'} with the older ones. Your current files are backed up first, so you can undo.
-                  </span>
-                </div>
-              )}
-              <PlanTable plan={plan} />
-              <div className="review-safety">
-                <Switch
-                  id="safety"
-                  checked={safety || plan.overwrites > 0}
-                  onChange={setSafety}
-                  disabled={plan.overwrites > 0}
-                  label="Back up the current files first"
-                  hint={
-                    plan.overwrites > 0
-                      ? 'Required because existing files will be replaced. Kept for 30 days.'
-                      : 'Nothing will be replaced, so this is optional.'
-                  }
-                />
-              </div>
-            </div>
-          )}
 
           {step === 'running' && (
             <div className="running">
@@ -469,10 +442,12 @@ export function RestoreWizard() {
               {outcome.failed ? (
                 <>
                   <XCircle size={48} className="tone-danger" />
-                  <h3>The restore stopped part-way</h3>
+                  <h3>{outcome.putBack ? 'The backup was not restored' : 'The restore stopped halfway'}</h3>
                   <p className="muted">{errorText(outcome.failed)}</p>
                   <p className="muted">
-                    {plural(outcome.written, 'file')} were written before it stopped. {outcome.safetyBackup ? 'Undo puts your previous saves back.' : ''}
+                    {outcome.putBack
+                      ? 'Your files are back as they were.'
+                      : `${plural(outcome.written, 'file')} written before it stopped. ${outcome.safetyBackup ? 'Undo puts your previous saves back.' : ''}`}
                   </p>
                 </>
               ) : (
@@ -480,7 +455,8 @@ export function RestoreWizard() {
                   <SuccessMark />
                   <h3>{plan?.game.title} restored</h3>
                   <p className="muted">
-                    {plural(outcome.written, 'file')} written{outcome.skipped ? `, ${outcome.skipped} already identical` : ''}.
+                    {plural(outcome.written, 'file')} written{outcome.removed ? `, ${outcome.removed} removed` : ''}
+                    {outcome.skipped ? `, ${outcome.skipped} already the same` : ''}.
                     {outcome.safetyBackup ? ' Your previous saves are kept as a backup for 30 days.' : ''}
                   </p>
                 </>

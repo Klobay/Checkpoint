@@ -96,3 +96,21 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     out
 }
+
+/// The stored copy went bad on the drive. A new backup of the same file must not trust it.
+#[test]
+fn a_damaged_object_is_stored_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ObjectStore::new(dir.path().join("objects"));
+    let p = dir.path().join("a.sav");
+    fs::write(&p, b"the only good copy").unwrap();
+    let (h, _) = store.put_file(&p).unwrap();
+    let mut bytes = fs::read(store.path(&h)).unwrap();
+    let mid = bytes.len() / 2;
+    bytes[mid] ^= 0xff;
+    fs::write(store.path(&h), &bytes).unwrap();
+    assert!(!store.is_intact(&h));
+    let (again, _) = store.put_file(&p).unwrap();
+    assert_eq!(again, h);
+    assert_eq!(read_all(&store, &h), b"the only good copy");
+}

@@ -300,6 +300,7 @@ fn own_cloud_marks_launchers_that_sync_and_games_a_cloud_overwrote() {
         settled: None,
         last_session: None,
         cloud_replaced: true,
+        unfinished: None,
     };
     let slots = HashMap::from([(scanned[0].info.key.clone(), state)]);
     assert!(build_views(&scanned, &[], &slots)[0].own_cloud);
@@ -320,6 +321,7 @@ fn last_played_is_when_the_newest_session_ended() {
         settled: None,
         last_session: Some(crate::vault::PlaySession { start: end - chrono::Duration::hours(1), end }),
         cloud_replaced: false,
+        unfinished: None,
     };
     let slots = HashMap::from([(scanned[0].info.key.clone(), state)]);
     assert_eq!(build_views(&scanned, &[], &slots)[0].last_played, Some(end));

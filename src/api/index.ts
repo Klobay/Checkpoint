@@ -119,6 +119,8 @@ async function createTauriApi(): Promise<Api> {
     openReleasesPage: () => invoke('open_releases_page'),
     storageReport: () => invoke('storage_report'),
     freeUpSpace: () => invoke('free_up_space'),
+    checkBackups: () => invoke('check_backups'),
+    moveBackups: (dir) => invoke('move_backups', { picked: dir }),
     onUpdateAvailable: (cb) => sub('update-available', cb),
     onUpdateProgress: (cb) => sub('update-progress', cb),
     onProgress: (cb) => sub('progress', cb),

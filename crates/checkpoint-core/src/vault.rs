@@ -120,6 +120,10 @@ pub struct SlotState {
     /// away from: switching warns about it.
     #[serde(default)]
     pub cloud_replaced: bool,
+    /// Set while a switch writes the files of this save: still there after a power cut or
+    /// a crash, when the folder holds a mix of two saves.
+    #[serde(default)]
+    pub unfinished: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,6 +165,8 @@ struct GameSlots {
     last_session: Option<PlaySession>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     cloud_replaced: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unfinished: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -230,6 +236,24 @@ pub struct BackupRequest<'a> {
     pub while_playing: bool,
 }
 
+/// How often [`Vault::backup_calm`] tries, and how long it waits in between.
+#[derive(Debug, Clone, Copy)]
+pub struct Calm {
+    pub tries: u32,
+    pub pause: std::time::Duration,
+}
+
+/// What [`Vault::check`] found.
+#[derive(Debug, Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckReport {
+    pub checked: usize,
+    /// Damaged backups made whole again from the second place.
+    pub mended: usize,
+    /// Backups that can't be restored completely.
+    pub damaged: Vec<BackupEntry>,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Index {
     version: u32,
@@ -294,14 +318,27 @@ fn lock_for(root: &Path) -> Arc<Mutex<()>> {
     LOCKS.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_default().clone()
 }
 
-/// The file's contents; `None` when it isn't there or is damaged (it is then built anew).
-/// A file that is there but can't be read now is an error, or it would be overwritten.
+/// The version of `path` before the newest one, kept beside it.
+fn previous_of(path: &Path) -> PathBuf {
+    path.with_extension("json.previous")
+}
+
+/// The file's contents, or those of its previous version when it isn't there or is
+/// damaged; `None` when both are (it is then built anew). A file that is there but can't be
+/// read now is an error, or it would be overwritten.
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.into()),
+    for file in [path, &previous_of(path)] {
+        match crate::files::retry(|| std::fs::read(file)) {
+            Ok(bytes) => {
+                if let Ok(value) = serde_json::from_slice(&bytes) {
+                    return Ok(Some(value));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
     }
+    Ok(None)
 }
 
 /// Replace a file in one step, so a crash or power cut leaves the old or the new one.
@@ -312,8 +349,10 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
     f.write_all(&serde_json::to_vec_pretty(value)?)?;
     f.sync_all()?;
     drop(f);
-    std::fs::rename(tmp, path)?;
-    Ok(())
+    if path.is_file() {
+        let _ = std::fs::rename(path, previous_of(path));
+    }
+    Ok(crate::files::replace(&tmp, path)?)
 }
 
 impl Vault {
@@ -342,20 +381,16 @@ impl Vault {
     }
 
     /// Every version archive on disk, readable or not.
-    fn archive_files(&self) -> Vec<PathBuf> {
-        let mut out = Vec::new();
-        for game_dir in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
-            if game_dir.file_name() == objects::DIR || !game_dir.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+    fn archive_files(&self) -> Result<HashSet<PathBuf>> {
+        let mut out = HashSet::new();
+        for game_dir in std::fs::read_dir(&self.root)?.flatten() {
+            if game_dir.file_name() == objects::DIR || !game_dir.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
-            for f in std::fs::read_dir(game_dir.path()).into_iter().flatten().flatten() {
-                let p = f.path();
-                if p.extension().and_then(|e| e.to_str()) == Some(archive::EXTENSION) {
-                    out.push(p);
-                }
-            }
+            let files = std::fs::read_dir(game_dir.path())?.flatten().map(|f| f.path());
+            out.extend(files.filter(|p| p.extension().is_some_and(|e| e == archive::EXTENSION)));
         }
-        out
+        Ok(out)
     }
 
     // `load_*`, `save_*`, `sync`, `state_of`, `store_slots` and `remove_entry` are called
@@ -413,26 +448,15 @@ impl Vault {
     /// Bring the index in line with the archives on disk.
     fn sync(&self) -> Result<Index> {
         let mut idx = self.load_index()?;
+        let on_disk = self.archive_files()?;
         let before = idx.entries.len();
-        idx.entries.retain(|e| e.path.is_file());
+        // The second look is for a game folder that is a link to somewhere else.
+        idx.entries.retain(|e| on_disk.contains(&e.path) || e.path.is_file());
         let mut changed = before != idx.entries.len();
-        for game_dir in std::fs::read_dir(&self.root)?.filter_map(|e| e.ok()) {
-            if game_dir.file_name() == objects::DIR || !game_dir.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                continue;
-            }
-            for f in std::fs::read_dir(game_dir.path())?.filter_map(|e| e.ok()) {
-                let p = f.path();
-                if p.extension().and_then(|e| e.to_str()) != Some(archive::EXTENSION) {
-                    continue;
-                }
-                if idx.entries.iter().any(|e| e.path == p) {
-                    continue;
-                }
-                if let Ok(e) = Self::entry_from_archive(&p) {
-                    idx.entries.push(e);
-                    changed = true;
-                }
-            }
+        let known: HashSet<PathBuf> = idx.entries.iter().map(|e| e.path.clone()).collect();
+        for e in on_disk.difference(&known).filter_map(|p| Self::entry_from_archive(p).ok()) {
+            idx.entries.push(e);
+            changed = true;
         }
         idx.entries.sort_by(|a, b| b.created.cmp(&a.created));
         if changed || !self.root.join(INDEX).exists() {
@@ -475,8 +499,18 @@ impl Vault {
         })
     }
 
-    /// Delete a version, then the files no other version uses.
+    /// Delete a version, then the files no other version uses. The only backup of a save
+    /// that isn't being played is that save: it goes with [`Vault::delete_slot`].
     pub fn delete(&self, id: &str) -> Result<()> {
+        let all = self.list()?;
+        if let Some(e) = all.iter().find(|e| e.id == id && e.kind != BackupKind::Safety) {
+            let state = self.slots(&e.game_key)?;
+            let others = all.iter().any(|x| x.id != e.id && x.game_key == e.game_key && x.slot == e.slot && x.kind != BackupKind::Safety);
+            if !others && e.slot != state.active {
+                let name = state.slots.iter().find(|s| s.id == e.slot).map_or("that save", |s| s.name.as_str());
+                return Err(Error::msg(format!("This is the only backup of {name}, so {name} would be gone with it. To remove it, delete the save itself.")));
+            }
+        }
         self.remove(id)?;
         self.gc()?;
         Ok(())
@@ -493,7 +527,7 @@ impl Vault {
         let Some(pos) = idx.entries.iter().position(|e| e.id == id) else { return Ok(()) };
         let e = idx.entries.remove(pos);
         if e.path.exists() {
-            std::fs::remove_file(&e.path)?;
+            crate::files::remove(&e.path)?;
         }
         if let Some(dir) = e.path.parent() {
             let _ = std::fs::remove_dir(dir); // only succeeds when empty
@@ -573,6 +607,33 @@ impl Vault {
         Ok(None)
     }
 
+    /// Back up files that may be changing. `read` lists them: when they changed while they
+    /// were being read, or one couldn't be read, everything is done again after a pause. The
+    /// last try is kept as it is. Returns the backup and the files it holds.
+    pub fn backup_calm(
+        &self,
+        request: &dyn for<'a> Fn(&'a SaveSet) -> BackupRequest<'a>,
+        read: &dyn Fn() -> SaveSet,
+        calm: Calm,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<(BackupEntry, SaveSet)> {
+        let mut saves = read();
+        let mut left = calm.tries;
+        loop {
+            left = left.saturating_sub(1);
+            let result = self.backup(request(&saves), progress);
+            let now = read();
+            match result {
+                Ok(entry) if left == 0 || exact_state(&now) == exact_state(&saves) => return Ok((entry, saves)),
+                Ok(entry) => self.remove(&entry.id)?,
+                Err(e) if left == 0 || now.is_empty() => return Err(e),
+                Err(_) => {}
+            }
+            std::thread::sleep(calm.pause);
+            saves = read();
+        }
+    }
+
     /// The game was closed and its newest backup already holds everything: it is what the
     /// session ended with, so it is kept like the backup made on closing.
     pub fn keep_last_of_session(&self, game_key: &str) -> Result<()> {
@@ -583,22 +644,35 @@ impl Vault {
         }
     }
 
-    /// Copy an external archive into the vault. Returns the existing entry when an
-    /// identical archive (same game, creation time and fingerprint) is already there.
-    pub fn import(&self, path: &Path) -> Result<BackupEntry> {
+    /// Copy an external archive into the vault, as a backup of `game` (`None`: the game it
+    /// says it is of). Returns the existing entry when an identical archive (same game,
+    /// creation time and fingerprint) is already there.
+    pub fn import(&self, path: &Path, game: Option<&ArchiveGame>) -> Result<BackupEntry> {
         let m = ArchiveReader::open(path)?.manifest;
-        if path.starts_with(&self.root) {
-            if let Some(e) = self.list()?.into_iter().find(|e| e.path == path) {
-                return Ok(e);
-            }
+        let key = game.map_or(&m.game.key, |g| &g.key);
+        let fp = m.fingerprint.as_deref().unwrap_or_default();
+        let same = |e: &BackupEntry| e.path == path || (e.game_key == *key && e.created == m.created && e.fingerprint == fp);
+        match self.list()?.into_iter().find(same) {
+            Some(e) => Ok(e),
+            None => self.add_archive(path, game, None),
         }
-        if let Some(e) = self
-            .list()?
-            .into_iter()
-            .find(|e| e.game_key == m.game.key && e.created == m.created && e.fingerprint == m.fingerprint.clone().unwrap_or_default())
-        {
-            return Ok(e);
+    }
+
+    /// Copy an external archive into save `slot` of `game`, as a backup of its own: other
+    /// saves keep theirs, even when it is the same.
+    pub fn import_as(&self, path: &Path, game: &ArchiveGame, slot: &str) -> Result<BackupEntry> {
+        self.add_archive(path, Some(game), Some(slot))
+    }
+
+    fn add_archive(&self, path: &Path, game: Option<&ArchiveGame>, slot: Option<&str>) -> Result<BackupEntry> {
+        let mut m = ArchiveReader::open(path)?.manifest;
+        if let Some(g) = game {
+            m.game = g.clone();
         }
+        let name = match slot {
+            Some(id) => self.slots(&m.game.key)?.slots.into_iter().find(|s| s.id == id).map(|s| s.name),
+            None => None,
+        };
         let dir = self.root.join(slug(&m.game.title));
         std::fs::create_dir_all(&dir)?;
         let id = uuid::Uuid::new_v4().simple().to_string();
@@ -606,14 +680,24 @@ impl Vault {
         let tmp = dest.with_extension("partial");
         // A version from another history folder brings its files along.
         archive::write_standalone(path, &tmp)?;
-        std::fs::rename(&tmp, &dest)?;
-        // Keep its files once, like every other version. If that fails it stays whole.
-        let _ = archive::convert_to_stored(&dest, &self.objects());
+        crate::files::replace(&tmp, &dest)?;
+        // Keep its files once, like every other version. Each is checked on the way.
+        let taken = archive::take_in(&dest, &self.objects(), |new| {
+            new.game = m.game.clone();
+            if new.kind.as_deref() != Some(BackupKind::Safety.as_str()) {
+                new.kind = Some(BackupKind::Imported.as_str().into());
+            }
+            if let Some(slot) = slot {
+                new.slot = Some(slot.to_string());
+                new.slot_name = name;
+            }
+        });
+        if let Err(e) = taken {
+            let _ = std::fs::remove_file(&dest);
+            return Err(e);
+        }
         let mut entry = Self::entry_from_archive(&dest)?;
         entry.id = id;
-        if entry.kind != BackupKind::Safety {
-            entry.kind = BackupKind::Imported;
-        }
         let _g = self.locked();
         let mut idx = self.load_index()?;
         idx.entries.retain(|e| e.path != dest);
@@ -653,13 +737,60 @@ impl Vault {
     /// can't be read, since its files can't be told apart. Returns bytes freed.
     pub fn gc(&self) -> Result<u64> {
         let mut used = HashSet::new();
-        for path in self.archive_files() {
+        let Ok(files) = self.archive_files() else { return Ok(0) };
+        for path in files {
             let Ok(r) = ArchiveReader::open(&path) else { return Ok(0) };
             if r.is_stored() {
                 used.extend(r.manifest.files.iter().map(|f| f.sha256.to_lowercase()));
             }
         }
         self.objects().gc(&used, CLEANUP_GRACE)
+    }
+
+    /// Read every backup back and check it. A damaged one is made whole again from `second`
+    /// (the second place) when the file is still good there. `progress(done, total)`.
+    pub fn check(&self, second: Option<&Vault>, progress: &mut dyn FnMut(usize, usize)) -> Result<CheckReport> {
+        let mut report = CheckReport::default();
+        let objects = self.objects();
+        // File contents shared by several backups are read once: `Some(mended)` when good now.
+        let mut seen: HashMap<String, Option<bool>> = HashMap::new();
+        let all = self.list()?;
+        for (n, entry) in all.iter().enumerate() {
+            progress(n, all.len());
+            let mut mended = false;
+            if ArchiveReader::open(&entry.path).is_err() {
+                let copy = second.and_then(|s| Some(s.root.join(self.relative(entry)?))).filter(|p| ArchiveReader::open(p).is_ok());
+                mended = copy.is_some_and(|p| {
+                    let tmp = entry.path.with_extension("checkpoint.partial");
+                    std::fs::copy(p, &tmp).and_then(|_| crate::files::replace(&tmp, &entry.path)).is_ok()
+                });
+            }
+            let good = match ArchiveReader::open(&entry.path) {
+                // Deleted meanwhile.
+                Err(_) if !entry.path.is_file() => continue,
+                Err(_) => false,
+                Ok(mut r) if !r.is_stored() => r.verify().is_ok(),
+                Ok(r) => r.manifest.files.iter().map(|f| f.sha256.to_lowercase()).collect::<HashSet<_>>().into_iter().fold(true, |good, hash| {
+                    let state = *seen.entry(hash.clone()).or_insert_with(|| {
+                        if objects.is_intact(&hash) {
+                            return Some(false);
+                        }
+                        let there = second.map(|s| s.objects()).filter(|o| o.is_intact(&hash))?;
+                        let put = there.open(&hash).and_then(|mut f| objects.put_reader(&mut f));
+                        put.is_ok().then_some(true)
+                    });
+                    mended |= state == Some(true);
+                    good && state.is_some()
+                }),
+            };
+            report.checked += 1;
+            if !good {
+                report.damaged.push(entry.clone());
+            } else if mended {
+                report.mended += 1;
+            }
+        }
+        Ok(report)
     }
 
     /// Convert versions saved as full archives (by older versions of Checkpoint) so
@@ -735,6 +866,7 @@ impl Vault {
                 settled: state.settled.clone(),
                 last_session: state.last_session.clone(),
                 cloud_replaced: state.cloud_replaced,
+                unfinished: state.unfinished.clone(),
             },
         );
         write_json(&self.root.join(SLOTS), &file)
@@ -776,8 +908,6 @@ impl Vault {
 
     /// `entries`: one game's backups, newest first.
     fn resolve_slots(entries: &[BackupEntry], stored: GameSlots) -> SlotState {
-        let (switched, review, settled, last_session, cloud_replaced) =
-            (stored.switched, stored.review, stored.settled, stored.last_session, stored.cloud_replaced);
         let mut slots = stored.slots;
         // Oldest first, so slot creation order follows the history.
         for e in entries.iter().rev() {
@@ -804,7 +934,16 @@ impl Vault {
             .filter(|a| slots.iter().any(|s| &s.id == a))
             .or_else(|| entries.iter().find(|e| e.kind != BackupKind::Safety).map(|e| e.slot.clone()))
             .unwrap_or_else(|| slots[0].id.clone());
-        SlotState { active, slots, switched, review, settled, last_session, cloud_replaced }
+        SlotState {
+            active,
+            slots,
+            switched: stored.switched,
+            review: stored.review,
+            settled: stored.settled,
+            last_session: stored.last_session,
+            cloud_replaced: stored.cloud_replaced,
+            unfinished: stored.unfinished,
+        }
     }
 
     fn update_state(&self, game_key: &str, f: impl FnOnce(&mut SlotState)) -> Result<()> {
@@ -814,9 +953,22 @@ impl Vault {
         self.store_slots(game_key, &state)
     }
 
-    /// Record that the game was just switched to `to` and hasn't been played since.
+    /// A switch to `to` starts writing files (`None`: it was undone, or isn't finished).
+    pub fn mark_unfinished(&self, game_key: &str, to: Option<&str>) -> Result<()> {
+        self.update_state(game_key, |s| s.unfinished = to.map(String::from))
+    }
+
+    /// Games whose last switch was cut off.
+    pub fn unfinished(&self) -> Result<Vec<String>> {
+        let _g = self.locked();
+        Ok(self.load_slots()?.games.into_iter().filter(|(_, g)| g.unfinished.is_some()).map(|(k, _)| k).collect())
+    }
+
+    /// The game was just switched to `to` and hasn't been played since.
     pub fn mark_switched(&self, game_key: &str, to: &str) -> Result<()> {
         self.update_state(game_key, |s| {
+            s.active = to.to_string();
+            s.unfinished = None;
             s.switched = Some(SwitchMark { at: Utc::now(), to: to.to_string(), played: false });
             s.review = false;
         })
@@ -857,6 +1009,7 @@ impl Vault {
         let name = clean_name(name)?;
         let _g = self.locked();
         let mut state = self.state_of(game_key)?;
+        free_name(&state, &name, None)?;
         let slot = Slot { id: uuid::Uuid::new_v4().simple().to_string()[..12].to_string(), name, created: Utc::now() };
         state.slots.push(slot.clone());
         self.store_slots(game_key, &state)?;
@@ -867,6 +1020,7 @@ impl Vault {
         let name = clean_name(name)?;
         let _g = self.locked();
         let mut state = self.state_of(game_key)?;
+        free_name(&state, &name, Some(id))?;
         let slot = state.slots.iter_mut().find(|s| s.id == id).ok_or_else(|| Error::msg("That save no longer exists."))?;
         slot.name = name;
         self.store_slots(game_key, &state)
@@ -898,6 +1052,15 @@ impl Vault {
         self.store_slots(game_key, &state)
     }
 
+    /// The newest full backup of each of a game's saves, by save.
+    pub fn latest_of_each(&self, game_key: &str) -> Result<HashMap<String, BackupEntry>> {
+        let mut out = HashMap::new();
+        for e in self.list()?.into_iter().filter(|e| e.game_key == game_key && e.kind != BackupKind::Safety) {
+            out.entry(e.slot.clone()).or_insert(e);
+        }
+        Ok(out)
+    }
+
     /// Newest full backup of a save (safety copies hold only replaced files, so they don't count).
     pub fn latest_in_slot(&self, game_key: &str, id: &str) -> Result<Option<BackupEntry>> {
         Ok(self.list()?.into_iter().find(|e| e.game_key == game_key && e.slot == id && e.kind != BackupKind::Safety))
@@ -925,7 +1088,7 @@ impl Vault {
         out.sync_all()?;
         drop(out);
         let _g = self.locked();
-        std::fs::rename(&tmp, &dest)?;
+        crate::files::replace(&tmp, &dest)?;
         let mut idx = self.load_index()?;
         idx.entries.retain(|e| e.path != dest);
         idx.entries.push(BackupEntry { path: dest, ..entry.clone() });
@@ -933,7 +1096,8 @@ impl Vault {
         self.save_index(&idx)
     }
 
-    /// Take over labels, kept-forever marks and save names from `from` for what both hold.
+    /// Take over labels, kept-forever marks, save names and what is known about the save
+    /// being played from `from`, for what both hold.
     /// Backups and saves that are only here stay as they are.
     pub(crate) fn follow(&self, from: &Vault) -> Result<()> {
         let theirs = from.list()?;
@@ -968,6 +1132,10 @@ impl Vault {
             }
             mine.active = Some(state.active);
             mine.cloud_replaced = state.cloud_replaced;
+            mine.switched = state.switched;
+            mine.review = state.review;
+            mine.settled = state.settled;
+            mine.last_session = state.last_session;
             changed |= *mine != before;
         }
         if changed {
@@ -981,6 +1149,15 @@ impl Vault {
         let archives: u64 = self.list()?.iter().filter_map(|e| std::fs::metadata(&e.path).ok()).map(|m| m.len()).sum();
         Ok(archives + self.objects().size())
     }
+}
+
+/// Two saves with one name can't be told apart. `own`: the save being renamed.
+fn free_name(state: &SlotState, name: &str, own: Option<&str>) -> Result<()> {
+    let taken = state.slots.iter().any(|s| Some(s.id.as_str()) != own && s.name.to_lowercase() == name.to_lowercase());
+    if taken {
+        return Err(Error::msg(format!("This game already has a save called {name}. Pick another name.")));
+    }
+    Ok(())
 }
 
 fn clean_name(name: &str) -> Result<String> {

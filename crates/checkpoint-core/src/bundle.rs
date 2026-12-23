@@ -107,7 +107,7 @@ pub fn write_bundle(dest: &Path, machine: &str, archives: &[PathBuf], settings: 
     })();
     match result {
         Ok(info) => {
-            std::fs::rename(&partial, dest)?;
+            crate::files::replace(&partial, dest)?;
             Ok(info)
         }
         Err(e) => {

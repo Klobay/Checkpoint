@@ -194,7 +194,7 @@ pub fn write_archive(dest: &Path, meta: ArchiveMeta, saves: &SaveSet, progress: 
     })();
     match result {
         Ok(m) => {
-            std::fs::rename(&partial, dest)?;
+            crate::files::replace(&partial, dest)?;
             Ok(m)
         }
         Err(e) => {
@@ -222,7 +222,7 @@ fn write_manifest_only(dest: &Path, manifest: &ArchiveManifest) -> Result<()> {
         Ok(())
     })();
     match res {
-        Ok(()) => Ok(std::fs::rename(&partial, dest)?),
+        Ok(()) => Ok(crate::files::replace(&partial, dest)?),
         Err(e) => {
             let _ = std::fs::remove_file(&partial);
             Err(e)
@@ -301,7 +301,7 @@ pub fn write_standalone(src: &Path, dest: &Path) -> Result<ArchiveManifest> {
     })();
     match res {
         Ok(m) => {
-            std::fs::rename(&partial, dest)?;
+            crate::files::replace(&partial, dest)?;
             Ok(m)
         }
         Err(e) => {
@@ -315,6 +315,11 @@ pub fn write_standalone(src: &Path, dest: &Path) -> Result<ArchiveManifest> {
 /// `objects`. Returns `false` when it was already stored. Every file is checked
 /// against its recorded hash first; on any mismatch the archive is left as it was.
 pub fn convert_to_stored(path: &Path, objects: &ObjectStore) -> Result<bool> {
+    take_in(path, objects, |_| {})
+}
+
+/// [`convert_to_stored`], with `change` made to the manifest on the way.
+pub fn take_in(path: &Path, objects: &ObjectStore, change: impl FnOnce(&mut ArchiveManifest)) -> Result<bool> {
     let mut reader = ArchiveReader::open(path)?;
     if reader.is_stored() {
         return Ok(false);
@@ -329,6 +334,7 @@ pub fn convert_to_stored(path: &Path, objects: &ObjectStore) -> Result<bool> {
     let mut manifest = reader.manifest.clone();
     manifest.format = STORED_FORMAT;
     manifest.store = Some(STORE_OBJECTS.into());
+    change(&mut manifest);
     drop(reader); // Windows can't replace a file that is open.
     write_manifest_only(path, &manifest)?;
     Ok(true)
@@ -434,7 +440,7 @@ impl ArchiveReader {
             drop(out);
             // The file keeps today's date: launchers' cloud sync compares dates, and an
             // old date can make it put its own copy back over the restored one.
-            std::fs::rename(&tmp, dest)?;
+            crate::files::replace(&tmp, dest)?;
             Ok(())
         })();
         if res.is_err() {
@@ -443,13 +449,15 @@ impl ArchiveReader {
         res
     }
 
+    /// Read a file back and check it against its checksum.
+    pub fn check(&mut self, f: &ArchiveFile) -> Result<()> {
+        self.copy_verified(f, &mut io::sink())
+    }
+
     /// Check every file's checksum.
     pub fn verify(&mut self) -> Result<()> {
         let files = self.manifest.files.clone();
-        for f in &files {
-            self.copy_verified(f, &mut io::sink())?;
-        }
-        Ok(())
+        files.iter().try_for_each(|f| self.check(f))
     }
 }
 

@@ -190,3 +190,96 @@ fn running_program_matches_install_dir() {
     assert_eq!(running_program(&p, Path::new("C:/Games/Elden")), None, "prefix must end at a folder");
     assert_eq!(running_program(&p, Path::new("")), None);
 }
+
+fn damage(env: &Env, slot: &str, file: &str) {
+    let e = env.vault.latest_in_slot(KEY, slot).unwrap().unwrap();
+    let r = ArchiveReader::open(&e.path).unwrap();
+    let hash = r.manifest.files.iter().find(|f| f.path == file).unwrap().sha256.clone();
+    fs::write(env.vault.objects().path(&hash), b"rubbish").unwrap();
+}
+
+/// The chosen save is read back before anything is touched.
+#[test]
+fn a_damaged_save_stops_the_switch_before_it_changes_anything() {
+    let (env, mid) = env();
+    damage(&env, &mid, "sub/c.sav");
+    let before = folder_state(&env);
+    let written = std::cell::Cell::new(0);
+    let l = live(&env);
+    let err = switch(&env.vault, &env.platform, request(&env, &l, &mid), &mut |n, _| written.set(n)).unwrap_err().to_string();
+    assert!(err.contains("Nothing was changed"), "{err}");
+    assert_eq!(written.get(), 0);
+    assert_eq!(folder_state(&env), before);
+    assert_eq!(env.vault.slots(KEY).unwrap().active, MAIN_SLOT);
+}
+
+/// Games that keep a folder per save list the empty ones too.
+#[test]
+fn switching_leaves_no_empty_folders_behind() {
+    let (env, mid) = env();
+    let l = live(&env);
+    switch(&env.vault, &env.platform, request(&env, &l, &mid), &mut |_, _| {}).unwrap();
+    assert!(env.folder.join("sub/c.sav").is_file());
+    let l = live(&env);
+    switch(&env.vault, &env.platform, request(&env, &l, MAIN_SLOT), &mut |_, _| {}).unwrap();
+    assert!(!env.folder.join("sub").exists());
+    assert!(env.folder.is_dir());
+}
+
+/// A file of the save being left can't be removed: a mix of two saves is worse than no
+/// switch, so everything goes back.
+#[test]
+fn a_leftover_that_cant_be_removed_undoes_the_switch() {
+    let (env, mid) = env();
+    let before = folder_state(&env);
+    let mut l = live(&env);
+    // Looks like a file to the switch, but can't be deleted: a folder with something in it.
+    let stuck = env.folder.join("stuck.sav");
+    fs::write(&stuck, "x").unwrap();
+    let mut extra = live(&env);
+    let f = extra.files.iter().position(|f| f.rel == "stuck.sav").unwrap();
+    l.files.push(extra.files.swap_remove(f));
+    fs::remove_file(&stuck).unwrap();
+    fs::create_dir_all(stuck.join("inside")).unwrap();
+    env.vault.mark_settled(KEY, Some(crate::vault::Settled {
+        backup: env.vault.latest_in_slot(KEY, MAIN_SLOT).unwrap().unwrap().id,
+        fingerprint: fingerprint(&l),
+    })).unwrap();
+    let err = switch(&env.vault, &env.platform, request(&env, &l, &mid), &mut |_, _| {}).unwrap_err().to_string();
+    assert!(err.contains("Main save was put back"), "{err}");
+    assert_eq!(folder_state(&env), before);
+    assert_eq!(env.vault.slots(KEY).unwrap().active, MAIN_SLOT);
+}
+
+/// The power went out halfway through a switch: the next start finishes it.
+#[test]
+fn a_switch_cut_off_halfway_is_finished_later() {
+    let (env, mid) = env();
+    let l = live(&env);
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = switch(&env.vault, &env.platform, request(&env, &l, &mid), &mut |n, _| {
+            if n == 1 {
+                panic!("power cut");
+            }
+        });
+    }));
+    assert!(cut.is_err());
+    let state = env.vault.slots(KEY).unwrap();
+    assert_eq!(state.active, MAIN_SLOT);
+    assert_eq!(state.unfinished.as_deref(), Some(mid.as_str()));
+    assert_eq!(env.vault.unfinished().unwrap(), [KEY.to_string()]);
+
+    let l = live(&env);
+    let out = finish(&env.vault, &env.platform, request(&env, &l, &mid), &mut |_, _| {}).unwrap().unwrap();
+    assert_eq!(out.to, mid);
+    let want: BTreeMap<String, String> =
+        [("a.sav", "mid"), ("sub/c.sav", "c")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    assert_eq!(folder_state(&env), want);
+    let state = env.vault.slots(KEY).unwrap();
+    assert_eq!((state.active, state.unfinished), (mid.clone(), None));
+    // The mixture was never stored as progress in the save that was left.
+    assert_eq!(read_latest(&env, MAIN_SLOT, "a.sav"), "end");
+    // Nothing left to finish.
+    let l = live(&env);
+    assert!(finish(&env.vault, &env.platform, request(&env, &l, &mid), &mut |_, _| {}).unwrap().is_none());
+}

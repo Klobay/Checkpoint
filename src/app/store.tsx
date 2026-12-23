@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api, GameView, LibraryPayload, Progress, UpdateInfo } from '../api';
+import { coalesce } from '../lib/coalesce';
 import { errorText } from '../lib/errors';
 import type { Launcher } from '../lib/library';
 
@@ -53,7 +54,6 @@ interface Ctx {
   refresh(): Promise<void>;
   scan(): Promise<void>;
   scanning: boolean;
-  progress: Progress | null;
   /** 'unchanged': nothing new since the newest backup, so none was made. */
   backup(game: GameView, label?: string | null): Promise<'saved' | 'unchanged' | 'failed'>;
   backingUp: Set<string>;
@@ -73,7 +73,7 @@ interface Ctx {
   addGame: AddGamePrefill | null;
   openAddGame(p: AddGamePrefill | null): void;
   confirm(o: ConfirmOptions): Promise<boolean>;
-  confirmState: (ConfirmOptions & { resolve(v: boolean): void }) | null;
+  confirmState: ConfirmOptions | null;
   closeConfirm(v: boolean): void;
   /** Bumped whenever backups change, so version lists can reload. */
   backupsVersion: number;
@@ -86,6 +86,11 @@ interface Ctx {
 }
 
 const AppContext = createContext<Ctx | null>(null);
+/** Apart from the rest: it changes many times a second while something runs. */
+const ProgressContext = createContext<Progress | null>(null);
+
+/** What Checkpoint is busy with, or null. */
+export const useProgress = () => useContext(ProgressContext);
 
 export function useApp(): Ctx {
   const c = useContext(AppContext);
@@ -136,14 +141,18 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((all) => all.filter((x) => x.id !== id)), []);
 
-  const refresh = useCallback(async () => {
-    try {
-      setLib(await api.getLibrary());
-      setBackupsVersion((v) => v + 1);
-    } catch (e) {
-      toast({ tone: 'danger', title: 'Could not load your library', detail: errorText(e) });
-    }
-  }, [api, toast]);
+  const refresh = useMemo(
+    () =>
+      coalesce(async () => {
+        try {
+          setLib(await api.getLibrary());
+          setBackupsVersion((v) => v + 1);
+        } catch (e) {
+          toast({ tone: 'danger', title: 'Could not load your library', detail: errorText(e) });
+        }
+      }),
+    [api, toast],
+  );
 
   const scan = useCallback(async () => {
     if (scanning) return;
@@ -185,13 +194,21 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
     [api, refresh, toast],
   );
 
-  const confirm = useCallback((o: ConfirmOptions) => new Promise<boolean>((resolve) => setConfirmState({ ...o, resolve })), []);
-  const closeConfirm = useCallback(
-    (v: boolean) => {
-      confirmState?.resolve(v);
-      setConfirmState(null);
-    },
-    [confirmState],
+  const answer = useRef<((v: boolean) => void) | null>(null);
+  const closeConfirm = useCallback((v: boolean) => {
+    answer.current?.(v);
+    answer.current = null;
+    setConfirmState(null);
+  }, []);
+  const confirm = useCallback(
+    (o: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        // A question that takes the place of another answers it with no.
+        answer.current?.(false);
+        answer.current = resolve;
+        setConfirmState(o);
+      }),
+    [],
   );
 
   const openFile = useCallback(
@@ -283,7 +300,6 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       refresh,
       scan,
       scanning,
-      progress,
       backup,
       backingUp,
       toasts,
@@ -320,7 +336,6 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       refresh,
       scan,
       scanning,
-      progress,
       backup,
       backingUp,
       toasts,
@@ -340,5 +355,9 @@ export function AppProvider({ api, children, surface = 'main' }: { api: Api; chi
       consoleMode,
     ],
   );
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      <ProgressContext.Provider value={progress}>{children}</ProgressContext.Provider>
+    </AppContext.Provider>
+  );
 }

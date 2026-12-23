@@ -839,7 +839,7 @@ export function createMockApi(): Api {
         game: { key: g.key, title: g.title, steam: g.steamId },
         label: fromVault?.label ?? 'Before the final boss',
         created: fromVault?.created ?? iso(400 * HOUR),
-        sourceMachine: 'OLD-LAPTOP',
+        sourceMachine: fromVault?.machine ?? 'OLD-LAPTOP',
         roots: [
           {
             template: g.roots[0]?.template ?? '<winDocuments>/My Games/Skyrim Special Edition',
@@ -851,6 +851,8 @@ export function createMockApi(): Api {
         items,
         overwrites: items.filter((i) => ['diskNewer', 'diskOlder', 'different'].includes(i.status)).length,
         hasRegistry: false,
+        extras: target ? [{ template: g.roots[0]?.template ?? target, folder: target, rel: 'user5.dat', size: 41_200, modified: iso(3 * HOUR) }] : [],
+        clearExtras: !!fromVault,
       };
     },
     async applyRestore(plan, safety) {
@@ -878,7 +880,8 @@ export function createMockApi(): Api {
           : null;
       if (safetyBackup) backups = [safetyBackup, ...backups];
       libraryChanged();
-      return { written, skipped: plan.items.length - written, failed: null, safetyBackup, created: [] };
+      const removed = plan.clearExtras ? plan.extras.length : 0;
+      return { gameKey: plan.game.key, written, skipped: plan.items.length - written, removed, failed: null, putBack: false, safetyBackup, created: [] };
     },
     async undoRestore() {
       await wait(500);
@@ -1251,6 +1254,23 @@ export function createMockApi(): Api {
       });
       libraryChanged();
       return freed;
+    },
+    async checkBackups() {
+      for (let i = 0; i <= backups.length; i++) {
+        emit({ op: 'check', done: i, total: backups.length, label: '' });
+        await wait(60);
+      }
+      return { checked: backups.length, mended: 0, damaged: [] };
+    },
+    async moveBackups(dir) {
+      for (let i = 0; i <= backups.length; i++) {
+        emit({ op: 'move', done: i, total: backups.length, label: '' });
+        await wait(60);
+      }
+      const oldDir = settings.vaultDir ?? `${U}\\Documents\\Checkpoint\\Vault`;
+      settings = { ...settings, vaultDir: dir };
+      libraryChanged();
+      return { settings, copied: backups.length, failed: 0, oldDir };
     },
     async installUpdate() {
       const total = 9_400_000;

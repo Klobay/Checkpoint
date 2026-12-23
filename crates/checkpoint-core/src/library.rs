@@ -185,7 +185,7 @@ impl AppStore {
         std::fs::create_dir_all(&self.dir)?;
         let tmp = self.dir.join(format!("{name}.partial"));
         std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
-        std::fs::rename(tmp, self.dir.join(name))?;
+        crate::files::replace(&tmp, &self.dir.join(name))?;
         Ok(())
     }
 

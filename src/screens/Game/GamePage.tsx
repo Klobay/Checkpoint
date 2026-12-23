@@ -7,7 +7,7 @@ import { errorText } from '../../lib/errors';
 import { FavoriteButton } from '../../features/favorites/FavoriteButton';
 import { ScreenshotsPanel } from '../../features/screenshots/ScreenshotsPanel';
 import { formatPlaytime } from '../../lib/stats';
-import { useApp } from '../../app/store';
+import { useApp, useProgress } from '../../app/store';
 import type { GameView } from '../../api';
 import { launcherCounts } from '../../lib/library';
 import { Button } from '../../components/Button';
@@ -62,7 +62,8 @@ export function GamePage() {
 }
 
 function GameBody({ game }: { game: GameView }) {
-  const { api, toast, backup, backingUp, openRestore, openAddGame, navigate, launcher, lib, progress } = useApp();
+  const { api, toast, backup, backingUp, openRestore, openAddGame, navigate, launcher, lib } = useApp();
+  const progress = useProgress();
   const [flash, showFlash] = useDoneFlash();
   const images = useImageMenu(game);
   const backTo = launcher === 'all' ? 'All games' : launcher === 'favorites' ? 'Favorites' : (launcherCounts(lib?.games ?? []).find((l) => l.value === launcher)?.label ?? 'All games');

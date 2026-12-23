@@ -65,7 +65,7 @@ pub fn save(vault_dir: &Path, backup: &AppBackup) -> Result<AppBackupInfo> {
     }
     let tmp = path.with_extension("json.partial");
     std::fs::write(&tmp, serde_json::to_vec_pretty(backup)?)?;
-    std::fs::rename(&tmp, &path)?;
+    crate::files::replace(&tmp, &path)?;
     for old in list(vault_dir).into_iter().skip(KEEP) {
         let _ = std::fs::remove_file(old.path);
     }

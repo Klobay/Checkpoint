@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { BarChart3, Gamepad2, Settings as SettingsIcon, Star } from 'lucide-react';
 import { CountUp } from '../components/CountUp';
-import { useApp } from './store';
+import { useApp, useProgress } from './store';
 import { formatBytes, formatRelative, plural } from '../lib/format';
 import { ProgressBar } from '../components/ProgressBar';
 import { dur, ease } from '../lib/motion';
@@ -14,7 +14,8 @@ type Place = 'library' | 'favorites' | 'stats' | 'settings';
 const OP_LABEL: Record<string, string> = { scan: 'Scanning', backup: 'Backing up', restore: 'Restoring', switch: 'Switching' };
 
 export function Sidebar() {
-  const { route, navigate, launcher, showLauncher, lib, progress, update } = useApp();
+  const { route, navigate, launcher, showLauncher, lib, update } = useApp();
+  const progress = useProgress();
   const inLibrary = route === 'library' || route === 'game';
   const current: Place = inLibrary ? (launcher === 'favorites' ? 'favorites' : 'library') : route === 'stats' ? 'stats' : 'settings';
   const go: Record<Place, () => void> = {

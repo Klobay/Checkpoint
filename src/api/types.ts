@@ -205,6 +205,15 @@ export interface PlanItem {
   diskModified: string | null;
 }
 
+/** A save file on this PC that the backup doesn't have. */
+export interface PlanExtra {
+  template: string;
+  folder: string;
+  rel: string;
+  size: number;
+  modified: string;
+}
+
 export interface RestorePlan {
   archive: string;
   game: { key: string; title: string; steam?: number | null; gog?: number | null };
@@ -215,14 +224,39 @@ export interface RestorePlan {
   items: PlanItem[];
   overwrites: number;
   hasRegistry: boolean;
+  extras: PlanExtra[];
+  /** Remove the extras, so the save folder is exactly what was backed up. */
+  clearExtras: boolean;
 }
 
 export interface RestoreOutcome {
+  gameKey: string;
   written: number;
   skipped: number;
+  /** Files removed because the backup doesn't have them. */
+  removed: number;
   failed: string | null;
+  /** It stopped, and the files that were there before are back. */
+  putBack: boolean;
   safetyBackup: BackupEntry | null;
   created: string[];
+}
+
+/** Every backup read back. */
+export interface CheckReport {
+  checked: number;
+  /** Damaged backups made whole again from the second place. */
+  mended: number;
+  /** Backups that can't be restored completely. */
+  damaged: BackupEntry[];
+}
+
+export interface MovedBackups {
+  settings: Settings;
+  copied: number;
+  /** Damaged backups, which stay in the old folder only. */
+  failed: number;
+  oldDir: string;
 }
 
 /** A newer version of Checkpoint, ready to install. */
@@ -431,6 +465,10 @@ export interface Api {
   storageReport(): Promise<StorageReport>;
   /** Thin old versions of every game and remove files no version uses. Returns bytes freed. */
   freeUpSpace(): Promise<number>;
+  /** Read every backup back, and mend damaged ones from the second place. */
+  checkBackups(): Promise<CheckReport>;
+  /** Use another backups folder (null: the default one) and copy every backup into it. */
+  moveBackups(dir: string | null): Promise<MovedBackups>;
   onUpdateAvailable(cb: (u: UpdateInfo) => void): () => void;
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void;
   startupArchive(): Promise<string | null>;
