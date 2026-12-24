@@ -30,11 +30,9 @@ function step(what, command, args, env = {}) {
   if (run.status !== 0) fail('That step failed. Read the messages above.');
 }
 
-if (!skipBuild && !existsSync(join('node_modules', '@tauri-apps', 'cli'))) {
-  // Without it, npx fetches an unrelated package called "tauri" and fails with a confusing message.
-  fail('The build tools are not installed here. Run "npm install --include=dev" first, then "npm run release" again.');
-}
 if (!skipBuild) {
+  // A version can need packages the last one didn't. Takes a moment when everything is there.
+  step('Installing what this version needs…', 'npm', ['install', '--include=dev', '--no-audit', '--no-fund']);
   step(`Building Checkpoint ${version}. This takes a few minutes…`, 'npx', ['tauri', 'build']);
   if (!existsSync(nsis)) fail(`Expected ${nsis}, but it isn't there. Run the build again.`);
   step('Building the setup window…', 'npm', ['run', 'build:installer']);
